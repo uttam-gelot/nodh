@@ -29,6 +29,7 @@ import {
   STOP_BEHAVIOR_OPTIONS,
   formatWriters,
 } from "@/lib/advanced-backup-options";
+import { CommandLineToolSetting } from "@/features/settings/command-line-tool";
 import { ThemePicker } from "@/features/settings/theme-picker";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
@@ -69,7 +70,7 @@ function GeneralTab() {
       <div className="flow-detail-section__header">
         <div>
           <h2 id="settings-general-heading">General</h2>
-          <p>How nodh looks on this Mac.</p>
+          <p>How nodh looks on this Mac, and the command-line tool.</p>
         </div>
       </div>
       <dl className="flow-detail-settings__list">
@@ -82,6 +83,7 @@ function GeneralTab() {
         <PlainSettingRow label="Version" hint="The version of this app and its backup engine.">
           <span className="setting-row__static">{version}</span>
         </PlainSettingRow>
+        <CommandLineToolSetting />
       </dl>
     </section>
   );

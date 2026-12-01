@@ -1,6 +1,7 @@
 //! Native shell and typed command boundary for the `nodh` desktop application.
 
 mod catalog;
+mod cli_install;
 mod commands;
 mod dto;
 mod errors;
