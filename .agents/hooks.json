@@ -1,0 +1,15 @@
+{
+  "payo:skill-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "# payo:skill-gate\nIN=$(cat)\nif printf '%s' \"$IN\" | grep -qiE 'git[[:space:]]+push'; then\n  K=$(git rev-parse HEAD 2>/dev/null); R=\"$(git rev-parse --git-dir)/payo-audit-receipt\"\n  if [ -n \"$K\" ] && [ \"$(cat \"$R\" 2>/dev/null)\" != \"$K\" ]; then\n    MSG='Run the change-audit skill on this change before pushing. It records a pass only when the audit finds no conflict, and this push stays blocked until then — re-running the push without it will keep failing. It reads the diff only; it does not run tests, linters or formatters.'; printf '{\"decision\":\"deny\",\"reason\":\"%s\"}' \"$MSG\"; exit 0\n  fi\nfi\nif printf '%s' \"$IN\" | grep -qiE 'git[[:space:]]+push'; then MSG='Confirm you intend to push to the remote.'; printf '{\"decision\":\"ask\",\"reason\":\"%s\"}' \"$MSG\"; exit 0; fi\nif printf '%s' \"$IN\" | grep -qiE '(DROP|TRUNCATE|DELETE[[:space:]]+FROM)[[:space:]]|migrate[[:space:]]+(reset|deploy)|db[[:space:]]+push'; then MSG='Review this command before running it — it looks like destructive SQL or a migration.'; printf '{\"decision\":\"ask\",\"reason\":\"%s\"}' \"$MSG\"; exit 0; fi\nprintf '%s' '{\"decision\":\"allow\"}'\nexit 0"
+          }
+        ]
+      }
+    ]
+  }
+}

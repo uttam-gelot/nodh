@@ -1,0 +1,222 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { SettingsPage } from "@/features/settings/settings-page";
+import type { LocationSummary } from "@/schemas/app-bootstrap";
+import { settingRow } from "../../../test/fixtures/setting-row";
+
+const setPruneDays = vi.fn();
+const unsetPruneDays = vi.fn();
+let globalPruneDays: number | null = null;
+const setStopBehavior = vi.fn();
+const unsetStopBehavior = vi.fn();
+const globalStopBehavior: string | null = null;
+let locations: LocationSummary[] = [];
+const setGlobalExcludes = vi.fn();
+let globalExcludes: string[] = [];
+
+function s3Location(overrides: Partial<LocationSummary> = {}): LocationSummary {
+  return {
+    id: 1,
+    name: "Archive",
+    kind: "s3",
+    location_type: "s3",
+    target: "s3://archive",
+    reachability: "reachable",
+    in_use: true,
+    capability_summary: "Metadata stored in index",
+    capability_report: [],
+    probed_at: null,
+    credential_env: "NODH_S3_ARCHIVE",
+    ...overrides,
+  };
+}
+
+vi.mock("@/app/queries", () => ({
+  useAppBootstrap: () => ({
+    data: { app_version: "1.2.3" },
+    isSuccess: true,
+    isError: false,
+  }),
+  useGlobalExcludes: () => ({
+    data: globalExcludes,
+    isPending: false,
+    isError: false,
+  }),
+  useSetGlobalExcludes: () => ({
+    mutateAsync: setGlobalExcludes,
+    isPending: false,
+    isError: false,
+  }),
+  useGlobalPruneDays: () => ({
+    data: globalPruneDays,
+    isPending: false,
+  }),
+  useLocations: () => ({
+    data: locations,
+    isPending: false,
+  }),
+  useSetPruneDays: () => ({
+    mutateAsync: setPruneDays,
+    isPending: false,
+  }),
+  useUnsetPruneDays: () => ({
+    mutateAsync: unsetPruneDays,
+    isPending: false,
+  }),
+  useGlobalStopBehavior: () => ({
+    data: globalStopBehavior,
+    isPending: false,
+  }),
+  useSetStopBehavior: () => ({
+    mutateAsync: setStopBehavior,
+    isPending: false,
+  }),
+  useUnsetStopBehavior: () => ({
+    mutateAsync: unsetStopBehavior,
+    isPending: false,
+  }),
+  useGlobalAdvancedBackupOverrides: () => ({
+    data: {
+      writers: null,
+      files_cache: null,
+      ignore_inode: null,
+      clone_files: null,
+    },
+    isPending: false,
+  }),
+  useSetAdvancedBackupSetting: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useUnsetAdvancedBackupSetting: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+}));
+
+afterEach(() => {
+  cleanup();
+  setPruneDays.mockReset();
+  unsetPruneDays.mockReset();
+  setStopBehavior.mockReset();
+  unsetStopBehavior.mockReset();
+  globalPruneDays = null;
+  locations = [];
+  globalExcludes = [];
+  setGlobalExcludes.mockReset();
+  window.localStorage.clear();
+});
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <SettingsPage />
+    </MemoryRouter>,
+  );
+}
+
+describe("SettingsPage", () => {
+  it("opens on the General tab with the theme and the app version", () => {
+    renderPage();
+
+    expect(screen.getByRole("heading", { name: "General" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Theme" })).toHaveTextContent("Match system");
+    expect(within(settingRow("Version")).getByText("nodh 1.2.3")).toBeTruthy();
+  });
+
+  it("switches to the Backups tab and sets the global prune_days default", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Backups" }));
+    expect(screen.getByText(/asks for a number of days each time/)).toBeTruthy();
+
+    const row = settingRow("Clean up old deleted files");
+    await user.click(within(row).getByRole("button", { name: "Set" }));
+    const input = within(row).getByLabelText("Clean up old deleted files");
+    await user.clear(input);
+    await user.type(input, "45{Enter}");
+
+    expect(setPruneDays).toHaveBeenCalledWith({ scope: "global", id: null, days: 45 });
+  });
+
+  it("shows the current global default with an edit and clear action once set", async () => {
+    globalPruneDays = 21;
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Backups" }));
+    const row = settingRow("Clean up old deleted files");
+    expect(within(row).getByText("21 days")).toBeTruthy();
+    expect(within(row).getByText("Set here")).toBeTruthy();
+
+    await user.click(within(row).getByRole("button", { name: "Reset" }));
+    expect(unsetPruneDays).toHaveBeenCalledWith({ scope: "global", id: null });
+  });
+
+  it("saves the global exclude list as soon as a pattern is added or removed", async () => {
+    globalExcludes = ["*.tmp"];
+    setGlobalExcludes.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Exclusions" }));
+    await user.type(screen.getByLabelText("Add a pattern"), "  node_modules/**  ");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(setGlobalExcludes).toHaveBeenLastCalledWith(["*.tmp", "node_modules/**"]);
+
+    await user.click(screen.getByRole("button", { name: "Remove *.tmp" }));
+    expect(setGlobalExcludes).toHaveBeenLastCalledWith([]);
+  });
+
+  it("blocks a pattern that is already in the global list", async () => {
+    globalExcludes = ["*.tmp"];
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Exclusions" }));
+    await user.type(screen.getByLabelText("Add a pattern"), "*.tmp");
+
+    expect(screen.getByRole("alert")).toHaveTextContent('"*.tmp" is already in the list.');
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+  });
+
+  it("lists an S3 credential prefix and the Location using it", async () => {
+    locations = [s3Location()];
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "S3 credentials" }));
+
+    expect(screen.getByText("NODH_S3_ARCHIVE")).toBeTruthy();
+    expect(screen.getByText(/Used by Archive/)).toBeTruthy();
+  });
+
+  it("dedupes two Locations that share one credential prefix into a single entry", async () => {
+    locations = [
+      s3Location({ id: 1, name: "Archive" }),
+      s3Location({ id: 2, name: "Cold Archive" }),
+    ];
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "S3 credentials" }));
+
+    expect(screen.getAllByText("NODH_S3_ARCHIVE")).toHaveLength(1);
+    expect(screen.getByText(/Used by Archive, Cold Archive/)).toBeTruthy();
+  });
+
+  it("shows an empty state when no S3 Locations exist", async () => {
+    locations = [];
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "S3 credentials" }));
+
+    expect(screen.getByText("No S3 credential prefixes yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to Locations" })).toBeTruthy();
+  });
+});

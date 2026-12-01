@@ -1,0 +1,24 @@
+[package]
+name = "nodh-bench"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Fixture generator and benchmark harness for the nodh backup tool"
+publish = false
+
+[[bin]]
+name = "nodh-bench"
+path = "src/main.rs"
+
+[dependencies]
+nodh-core = { version = "0.0.1", path = "../nodh-core" }
+nodh-engine = { version = "0.0.1", path = "../nodh-engine" }
+nodh-fs-local = { version = "0.0.1", path = "../nodh-fs-local" }
+nodh-index = { version = "0.0.1", path = "../nodh-index" }
+clap = { version = "4.6.6", features = ["derive"] }
+xattr = "1.6.1"
+
+[lints]
+workspace = true

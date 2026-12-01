@@ -1,0 +1,18 @@
+title = "nodh gitleaks config"
+
+[extend]
+useDefault = true
+
+# Early scaffold commits' doc-comment text ("bucket/region setup") in
+# crates/nodh-fs-s3/src/lib.rs trips the generic-api-key rule on entropy alone — no
+# secret involved, and the text is gone in later commits on the same branch. The third
+# SHA is GitHub's squash-merge commit for the same PR (a new commit identity for the
+# same content once merged into main) — not a new occurrence, not a blanket
+# path/rule exemption.
+[allowlist]
+description = "False positives: doc-comment text mis-flagged as generic-api-key"
+commits = [
+  "c121fc8f18860b43941cd64892a6fbb22f0d5966",
+  "228920189187ec053af3ce762937042ee2adada0",
+  "0022638b2f5cac2c76c41a10e403dbba667dde39",
+]

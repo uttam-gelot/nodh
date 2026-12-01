@@ -1,0 +1,31 @@
+[package]
+name = "nodh-cli"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Command-line front-end for the nodh backup tool"
+
+# The package is `nodh-cli` (it is the CLI layer of the workspace); the shipped
+# binary is `nodh`, which is what PLAN.md Part 5 documents.
+[[bin]]
+name = "nodh"
+path = "src/main.rs"
+
+[dependencies]
+nodh-core = { version = "0.0.1", path = "../nodh-core" }
+nodh-engine = { version = "0.0.1", path = "../nodh-engine" }
+nodh-index = { version = "0.0.1", path = "../nodh-index" }
+clap = { version = "4.6.6", features = ["derive"] }
+ctrlc = { version = "3.5.2", features = ["termination"] }
+serde_json = "1.0.151"
+validator = { version = "0.20.0", features = ["derive"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+nodh-fs-local = { version = "0.0.1", path = "../nodh-fs-local" }
+serde_json = "1.0.151"

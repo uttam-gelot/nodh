@@ -1,0 +1,59 @@
+# nodh Desktop
+
+`nodh` Desktop is a standalone Tauri application. React and TypeScript provide the UI layer inside the native shell; this is not a browser-hosted web application.
+
+## Prerequisites
+
+- Bun
+- Rust 1.85 or newer
+- Tauri v2 platform prerequisites for the target operating system
+
+## Commands
+
+```bash
+bun install
+bun run tauri:dev
+bun run tauri:build
+bun run typecheck
+bun run lint
+bun run format:check
+bun run test              # unit, then integration
+bun run test:unit
+bun run test:integration
+```
+
+The app does not require environment variables. The real `.env` file is never committed or read by tooling.
+
+Add shadcn primitives with:
+
+```bash
+bunx shadcn@latest add <name>
+```
+
+## Packaging
+
+`bun run tauri:build` runs the frontend build then produces a release bundle for the host
+platform in `target/release/bundle/` (verified on macOS: `nodh.app` + `nodh_<version>_aarch64.dmg`).
+Bundle metadata (name, identifier, icon set, targets) lives in `src-tauri/tauri.conf.json`;
+window-manager permissions (dialog, notification) live in `src-tauri/capabilities/default.json` —
+a plugin registered in `src-tauri/src/setup.rs` without a matching permission entry there is
+silently denied at runtime, not a build error, so check both when adding a plugin.
+
+## Platform-specific folder access
+
+`nodh` reads and writes local paths directly through Rust's standard filesystem APIs (not the Tauri
+fs plugin), so no `fs:scope` capability is required — the OS is the only gate.
+
+- **macOS**: the first read/write under a protected location (Desktop, Documents, Downloads, or a
+  removable volume) triggers the standard TCC permission prompt. **Known gap:** the app does not
+  yet create a macOS security-scoped bookmark when a Location is added, so persisted access can be
+  lost on relaunch depending on how the folder was granted — an "Access needed again" reachability
+  reason (as distinct from "Missing") has no backing implementation yet (checked: no
+  `reachability` enum variant for it in `apps/desktop/src/schemas/app-bootstrap.ts`, no
+  bookmark/`NSURL` code anywhere in the repo). Needs its own implementation pass before macOS can
+  show that reason.
+- **Windows / Linux**: no OS-level re-grant step exists for local paths the current user account can
+  already read/write; once added, a Location stays reachable across relaunches without a prompt.
+- **Linux WebKitGTK**: rendering (blank-window / resize-flicker issues) has not been verified in
+  this environment — no Linux machine available. Needs manual verification on a real Linux install
+  before release.

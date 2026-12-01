@@ -1,0 +1,24 @@
+# Created by Payo — git hooks that enforce the generated guardrail skills.
+#
+# Requires the lefthook binary. Install it once with any of:
+#   brew install lefthook            # macOS / Linux (Homebrew)
+#   npm  install -D lefthook         # Node projects
+#   go   install github.com/evilmartians/lefthook@latest
+# Then wire it into this repo:
+#   lefthook install
+# Docs: https://github.com/evilmartians/lefthook
+
+pre-push:
+  commands:
+    payo-secret-scan:
+      run: gitleaks detect --redact  # payo:payo-secret-scan
+    payo-verify:
+      run: cargo test --workspace  # payo:payo-verify
+    payo-lint:
+      run: cargo clippy -- -D warnings  # payo:payo-lint
+    payo-format:
+      run: cargo fmt --check  # payo:payo-format
+    desktop-checks:
+      root: apps/desktop/
+      glob: "apps/desktop/**"
+      run: bun run typecheck && bun run lint && bun run format:check && bun run test

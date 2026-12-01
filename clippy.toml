@@ -1,0 +1,8 @@
+msrv = "1.85"
+
+# `unwrap_used` / `expect_used` / `panic` are denied workspace-wide because this tool
+# has a `--delete-source` flag — a panic mid-run is a corrupted backup. Tests are the
+# one place where panicking *is* the failure-reporting mechanism.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

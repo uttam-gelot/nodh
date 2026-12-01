@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/desktop/src-tauri"]
+exclude = ["ui/src-tauri"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/uttam-gelot/nodh"
+homepage = "https://nodh.uttamgelot.com"
+
+# Clippy is configured once here and inherited by every crate via `[lints] workspace = true`.
+# `unwrap`/`expect`/`panic` are denied because this tool has a `--delete-source` flag:
+# a panic mid-run is a corrupted backup, not an inconvenience.
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[workspace.lints.rust]
+missing_docs = "warn"

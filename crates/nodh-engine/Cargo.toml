@@ -1,0 +1,26 @@
+[package]
+name = "nodh-engine"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+nodh-core = { version = "0.0.1", path = "../nodh-core" }
+nodh-fs-local = { version = "0.0.1", path = "../nodh-fs-local" }
+nodh-fs-s3 = { version = "0.0.1", path = "../nodh-fs-s3" }
+nodh-index = { version = "0.0.1", path = "../nodh-index" }
+blake3 = "1.8.2"
+crossbeam-channel = "0.5.15"
+globset = "0.4.16"
+serde_json = "1.0.151"
+uuid = { version = "1.18.1", features = ["v4"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+filetime = "0.2.29"
+rusqlite = { version = "0.37", features = ["bundled"] }
+xattr = "1.6.1"

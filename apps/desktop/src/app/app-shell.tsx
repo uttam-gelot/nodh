@@ -1,0 +1,126 @@
+import { useEffect, useState } from "react";
+import { NavLink, Outlet } from "react-router-dom";
+import {
+  Files,
+  LayoutDashboard,
+  MapPin,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  Workflow,
+} from "lucide-react";
+
+import { cn } from "@/lib/utils";
+import { NodhMark, NodhWordmark } from "@/components/nodh-mark";
+import { DeleteSourceOfferHost } from "@/app/delete-source-offer-host";
+import { LifecycleController } from "@/app/lifecycle-controller";
+import { useFlows, useStaleRunSweep } from "@/app/queries";
+import { summarizeSafety } from "@/features/flows/flow-status";
+import { useMediaQuery } from "@/hooks/use-media-query";
+
+export const navigationItems = [
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/flows", label: "Flows", icon: Workflow },
+  { to: "/files", label: "Browse", icon: Files },
+  { to: "/locations", label: "Locations", icon: MapPin },
+  { to: "/settings", label: "Settings", icon: Settings },
+];
+
+/** Below this window width the sidebar shrinks to icons so the page keeps its room. */
+const NARROW_WINDOW = "(max-width: 1199px)";
+
+/**
+ * Whether the sidebar shows icons only. It follows the window width until the user
+ * toggles it. Crossing the width threshold again hands control back to the width,
+ * so a resize never leaves the sidebar in a state that does not fit.
+ */
+function useSidebarCollapsed() {
+  const narrow = useMediaQuery(NARROW_WINDOW);
+  const [override, setOverride] = useState<boolean | null>(null);
+
+  useEffect(() => setOverride(null), [narrow]);
+
+  const collapsed = override ?? narrow;
+  return { collapsed, toggle: () => setOverride(!collapsed) };
+}
+
+/** Mark height in px; .brand-mark's --brand-mark-width in globals.css follows it. */
+const BRAND_MARK_HEIGHT = 32;
+/** Wordmark box height in px; the glyphs fill about two thirds of it. */
+const BRAND_NAME_HEIGHT = 28;
+
+export function AppShell() {
+  useStaleRunSweep();
+  const { collapsed, toggle } = useSidebarCollapsed();
+  const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
+  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+
+  return (
+    <>
+      <div className={cn("app-shell", collapsed && "app-shell--collapsed")}>
+        <aside className="sidebar" aria-label="Primary navigation" data-tauri-drag-region>
+          <div className="sidebar__top" data-tauri-drag-region>
+            <NavLink className="brand-mark" to="/" aria-label="nodh home">
+              <NodhMark className="brand-mark__glyph" height={BRAND_MARK_HEIGHT} />
+              <NodhWordmark className="brand-mark__name" height={BRAND_NAME_HEIGHT} />
+            </NavLink>
+          </div>
+          <nav className="sidebar__nav">
+            {navigationItems.map(({ to, label, icon: Icon, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                title={collapsed ? label : undefined}
+                className={({ isActive }) => cn("nav-item", isActive && "nav-item--active")}
+              >
+                <Icon className="nav-item__icon" strokeWidth={1.9} aria-hidden="true" />
+                <span className="nav-item__label">{label}</span>
+              </NavLink>
+            ))}
+          </nav>
+          <div className="sidebar__footer">
+            <SafetyStatus />
+            <button
+              type="button"
+              className="nav-item sidebar__toggle"
+              onClick={toggle}
+              aria-label={toggleLabel}
+              aria-expanded={!collapsed}
+              title={toggleLabel}
+            >
+              <ToggleIcon className="nav-item__icon" strokeWidth={1.9} aria-hidden="true" />
+              <span className="nav-item__label">Collapse</span>
+            </button>
+          </div>
+        </aside>
+        <div className="app-content">
+          <Outlet />
+        </div>
+      </div>
+      <LifecycleController />
+      <DeleteSourceOfferHost />
+    </>
+  );
+}
+
+/** Sidebar footer that answers "am I safe?" from live Flow statuses on every screen. */
+function SafetyStatus() {
+  const flows = useFlows();
+  const summary = flows.data
+    ? summarizeSafety(flows.data)
+    : flows.isError
+      ? { tone: "neutral" as const, label: "Status unavailable" }
+      : { tone: "neutral" as const, label: "Checking…" };
+  const dotTone = summary.tone === "neutral" || summary.tone === "missing" ? "quiet" : summary.tone;
+
+  return (
+    <NavLink className="safety-summary" to="/" aria-live="polite" title={summary.label}>
+      <span className={cn("status-dot", `status-dot--${dotTone}`)} aria-hidden="true" />
+      <span className="safety-summary__text">
+        <strong>Safety status</strong>
+        <small>{summary.label}</small>
+      </span>
+    </NavLink>
+  );
+}

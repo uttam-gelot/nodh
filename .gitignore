@@ -1,0 +1,32 @@
+# Build output
+/target
+**/*.rs.bk
+
+# Environment / secrets — never commit the real .env
+.env
+.env.*
+!.env.example
+
+# SQLite index files (WAL mode means three files, not one)
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# OS / editor artifacts
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local planning notes
+PLAN.md
+feature_ideas.md
+
+# Local scratch: the prompt this project was bootstrapped from. Not part of the tool.
+bootstrap-prompt.md
+
+# Throwaway Tauri UI prototype — not part of the tool, not committed.
+ui/
+!apps/desktop/src/components/
+!apps/desktop/src/components/ui/
+!apps/desktop/src/components/ui/**
