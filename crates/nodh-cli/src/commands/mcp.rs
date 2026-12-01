@@ -7,6 +7,7 @@
 use crate::config::Config;
 use crate::logger;
 use nodh_core::Result;
+use nodh_mcp::ServerConfig;
 use std::sync::Arc;
 
 /// Serves MCP until the client disconnects.
@@ -21,9 +22,14 @@ pub fn run(config: &Config) -> Result<()> {
     // fails every tool call.
     drop(config.open_db()?);
 
-    let config = config.clone();
+    let volumes_dir = config.volumes_dir.clone();
+    let db_config = config.clone();
     logger::info("event=mcp_start transport=stdio");
-    nodh_mcp::serve_stdio(Arc::new(move || config.open_db()))?;
+    nodh_mcp::serve_stdio(ServerConfig {
+        open_db: Arc::new(move || db_config.open_db()),
+        volumes_dir,
+        allow_destructive: false,
+    })?;
     logger::info("event=mcp_stop");
     Ok(())
 }

@@ -11,7 +11,6 @@
 #![forbid(unsafe_code)]
 
 mod server;
-mod status;
+pub mod tools;
 
-pub use server::{NodhServer, OpenDb, serve_stdio};
-pub use status::{FlowStatus, StatusArgs, StatusReport};
+pub use server::{NodhServer, OpenDb, ServerConfig, serve_stdio};
