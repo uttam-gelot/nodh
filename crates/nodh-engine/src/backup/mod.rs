@@ -1069,17 +1069,18 @@ fn record_written(
     sidecars.note(sink, &entry.rel_path, &entry.meta, write.meta_offloaded)?;
 
     let conn = batch.begin()?;
-    if write.state == FileState::Copied && write.touch_only {
-        if let Some(id) = write.existing_id {
-            files::touch(conn, id, run_id)?;
-            // Not journaled. Stamping a run id on a row that is otherwise unchanged
-            // moves nothing about the drive's picture, and the drive already has the
-            // row from whichever run wrote it.
-            if batch.done()? {
-                journal.flush(observer);
-            }
-            return Ok(());
+    if write.state == FileState::Copied
+        && write.touch_only
+        && let Some(id) = write.existing_id
+    {
+        files::touch(conn, id, run_id)?;
+        // Not journaled. Stamping a run id on a row that is otherwise unchanged
+        // moves nothing about the drive's picture, and the drive already has the
+        // row from whichever run wrote it.
+        if batch.done()? {
+            journal.flush(observer);
         }
+        return Ok(());
     }
 
     let id = record(conn, detail.id, run_id, entry, write)?;
@@ -1269,13 +1270,13 @@ impl Pending {
         if self.records.is_empty() {
             return;
         }
-        if let Some(open) = self.journal.as_mut() {
-            if let Err(e) = open.append(&self.records) {
-                observer.on(&Event::Warn(&format!(
-                    "could not write the destination journal: {e}"
-                )));
-                self.journal = None;
-            }
+        if let Some(open) = self.journal.as_mut()
+            && let Err(e) = open.append(&self.records)
+        {
+            observer.on(&Event::Warn(&format!(
+                "could not write the destination journal: {e}"
+            )));
+            self.journal = None;
         }
         self.records.clear();
     }
@@ -1546,17 +1547,17 @@ fn process_file(
     // Hardlinked files are a small fraction of most trees, so losing pooled parallelism
     // for only them is a narrow, deliberate trade.
     if entry.meta.nlink > 1 {
-        if ctx.sink.caps().hardlinks {
-            if let Some((first, _)) = inodes.get(&(entry.meta.dev, entry.meta.ino)) {
-                let first = first.clone();
-                ctx.sink.create_hardlink(&entry.rel_path, &first)?;
-                ctx.sink.apply_meta(&entry.rel_path, &entry.meta)?;
-                summary.hardlinks += 1;
-                return Ok(Handled::Written(Some(Written {
-                    state: FileState::Copied,
-                    ..Written::default()
-                })));
-            }
+        if ctx.sink.caps().hardlinks
+            && let Some((first, _)) = inodes.get(&(entry.meta.dev, entry.meta.ino))
+        {
+            let first = first.clone();
+            ctx.sink.create_hardlink(&entry.rel_path, &first)?;
+            ctx.sink.apply_meta(&entry.rel_path, &entry.meta)?;
+            summary.hardlinks += 1;
+            return Ok(Handled::Written(Some(Written {
+                state: FileState::Copied,
+                ..Written::default()
+            })));
         }
 
         // No hard links at the destination, or the first path this run has seen of

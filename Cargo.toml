@@ -5,7 +5,7 @@ exclude = ["ui/src-tauri"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/uttam-gelot/nodh"
 homepage = "https://nodh.uttamgelot.com"

@@ -1,4 +1,4 @@
-msrv = "1.85"
+msrv = "1.88"
 
 # `unwrap_used` / `expect_used` / `panic` are denied workspace-wide because this tool
 # has a `--delete-source` flag — a panic mid-run is a corrupted backup. Tests are the
