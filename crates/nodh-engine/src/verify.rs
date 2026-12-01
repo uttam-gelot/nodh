@@ -384,6 +384,39 @@ pub(crate) fn check_destination(
     }
 }
 
+/// The `verify_all_days` interval for `flow_name` when a full verify is due now.
+///
+/// Reads the setting at flow scope, then the destination location, then the global
+/// default, then [`nodh_core::settings::DEFAULT_VERIFY_ALL_DAYS`]. Returns `None` when
+/// the setting is `off` or the interval has not passed (see [`full_verify_due`]).
+/// Every caller that runs a backup asks this, so a scheduled check runs the same way
+/// from the CLI, the desktop app, and MCP.
+///
+/// # Errors
+///
+/// Returns [`NodhError::NotFound`] for an unknown flow, [`NodhError::Catalog`] if the
+/// index cannot be read, or [`NodhError::Validation`] for a bad stored value.
+pub fn scheduled_full_verify(
+    conn: &Connection,
+    flow_name: &str,
+    now_secs: u64,
+) -> Result<Option<u32>> {
+    let detail = flows::get(conn, flow_name)?;
+    let every_days = match nodh_index::store::settings::resolve(
+        conn,
+        nodh_core::settings::KEY_VERIFY_ALL_DAYS,
+        Some(detail.id),
+        Some(detail.flow.dst_id),
+    )? {
+        Some(raw) => nodh_core::settings::parse_verify_all_days(&raw)?,
+        None => Some(nodh_core::settings::DEFAULT_VERIFY_ALL_DAYS),
+    };
+    let Some(every_days) = every_days else {
+        return Ok(None);
+    };
+    Ok(full_verify_due(conn, flow_name, every_days, now_secs)?.then_some(every_days))
+}
+
 /// Whether `flow_name` is due a full verify (`--all`) under a `every_days` interval.
 ///
 /// Due when the last clean full verify finished `every_days` or more ago. With no full
