@@ -169,6 +169,7 @@ notarized, so build it on your Mac with `bun run tauri:build`.
 | Start a backup when you connect a known drive | Yes | No | No | No | No |
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
 | Desktop app | Yes | No | No | Other projects only | Yes, KopiaUI |
+| MCP server for AI tools | Built in ([planned](#roadmap)) | No | Third-party, `rclone-mcp` | Third-party only | No |
 | Platforms | macOS (Linux [planned](#roadmap)) | Most | Most | Most | Most |
 
 The nodh column comes from the code in this repository. The other columns come from
@@ -305,6 +306,11 @@ The roadmap lists the work that is not done yet. The list is not in a fixed orde
   run.
 - [ ] **Scheduled full verify in the app.** The app runs the full verify by itself.
 - [ ] **Signed builds.** Signed and notarized desktop builds.
+- [ ] **MCP server.** `nodh mcp` lets AI tools such as Claude Code, Claude Desktop and
+  Cursor read backup status and search files. Tools that only read are on by default.
+  Tools that delete or overwrite files need a flag.
+- [ ] **Command-line tool in the app.** The app includes the `nodh` binary, so the MCP
+  server works when you install only the app. A setting adds `nodh` to your `PATH`.
 - [ ] **Easy install.** A Homebrew formula and prebuilt binaries for each release.
 
 ## Contributing
