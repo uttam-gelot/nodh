@@ -218,6 +218,19 @@ pub enum NodhError {
         bytes_copied: u64,
     },
 
+    /// The MCP connection to an AI client failed.
+    ///
+    /// Raised by `nodh mcp` when the client closes the stream before the protocol
+    /// starts, or when the server task stops with an error.
+    #[error("MCP connection failed: {op}")]
+    Protocol {
+        /// The step that failed, e.g. `"start"`.
+        op: &'static str,
+        /// The underlying transport or runtime error, boxed — see [`BoxedCause`].
+        #[source]
+        source: BoxedCause,
+    },
+
     /// A command exists in the CLI surface but its implementation is a later milestone.
     #[error("`nodh {command}` is not implemented yet (planned for {milestone})")]
     NotImplemented {
@@ -282,6 +295,16 @@ impl NodhError {
     /// Used at the `nodh-index` boundary so `rusqlite` types never escape that crate.
     pub fn catalog(op: &'static str, source: impl Into<BoxedCause>) -> Self {
         Self::Catalog {
+            op,
+            source: source.into(),
+        }
+    }
+
+    /// Builds a [`NodhError::Protocol`] from an MCP transport or runtime error.
+    ///
+    /// Used at the `nodh-mcp` boundary so `rmcp` and `tokio` types never escape it.
+    pub fn protocol(op: &'static str, source: impl Into<BoxedCause>) -> Self {
+        Self::Protocol {
             op,
             source: source.into(),
         }
@@ -405,6 +428,10 @@ impl NodhError {
                 "Stopped after copying {files_copied} files ({bytes_copied} bytes). Nothing \
                  was lost: run the same command again to carry on from here."
             ),
+            Self::Protocol { op, .. } => format!(
+                "The connection to the AI tool stopped ({op}). Restart the tool to start \
+                 `nodh mcp` again."
+            ),
             Self::NotImplemented { command, milestone } => {
                 format!("`nodh {command}` isn't built yet. It's planned for milestone {milestone}.")
             }
@@ -433,6 +460,7 @@ impl NodhError {
             Self::PartialRun { .. } | Self::AutoRunPartial { .. } => 6,
             Self::NotImplemented { .. } => 7,
             Self::Interrupted { .. } => 8,
+            Self::Protocol { .. } => 9,
         }
     }
 }
