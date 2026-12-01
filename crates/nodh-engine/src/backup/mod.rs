@@ -38,6 +38,7 @@ pub mod copy;
 pub mod event;
 pub mod plan;
 mod pool;
+mod resolve;
 pub mod sidecar;
 
 use crate::{backend, flows, host, reconcile, runlock, snapshot};
@@ -52,6 +53,7 @@ use std::path::{Path, PathBuf};
 
 pub use event::{Event, Observer, Progress, Tally};
 pub use plan::{Action, CacheKey, DiffOpts};
+pub use resolve::{Overrides, resolve_ignore_inode, resolve_options};
 
 /// How a run should behave.
 ///
