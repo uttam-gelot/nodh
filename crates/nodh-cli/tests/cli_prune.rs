@@ -39,47 +39,13 @@ impl Paired {
         self.dst.join("data").join("nightly").join(rel)
     }
 
-    /// Backs up, verifies, then removes the source — leaving one `DeletedFromSource`
-    /// row with a fresh `state_changed_at` (the delete-source transition re-stamps it,
-    /// regardless of how old the `Verified` row it came from was).
     fn seed_gone(&self, rel: &str, body: &[u8]) {
         self.write(rel, body);
-        assert_eq!(code(&self.h.run(&["backup", "nightly"])), 0);
-        assert_eq!(code(&self.h.run(&["verify", "nightly"])), 0);
-        // `--delete-source` requires a `delete_source_days` cutoff of its own; backdate
-        // the just-verified row so a 1-day cutoff (the minimum the flag accepts) is
-        // satisfied immediately, purely to get this fixture into a `gone` state.
-        let conn = nodh_index::connection::open(&self.h.index.path().join("nodh.sqlite")).unwrap();
-        conn.execute(
-            "UPDATE files SET state_changed_at = '2000-01-01T00:00:00Z' WHERE state = 3",
-            [],
-        )
-        .unwrap();
-        let out = self.h.run(&[
-            "backup",
-            "nightly",
-            "--delete-source",
-            "permanent",
-            "--older-than-days",
-            "1",
-            "--yes",
-        ]);
-        assert_eq!(code(&out), 0, "{}", stderr(&out));
+        self.h.seed_gone("nightly");
     }
 
-    /// Rewrites every `DeletedFromSource` row's `state_changed_at` to `age_days` in
-    /// the past — direct catalog access, since there is no CLI or clock-injection
-    /// path to backdate it otherwise.
     fn backdate_deleted_from_source(&self, age_days: i64) {
-        let conn = nodh_index::connection::open(&self.h.index.path().join("nodh.sqlite")).unwrap();
-        let then = nodh_core::time::format_rfc3339(
-            nodh_core::time::now_secs().saturating_sub(u64::try_from(age_days).unwrap() * 86_400),
-        );
-        conn.execute(
-            "UPDATE files SET state_changed_at = ?1 WHERE state = 5",
-            [then],
-        )
-        .unwrap();
+        self.h.backdate_gone(age_days);
     }
 
     /// Whether `nodh ls` still tracks `rel` at all.

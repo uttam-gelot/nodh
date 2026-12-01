@@ -157,6 +157,53 @@ impl Harness {
             .expect("failed to run the nodh binary")
     }
 
+    /// Backs up, verifies, then removes the source files of `flow` with
+    /// `--delete-source`. Every file written to the source before this call ends as a
+    /// `DeletedFromSource` row with a fresh `state_changed_at`.
+    pub fn seed_gone(&self, flow: &str) {
+        assert_eq!(code(&self.run(&["backup", flow])), 0);
+        assert_eq!(code(&self.run(&["verify", flow])), 0);
+        // `--delete-source` requires a `delete_source_days` cutoff of its own; backdate
+        // the just-verified rows so a 1-day cutoff (the minimum the flag accepts) is
+        // satisfied immediately, purely to get this fixture into a `gone` state.
+        self.catalog()
+            .execute(
+                "UPDATE files SET state_changed_at = '2000-01-01T00:00:00Z' WHERE state = 3",
+                [],
+            )
+            .unwrap();
+        let out = self.run(&[
+            "backup",
+            flow,
+            "--delete-source",
+            "permanent",
+            "--older-than-days",
+            "1",
+            "--yes",
+        ]);
+        assert_eq!(code(&out), 0, "{}", stderr(&out));
+    }
+
+    /// Rewrites every `DeletedFromSource` row's `state_changed_at` to `age_days` in
+    /// the past — direct catalog access, since there is no CLI or clock-injection
+    /// path to backdate it otherwise.
+    pub fn backdate_gone(&self, age_days: i64) {
+        let then = nodh_core::time::format_rfc3339(
+            nodh_core::time::now_secs().saturating_sub(u64::try_from(age_days).unwrap() * 86_400),
+        );
+        self.catalog()
+            .execute(
+                "UPDATE files SET state_changed_at = ?1 WHERE state = 5",
+                [then],
+            )
+            .unwrap();
+    }
+
+    /// Opens this harness's catalog directly, for fixtures no command can build.
+    pub fn catalog(&self) -> nodh_index::Connection {
+        nodh_index::connection::open(&self.index.path().join("nodh.sqlite")).unwrap()
+    }
+
     /// Reads a destination's `.nodh/location.json` as JSON.
     pub fn manifest(dest: &Path) -> serde_json::Value {
         let text = std::fs::read_to_string(dest.join(".nodh/location.json"))
