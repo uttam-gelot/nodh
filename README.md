@@ -37,6 +37,7 @@ engine.
 - [The desktop app](#the-desktop-app)
 - [Feature comparison](#feature-comparison)
 - [The command line](#the-command-line)
+- [Use with AI tools](#use-with-ai-tools)
 - [Status](#status)
 - [Requirements](#requirements)
 - [Roadmap](#roadmap)
@@ -169,7 +170,7 @@ notarized, so build it on your Mac with `bun run tauri:build`.
 | Start a backup when you connect a known drive | Yes | No | No | No | No |
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
 | Desktop app | Yes | No | No | Other projects only | Yes, KopiaUI |
-| MCP server for AI tools | Built in ([planned](#roadmap)) | No | Third-party, `rclone-mcp` | Third-party only | No |
+| MCP server for AI tools | [Built in](#use-with-ai-tools) | No | Third-party, `rclone-mcp` | Third-party only | No |
 | Platforms | macOS (Linux [planned](#roadmap)) | Most | Most | Most | Most |
 
 The nodh column comes from the code in this repository. The other columns come from
@@ -246,6 +247,7 @@ nodh verify <flow>                        # re-read the destination and check ev
 nodh restore <flow> --to <dir>            # copy a flow's files back
 nodh prune <flow> --confirm               # remove copies gone from the source
 nodh find [QUERY]                         # search everything nodh tracks
+nodh mcp [--allow-destructive]            # serve MCP to an AI tool over stdio
 ```
 
 A second run over a tree with no changes copies nothing:
@@ -261,6 +263,67 @@ nightly: 0 files (0 B), 0 directories, 0 links.
 ```
 
 `nodh --help` and `nodh <command> --help` show all commands and flags.
+
+## Use with AI tools
+
+`nodh mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. With it,
+an AI tool such as Claude Code, Claude Desktop or Cursor can read your backup status,
+search the files nodh tracks, and run a backup for you.
+
+The AI tool starts `nodh mcp` as a child process and talks to it over stdin and stdout.
+The server opens no network port. It uses the same catalog as the `nodh` command.
+
+The `nodh` binary must be on your `PATH`, or you must give its full path below.
+
+**Claude Code:**
+
+```bash
+claude mcp add nodh -- nodh mcp
+```
+
+**Claude Desktop:** add this to
+`~/Library/Application Support/Claude/claude_desktop_config.json`, then restart the app.
+
+```json
+{
+  "mcpServers": {
+    "nodh": { "command": "nodh", "args": ["mcp"] }
+  }
+}
+```
+
+**Cursor:** add the same `mcpServers` entry to `~/.cursor/mcp.json`.
+
+### Tools
+
+| Tool | What it does |
+|---|---|
+| `status` | Last run of each flow, and whether the flow is stale |
+| `list_flows`, `list_locations`, `devices` | The flows, the locations, and the mounted drives |
+| `ls`, `find` | List or search the files nodh tracks |
+| `diff` | What the next backup would copy. Copies nothing. |
+| `prune_plan`, `restore_plan` | Preview a prune or a restore. Changes nothing. |
+| `list_tags`, `show_note` | Read the tags and the note on a file |
+| `backup` | Copy what changed. Sends progress, and you can cancel it. |
+| `verify` | Read the destination again and check each hash |
+| `add_tag`, `remove_tag`, `set_note`, `remove_note` | Change tags and notes in the catalog |
+
+`backup` never removes a source file. Lists have a limit and say when they are cut
+short, so a large flow does not fill the context of the model.
+
+### Tools that remove or overwrite files
+
+`prune` and `restore` are off by default. To turn them on, start the server with a
+flag:
+
+```bash
+claude mcp add nodh -- nodh mcp --allow-destructive
+```
+
+These two tools do not take a flow or options. They take a `plan_id` from `prune_plan`
+or `restore_plan`, and run exactly the plan that the preview showed. The server tells
+the model to show you the plan and get your approval first. A `plan_id` works once and
+expires after 10 minutes.
 
 ## Status
 
@@ -306,9 +369,6 @@ The roadmap lists the work that is not done yet. The list is not in a fixed orde
   run.
 - [ ] **Scheduled full verify in the app.** The app runs the full verify by itself.
 - [ ] **Signed builds.** Signed and notarized desktop builds.
-- [ ] **MCP server.** `nodh mcp` lets AI tools such as Claude Code, Claude Desktop and
-  Cursor read backup status and search files. Tools that only read are on by default.
-  Tools that delete or overwrite files need a flag.
 - [ ] **Command-line tool in the app.** The app includes the `nodh` binary, so the MCP
   server works when you install only the app. A setting adds `nodh` to your `PATH`.
 - [ ] **Easy install.** A Homebrew formula and prebuilt binaries for each release.
