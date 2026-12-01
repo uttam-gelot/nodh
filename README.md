@@ -147,7 +147,7 @@ you to the guide.
 | **Flows** | Back up, verify, restore and check changes. Set the retention and verify schedules. |
 | **Locations** | Add, probe and forget locations. Start a backup when you connect a known drive. |
 | **Browse** | Search all files that nodh tracks in all flows, with tags and notes. |
-| **Settings** | Theme, backup defaults, retention and S3 credential prefixes. |
+| **Settings** | Theme, backup defaults, retention, S3 credential prefixes, and the command-line tool. |
 
 The app does not run the scheduled full verify by itself yet. The app is not signed or
 notarized, so build it on your Mac with `bun run tauri:build`.
@@ -273,7 +273,10 @@ search the files nodh tracks, and run a backup for you.
 The AI tool starts `nodh mcp` as a child process and talks to it over stdin and stdout.
 The server opens no network port. It uses the same catalog as the `nodh` command.
 
-The `nodh` binary must be on your `PATH`, or you must give its full path below.
+The `nodh` binary must be on your `PATH`, or you must give its full path below. If you
+installed only the desktop app, open **Settings › General › Command-line tool** and click
+**Install**. The app links its own copy of `nodh` at `~/.local/bin/nodh`. Add
+`~/.local/bin` to your `PATH` if your shell does not find `nodh`.
 
 **Claude Code:**
 
@@ -369,8 +372,6 @@ The roadmap lists the work that is not done yet. The list is not in a fixed orde
   run.
 - [ ] **Scheduled full verify in the app.** The app runs the full verify by itself.
 - [ ] **Signed builds.** Signed and notarized desktop builds.
-- [ ] **Command-line tool in the app.** The app includes the `nodh` binary, so the MCP
-  server works when you install only the app. A setting adds `nodh` to your `PATH`.
 - [ ] **Easy install.** A Homebrew formula and prebuilt binaries for each release.
 
 ## Contributing

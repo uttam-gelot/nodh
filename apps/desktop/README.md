@@ -34,6 +34,17 @@ bunx shadcn@latest add <name>
 
 `bun run tauri:build` runs the frontend build then produces a release bundle for the host
 platform in `target/release/bundle/` (verified on macOS: `nodh.app` + `nodh_<version>_aarch64.dmg`).
+
+`tauri:build` first runs `scripts/build-cli-sidecar.sh`. The script builds the `nodh`
+command-line tool in release mode and copies it to `src-tauri/binaries/nodh-<target-triple>`
+(git-ignored). `src-tauri/tauri.bundle.conf.json` lists it as an `externalBin`, so the bundle
+ships it as `Contents/MacOS/nodh`. The sidecar config is separate from `tauri.conf.json`, so
+`tauri:dev` works without the binary. In a dev build, Settings shows the command-line tool as
+not included.
+
+Settings › General › Command-line tool links the bundled binary at `~/.local/bin/nodh`
+(`src-tauri/src/cli_install.rs`). It makes a symlink, so an app update also updates the tool,
+and it never replaces or removes a file that it did not make.
 Bundle metadata (name, identifier, icon set, targets) lives in `src-tauri/tauri.conf.json`;
 window-manager permissions (dialog, notification) live in `src-tauri/capabilities/default.json` —
 a plugin registered in `src-tauri/src/setup.rs` without a matching permission entry there is
