@@ -21,11 +21,28 @@ use validator::Validate;
 /// its own `Config::open_db`, so `nodh mcp` and `nodh status` read the same file.
 pub type OpenDb = Arc<dyn Fn() -> NodhResult<Connection> + Send + Sync>;
 
+/// How important a log line is. The caller maps it to its own logger levels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogLevel {
+    /// A normal event, such as a cancellation.
+    Info,
+    /// Something failed, but the tool call can continue.
+    Warn,
+}
+
+/// Writes one log line.
+///
+/// The caller owns logging. The server never prints, because stdout carries the
+/// protocol and one stray byte there breaks the session.
+pub type Log = Arc<dyn Fn(LogLevel, &str) + Send + Sync>;
+
 /// What the server needs from the process that starts it.
 #[derive(Clone)]
 pub struct ServerConfig {
     /// Opens the catalog. Called once per tool call.
     pub open_db: OpenDb,
+    /// Writes the server's log lines.
+    pub log: Log,
     /// Root to scan for mounted volumes, for the `devices` tool.
     pub volumes_dir: PathBuf,
     /// Lists and accepts the tools that remove or overwrite files: `prune` and
@@ -52,7 +69,9 @@ impl NodhServer {
             + Self::files_router()
             + Self::diff_router()
             + Self::prune_plan_router()
-            + Self::annotate_router();
+            + Self::annotate_router()
+            + Self::backup_router()
+            + Self::verify_router();
         Self { config, router }
     }
 

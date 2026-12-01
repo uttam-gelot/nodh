@@ -5,8 +5,10 @@
 //! JSON Schema is what the client sees, so a field rename is a breaking change.
 
 pub mod annotate;
+pub mod backup;
 pub mod catalog;
 pub mod diff;
 pub mod files;
 pub mod prune;
 pub mod status;
+pub mod verify;

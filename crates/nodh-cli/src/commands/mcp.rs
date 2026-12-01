@@ -7,7 +7,7 @@
 use crate::config::Config;
 use crate::logger;
 use nodh_core::Result;
-use nodh_mcp::ServerConfig;
+use nodh_mcp::{LogLevel, ServerConfig};
 use std::sync::Arc;
 
 /// Serves MCP until the client disconnects.
@@ -27,6 +27,10 @@ pub fn run(config: &Config) -> Result<()> {
     logger::info("event=mcp_start transport=stdio");
     nodh_mcp::serve_stdio(ServerConfig {
         open_db: Arc::new(move || db_config.open_db()),
+        log: Arc::new(|level, line| match level {
+            LogLevel::Info => logger::info(line),
+            LogLevel::Warn => logger::warn(line),
+        }),
         volumes_dir,
         allow_destructive: false,
     })?;

@@ -91,6 +91,29 @@ impl Session {
         }
     }
 
+    /// Sends a tool call without waiting for its reply. Returns the request id.
+    pub fn start_call(&mut self, tool: &str, arguments: &Value) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.send(&json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "tools/call",
+            "params": { "name": tool, "arguments": arguments }
+        }));
+        id
+    }
+
+    /// Tells the server to cancel request `id`, as a client does when the user stops
+    /// a tool call.
+    pub fn cancel(&mut self, id: u64) {
+        self.send(&json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": { "requestId": id, "reason": "test" }
+        }));
+    }
+
     /// Calls a tool and returns the `result` object.
     pub fn call(&mut self, tool: &str, arguments: &Value) -> Value {
         self.request(

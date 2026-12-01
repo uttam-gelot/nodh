@@ -10,7 +10,8 @@
 
 #![forbid(unsafe_code)]
 
+mod progress;
 mod server;
 pub mod tools;
 
-pub use server::{NodhServer, OpenDb, ServerConfig, serve_stdio};
+pub use server::{Log, LogLevel, NodhServer, OpenDb, ServerConfig, serve_stdio};
