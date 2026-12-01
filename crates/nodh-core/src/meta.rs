@@ -28,6 +28,22 @@ pub enum EntryKind {
 }
 
 impl EntryKind {
+    /// The stable public name of this kind.
+    ///
+    /// The CLI's `--json` stream and the MCP server both carry it, and scripts match on
+    /// it, so a rename is a breaking change.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::File => "file",
+            Self::Dir => "dir",
+            Self::Symlink => "link",
+            Self::Fifo => "fifo",
+            Self::Socket => "socket",
+            Self::Device => "device",
+        }
+    }
+
     /// The integer written to `files.kind`.
     #[must_use]
     pub fn as_i64(self) -> i64 {
@@ -82,6 +98,21 @@ pub enum FileState {
 }
 
 impl FileState {
+    /// The stable public name of this state.
+    ///
+    /// As [`EntryKind::label`]: a public name, so a rename is a breaking change.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Copying => "copying",
+            Self::Copied => "copied",
+            Self::Verified => "verified",
+            Self::Failed => "failed",
+            Self::DeletedFromSource => "gone",
+        }
+    }
+
     /// The integer written to `files.state`.
     #[must_use]
     pub fn as_i64(self) -> i64 {

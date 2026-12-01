@@ -137,36 +137,16 @@ pub fn format_for(json: bool, requested: OutputFormat) -> OutputFormat {
     if json { OutputFormat::Json } else { requested }
 }
 
-/// The stable name for an entry kind.
-///
-/// Scripts grep for these and the `--json` stream carries them, so a rename is a
-/// breaking change. Here rather than in a command module because two renderers use it.
+/// The stable name for an entry kind. See [`EntryKind::label`].
 #[must_use]
 pub fn kind_label(kind: EntryKind) -> &'static str {
-    match kind {
-        EntryKind::File => "file",
-        EntryKind::Dir => "dir",
-        EntryKind::Symlink => "link",
-        EntryKind::Fifo => "fifo",
-        EntryKind::Socket => "socket",
-        EntryKind::Device => "device",
-    }
+    kind.label()
 }
 
-/// The stable name for a tracked entry's state.
-///
-/// Scripts grep for these and the `--json` stream carries them, so a rename is a
-/// breaking change. Shared by `nodh ls` and `nodh find`.
+/// The stable name for a tracked entry's state. See [`FileState::label`].
 #[must_use]
 pub fn state_label(state: FileState) -> &'static str {
-    match state {
-        FileState::Pending => "pending",
-        FileState::Copying => "copying",
-        FileState::Copied => "copied",
-        FileState::Verified => "verified",
-        FileState::Failed => "failed",
-        FileState::DeletedFromSource => "gone",
-    }
+    state.label()
 }
 
 /// Encodes a string as a JSON string literal, quotes included.
