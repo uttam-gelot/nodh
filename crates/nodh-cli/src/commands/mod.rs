@@ -11,6 +11,7 @@ pub mod find;
 pub mod flow;
 pub mod location;
 pub mod ls;
+pub mod mcp;
 pub mod note;
 pub mod prune;
 pub mod reindex;

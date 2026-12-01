@@ -59,5 +59,6 @@ pub fn run(cli: &Cli) -> Result<()> {
         Commands::Prune(args) => commands::prune::run(args, &cli.global, &config),
         Commands::Tag(cmd) => commands::tag::run(cmd, &cli.global, &config),
         Commands::Note(cmd) => commands::note::run(cmd, &config),
+        Commands::Mcp => commands::mcp::run(&config),
     }
 }

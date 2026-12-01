@@ -223,6 +223,11 @@ pub enum Commands {
     /// Attach, show, or remove a freeform note on a tracked file or directory
     #[command(subcommand)]
     Note(NoteCmd),
+    /// Serve the Model Context Protocol on stdin and stdout, for AI tools
+    ///
+    /// An AI client such as Claude Code starts this command as a child process. Do not
+    /// run it in a terminal: it waits for JSON-RPC messages on stdin.
+    Mcp,
 }
 
 /// `nodh tag` subcommands.
@@ -401,6 +406,7 @@ impl Commands {
                 NoteCmd::Show(_) => "note show",
                 NoteCmd::Unset(_) => "note unset",
             },
+            Self::Mcp => "mcp",
         }
     }
 }
