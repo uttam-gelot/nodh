@@ -6,7 +6,8 @@
 
 use crate::progress::{Reporter, Tick};
 use crate::server::{NodhServer, validated};
-use crate::tools::verify::{Problem, Problems, VerifyReport, run_verify};
+use crate::tools::problems::{Problem, Problems};
+use crate::tools::verify::{VerifyReport, run_verify};
 use nodh_engine::backup::{self, Event, Observer, Overrides};
 use nodh_engine::{flows, verify};
 use rmcp::RoleServer;

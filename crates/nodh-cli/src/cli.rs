@@ -227,7 +227,18 @@ pub enum Commands {
     ///
     /// An AI client such as Claude Code starts this command as a child process. Do not
     /// run it in a terminal: it waits for JSON-RPC messages on stdin.
-    Mcp,
+    Mcp(McpArgs),
+}
+
+/// Arguments for `nodh mcp`.
+#[derive(Debug, Args)]
+pub struct McpArgs {
+    /// Also offer the tools that remove or overwrite files: `prune` and `restore`
+    ///
+    /// Each one runs only a plan that the AI tool made first with `prune_plan` or
+    /// `restore_plan`, so the plan can be shown to you before anything changes.
+    #[arg(long)]
+    pub allow_destructive: bool,
 }
 
 /// `nodh tag` subcommands.
@@ -406,7 +417,7 @@ impl Commands {
                 NoteCmd::Show(_) => "note show",
                 NoteCmd::Unset(_) => "note unset",
             },
-            Self::Mcp => "mcp",
+            Self::Mcp(_) => "mcp",
         }
     }
 }

@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+mod plans;
 mod progress;
 mod server;
 pub mod tools;

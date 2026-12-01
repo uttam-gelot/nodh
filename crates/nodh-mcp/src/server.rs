@@ -6,6 +6,7 @@
 
 // Aliased: the rmcp macros expand to a bare `Result<T, ErrorData>`, which a plain
 // `Result` import would shadow.
+use crate::plans::PlanStore;
 use nodh_core::{NodhError, Result as NodhResult};
 use nodh_index::Connection;
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -57,6 +58,7 @@ pub struct ServerConfig {
 #[derive(Clone)]
 pub struct NodhServer {
     pub(crate) config: ServerConfig,
+    pub(crate) plans: PlanStore,
     router: ToolRouter<Self>,
 }
 
@@ -64,15 +66,23 @@ impl NodhServer {
     /// Creates a server with the tools that `config` allows.
     #[must_use]
     pub fn new(config: ServerConfig) -> Self {
-        let router = Self::status_router()
+        let mut router = Self::status_router()
             + Self::catalog_router()
             + Self::files_router()
             + Self::diff_router()
             + Self::prune_plan_router()
             + Self::annotate_router()
             + Self::backup_router()
-            + Self::verify_router();
-        Self { config, router }
+            + Self::verify_router()
+            + Self::restore_plan_router();
+        if config.allow_destructive {
+            router += Self::destructive_router();
+        }
+        Self {
+            config,
+            plans: PlanStore::default(),
+            router,
+        }
     }
 
     /// Runs `f` against a fresh catalog connection on the blocking pool.
@@ -108,7 +118,8 @@ such as a laptop folder to an external drive. A flow is one source and destinati
 Start with `status` or `list_flows` to get the flow names. Use `ls` and `find` to look at \
 the files a flow tracks. Use `diff` to see what the next backup would copy. A backup or a \
 verify can take a long time. The client can cancel it, and the next run continues from \
-where it stopped."
+where it stopped. The prune and restore tools run only a plan_id from prune_plan or \
+restore_plan. Show the plan to the user and get their approval before you run it."
 )]
 impl ServerHandler for NodhServer {}
 
