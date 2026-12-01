@@ -359,22 +359,11 @@ fn run_scheduled_verify(
     if global.dry_run {
         return Ok(());
     }
-    let detail = flows::get(conn, flow)?;
-    let every_days = match settings::resolve(
-        conn,
-        nodh_core::settings::KEY_VERIFY_ALL_DAYS,
-        Some(detail.id),
-        Some(detail.flow.dst_id),
-    )? {
-        Some(raw) => nodh_core::settings::parse_verify_all_days(&raw)?,
-        None => Some(nodh_core::settings::DEFAULT_VERIFY_ALL_DAYS),
-    };
-    let Some(every_days) = every_days else {
+    let Some(every_days) =
+        nodh_engine::verify::scheduled_full_verify(conn, flow, nodh_core::time::now_secs())?
+    else {
         return Ok(());
     };
-    if !nodh_engine::verify::full_verify_due(conn, flow, every_days, nodh_core::time::now_secs())? {
-        return Ok(());
-    }
     logger::info(&format!(
         "event=scheduled_verify_start flow=\"{flow}\" every_days={every_days}"
     ));
