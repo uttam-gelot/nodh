@@ -10,6 +10,9 @@ import {
   getAdvancedBackupSettings,
   getAppBootstrap,
   getCatalogState,
+  getCliInstallStatus,
+  installCli,
+  uninstallCli,
   getDeleteSourceDaysSettings,
   getGlobalAdvancedBackupOverrides,
   getGlobalExcludes,
@@ -1057,5 +1060,28 @@ export function useUnsetVerifyAllDays() {
     mutationFn: ({ scope, id }: { scope: PruneDaysScope; id: number | null }) =>
       unsetVerifyAllDays(scope, id),
     onSuccess: () => invalidateAllVerifyAllQueries(queryClient),
+  });
+}
+
+const cliInstallKey = ["settings", "cli-install"] as const;
+
+/** Whether the bundled `nodh` tool is linked onto `PATH`. */
+export function useCliInstallStatus() {
+  return useQuery({
+    queryKey: cliInstallKey,
+    queryFn: () => getCliInstallStatus(),
+    staleTime: 10_000,
+  });
+}
+
+/**
+ * Links or removes the `nodh` tool. The native command returns the new status, so the
+ * cache takes it directly and no refetch is needed.
+ */
+export function useSetCliInstalled() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (installed: boolean) => (installed ? installCli() : uninstallCli()),
+    onSuccess: (status) => queryClient.setQueryData(cliInstallKey, status),
   });
 }

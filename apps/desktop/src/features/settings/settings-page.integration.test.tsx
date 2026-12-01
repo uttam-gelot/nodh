@@ -95,6 +95,12 @@ vi.mock("@/app/queries", () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   }),
+  useCliInstallStatus: () => ({
+    data: { state: "unavailable", link_path: "/Users/me/.local/bin/nodh", bin_dir: "" },
+    isPending: false,
+    isError: false,
+  }),
+  useSetCliInstalled: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }));
 
 afterEach(() => {

@@ -57,6 +57,7 @@ import {
   type FlowRunSummary,
   type StaleRunSweep,
 } from "@/schemas/flow-runs";
+import { cliInstallStatusSchema, type CliInstallStatus } from "@/schemas/cli-install";
 import { invokeCommand } from "@/lib/tauri/command";
 import { z } from "zod";
 
@@ -517,4 +518,19 @@ export function getLifecycleState(): Promise<LifecycleState> {
 
 export function confirmClose(): Promise<void> {
   return invokeCommand("confirm_close", z.unknown()).then(() => undefined);
+}
+
+/** Where the bundled `nodh` command-line tool is: linked onto `PATH`, or not. */
+export function getCliInstallStatus(): Promise<CliInstallStatus> {
+  return invokeCommand("get_cli_install_status", cliInstallStatusSchema);
+}
+
+/** Links the bundled tool at `~/.local/bin/nodh`. Never replaces a file it did not make. */
+export function installCli(): Promise<CliInstallStatus> {
+  return invokeCommand("install_cli", cliInstallStatusSchema);
+}
+
+/** Removes the link that `installCli` made. The bundled tool stays in the app. */
+export function uninstallCli(): Promise<CliInstallStatus> {
+  return invokeCommand("uninstall_cli", cliInstallStatusSchema);
 }
