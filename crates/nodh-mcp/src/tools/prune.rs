@@ -1,5 +1,6 @@
 //! The `prune_plan` tool: which destination copies a prune would remove.
 
+use crate::plans::PrunePlan;
 use crate::server::{NodhServer, validated};
 use nodh_core::{NodhError, Result as NodhResult};
 use nodh_engine::prune;
@@ -46,6 +47,10 @@ pub struct PrunePlanReport {
     pub paths: Vec<String>,
     /// True if there are more files than `paths` lists.
     pub truncated: bool,
+    /// Give this id to the `prune` tool to remove exactly these files. It works once
+    /// and expires after 10 minutes. Null when the server does not offer `prune`, or
+    /// when there is nothing to prune.
+    pub plan_id: Option<String>,
 }
 
 /// The retention window for `flow`: the argument if given, else the stored setting.
@@ -84,6 +89,7 @@ pub(crate) fn report(plan: &prune::Plan, cutoff_days: u32, limit: usize) -> Prun
             .map(|c| c.rel_path.display().to_string())
             .collect(),
         truncated: plan.candidates.len() > limit,
+        plan_id: None,
     }
 }
 
@@ -93,7 +99,9 @@ impl NodhServer {
     #[tool(
         description = "List the destination files that a prune of a flow would remove. \
 A file is a candidate when it was removed from the source at least `older_than_days` \
-days ago. This tool does not remove anything.",
+days ago. This tool does not remove anything. When the server offers the prune \
+tool, the result has a plan_id. Show the plan to the user before you give the plan_id to \
+prune.",
         annotations(
             title = "Preview prune",
             read_only_hint = true,
@@ -108,13 +116,20 @@ days ago. This tool does not remove anything.",
     ) -> Result<Json<PrunePlanReport>, CallToolResult> {
         let args = validated(args)?;
         let limit = args.limit.unwrap_or(DEFAULT_LIMIT) as usize;
-        let report = self
+        let (mut report, plan) = self
             .with_db(move |conn| {
                 let days = cutoff_days(conn, &args.flow, args.older_than_days)?;
                 let plan = prune::plan(conn, &args.flow, days)?;
-                Ok(report(&plan, days, limit))
+                Ok((report(&plan, days, limit), plan))
             })
             .await?;
+        if self.config.allow_destructive && !plan.candidates.is_empty() {
+            report.plan_id = Some(self.plans.add_prune(PrunePlan {
+                flow: plan.flow,
+                cutoff_days: report.cutoff_days,
+                candidates: plan.candidates,
+            }));
+        }
         Ok(Json(report))
     }
 }

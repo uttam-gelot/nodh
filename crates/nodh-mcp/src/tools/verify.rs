@@ -2,6 +2,7 @@
 
 use crate::progress::{Reporter, Tick};
 use crate::server::{NodhServer, validated};
+use crate::tools::problems::{Problem, Problems};
 use nodh_core::{Cancel, Result as NodhResult};
 use nodh_engine::verify::{self, Event, Observer, Options};
 use nodh_index::Connection;
@@ -12,11 +13,7 @@ use rmcp::schemars::{self, JsonSchema};
 use rmcp::service::RequestContext;
 use rmcp::{tool, tool_router};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 use validator::Validate;
-
-/// Most problem paths a report lists. The counts always cover every entry.
-pub(crate) const MAX_PROBLEMS: usize = 50;
 
 /// Arguments for the `verify` tool.
 #[derive(Debug, Deserialize, JsonSchema, Validate)]
@@ -47,31 +44,6 @@ pub struct VerifyReport {
     pub interrupted: bool,
     /// Files that did not pass, up to 50.
     pub problems: Vec<Problem>,
-}
-
-/// One entry that did not come through cleanly.
-#[derive(Debug, Serialize, JsonSchema)]
-pub struct Problem {
-    /// Path relative to the flow's source root.
-    pub path: String,
-    /// `mismatched`, `missing`, or the reason a copy failed.
-    pub problem: String,
-}
-
-/// Collects up to [`MAX_PROBLEMS`] problem paths.
-#[derive(Default)]
-pub(crate) struct Problems(pub Vec<Problem>);
-
-impl Problems {
-    /// Records one problem, if there is room.
-    pub fn push(&mut self, path: &Path, problem: String) {
-        if self.0.len() < MAX_PROBLEMS {
-            self.0.push(Problem {
-                path: path.display().to_string(),
-                problem,
-            });
-        }
-    }
 }
 
 /// Forwards verify events as progress and collects the problem paths.

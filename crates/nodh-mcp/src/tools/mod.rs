@@ -7,8 +7,11 @@
 pub mod annotate;
 pub mod backup;
 pub mod catalog;
+pub mod destructive;
 pub mod diff;
 pub mod files;
+pub mod problems;
 pub mod prune;
+pub mod restore;
 pub mod status;
 pub mod verify;
