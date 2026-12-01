@@ -10,6 +10,8 @@
 //! `cli_location.rs`, and vice versa.
 #![allow(dead_code)]
 
+pub mod mcp;
+
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};

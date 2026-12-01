@@ -5,15 +5,21 @@
 //! prompt that reads it. They are kept apart from the engine's [`Status`] so an
 //! engine refactor does not change what an AI client sees.
 
-use nodh_engine::status::Status;
+use crate::server::NodhServer;
+use nodh_engine::status::{self, Status};
+use rmcp::handler::server::wrapper::{Json, Parameters};
+use rmcp::model::CallToolResult;
 use rmcp::schemars::{self, JsonSchema};
+use rmcp::{tool, tool_router};
 use serde::{Deserialize, Serialize};
+use validator::Validate;
 
 /// Arguments for the `status` tool.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Deserialize, JsonSchema, Validate)]
 pub struct StatusArgs {
     /// Name of one flow. Leave it out to get every flow.
     #[serde(default)]
+    #[validate(length(min = 1, max = 255))]
     pub flow: Option<String>,
 }
 
@@ -72,5 +78,42 @@ impl From<&Status> for FlowStatus {
             deleted_from_source: s.counts.deleted_from_source,
             bytes: s.bytes,
         }
+    }
+}
+
+#[tool_router(router = status_router, vis = "pub(crate)")]
+impl NodhServer {
+    /// Reports each flow's last complete run, what is left to copy, and whether it
+    /// is stale.
+    #[tool(
+        description = "Get the backup status of one flow or of every flow. For each \
+flow, the result gives the last complete run, the number of files not yet copied, \
+the number of failed files, and whether the backup is stale (no complete run in 7 \
+days). This tool reads the local index only. It does not need the destination drive.",
+        annotations(
+            title = "Backup status",
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn status(
+        &self,
+        Parameters(args): Parameters<StatusArgs>,
+    ) -> Result<Json<StatusReport>, CallToolResult> {
+        let args = crate::server::validated(args)?;
+        let report = self
+            .with_db(move |conn| {
+                let statuses = match &args.flow {
+                    Some(name) => vec![status::of(conn, name)?],
+                    None => status::all(conn)?,
+                };
+                Ok(StatusReport {
+                    flows: statuses.iter().map(FlowStatus::from).collect(),
+                })
+            })
+            .await?;
+        Ok(Json(report))
     }
 }

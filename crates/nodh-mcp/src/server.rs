@@ -1,15 +1,19 @@
-//! The MCP server: tool routing, the stdio transport, and error mapping.
+//! The MCP server: configuration, tool routing, the stdio transport, and error mapping.
+//!
+//! Tools live in [`crate::tools`], one module per group. Each group adds its own
+//! `#[tool_router]` block to [`NodhServer`], and [`NodhServer::new`] joins them into the
+//! one router the client sees.
 
-use crate::status::{FlowStatus, StatusArgs, StatusReport};
 // Aliased: the rmcp macros expand to a bare `Result<T, ErrorData>`, which a plain
 // `Result` import would shadow.
 use nodh_core::{NodhError, Result as NodhResult};
-use nodh_engine::status;
 use nodh_index::Connection;
-use rmcp::handler::server::wrapper::{Json, Parameters};
+use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::model::{CallToolResult, ContentBlock};
-use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
+use rmcp::{ServerHandler, ServiceExt, tool_handler};
+use std::path::PathBuf;
 use std::sync::Arc;
+use validator::Validate;
 
 /// Opens the catalog for one tool call.
 ///
@@ -17,54 +21,39 @@ use std::sync::Arc;
 /// its own `Config::open_db`, so `nodh mcp` and `nodh status` read the same file.
 pub type OpenDb = Arc<dyn Fn() -> NodhResult<Connection> + Send + Sync>;
 
+/// What the server needs from the process that starts it.
+#[derive(Clone)]
+pub struct ServerConfig {
+    /// Opens the catalog. Called once per tool call.
+    pub open_db: OpenDb,
+    /// Root to scan for mounted volumes, for the `devices` tool.
+    pub volumes_dir: PathBuf,
+    /// Lists and accepts the tools that remove or overwrite files: `prune` and
+    /// `restore`. Off unless the operator starts `nodh mcp --allow-destructive`.
+    pub allow_destructive: bool,
+}
+
 /// The `nodh` MCP server.
 ///
 /// Holds no connection. Each tool call opens the catalog on a blocking thread, because
 /// the engine is synchronous and a `SQLite` connection cannot be shared across threads.
 #[derive(Clone)]
 pub struct NodhServer {
-    open_db: OpenDb,
+    pub(crate) config: ServerConfig,
+    router: ToolRouter<Self>,
 }
 
-#[tool_router]
 impl NodhServer {
-    /// Creates a server that opens the catalog with `open_db`.
+    /// Creates a server with the tools that `config` allows.
     #[must_use]
-    pub fn new(open_db: OpenDb) -> Self {
-        Self { open_db }
-    }
-
-    /// Reports each flow's last complete run, what is left to copy, and whether it
-    /// is stale.
-    #[tool(
-        description = "Get the backup status of one flow or of every flow. For each \
-flow, the result gives the last complete run, the number of files not yet copied, \
-the number of failed files, and whether the backup is stale (no complete run in 7 \
-days). This tool reads the local index only. It does not need the destination drive.",
-        annotations(
-            title = "Backup status",
-            read_only_hint = true,
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn status(
-        &self,
-        Parameters(args): Parameters<StatusArgs>,
-    ) -> Result<Json<StatusReport>, CallToolResult> {
-        let report = self
-            .with_db(move |conn| {
-                let statuses = match &args.flow {
-                    Some(name) => vec![status::of(conn, name)?],
-                    None => status::all(conn)?,
-                };
-                Ok(StatusReport {
-                    flows: statuses.iter().map(FlowStatus::from).collect(),
-                })
-            })
-            .await?;
-        Ok(Json(report))
+    pub fn new(config: ServerConfig) -> Self {
+        let router = Self::status_router()
+            + Self::catalog_router()
+            + Self::files_router()
+            + Self::diff_router()
+            + Self::prune_plan_router()
+            + Self::annotate_router();
+        Self { config, router }
     }
 
     /// Runs `f` against a fresh catalog connection on the blocking pool.
@@ -72,12 +61,12 @@ days). This tool reads the local index only. It does not need the destination dr
     /// Every failure becomes a tool error, not a protocol error. The client shows a
     /// tool error to the model, which can then correct its call, for example by
     /// asking for a flow name that exists.
-    async fn with_db<T, F>(&self, f: F) -> Result<T, CallToolResult>
+    pub(crate) async fn with_db<T, F>(&self, f: F) -> Result<T, CallToolResult>
     where
         T: Send + 'static,
         F: FnOnce(&Connection) -> NodhResult<T> + Send + 'static,
     {
-        let open_db = Arc::clone(&self.open_db);
+        let open_db = Arc::clone(&self.config.open_db);
         let joined = tokio::task::spawn_blocking(move || {
             let conn = open_db()?;
             f(&conn)
@@ -93,10 +82,14 @@ days). This tool reads the local index only. It does not need the destination dr
 
 // The macro takes the instructions as a string literal only, not a constant.
 #[tool_handler(
+    router = self.router,
     name = "nodh",
     instructions = "nodh copies files from a source location to a destination location, \
 such as a laptop folder to an external drive. A flow is one source and destination pair. \
-Use `status` to see when each flow last completed and whether it is stale."
+Start with `status` or `list_flows` to get the flow names. Use `ls` and `find` to look at \
+the files a flow tracks. Use `diff` to see what the next backup would copy. A backup or a \
+verify can take a long time. The client can cancel it, and the next run continues from \
+where it stopped."
 )]
 impl ServerHandler for NodhServer {}
 
@@ -104,28 +97,38 @@ impl ServerHandler for NodhServer {}
 ///
 /// Uses the same plain sentence the CLI prints. The developer chain is left out: it
 /// can name internal paths and queries, and it does not help the model act.
-fn tool_error(err: &NodhError) -> CallToolResult {
+pub(crate) fn tool_error(err: &NodhError) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(err.user_message())])
+}
+
+/// Checks tool arguments at the trust boundary, before any catalog or file work.
+pub(crate) fn validated<T: Validate>(args: T) -> Result<T, CallToolResult> {
+    match args.validate() {
+        Ok(()) => Ok(args),
+        Err(errors) => Err(tool_error(&NodhError::Validation {
+            message: errors.to_string(),
+        })),
+    }
 }
 
 /// Serves MCP over stdin and stdout until the client disconnects.
 ///
 /// Blocks the calling thread. The runtime is single-threaded because one client sends
 /// one request at a time. Engine calls run on tokio's blocking pool, so a slow query
-/// does not stop the server from reading the next message.
+/// does not stop the server from reading the next message, such as a cancellation.
 ///
 /// # Errors
 ///
 /// Returns [`NodhError::Protocol`] if the runtime cannot start, if the client closes
 /// the stream before the protocol starts, or if the server task stops with an error.
-pub fn serve_stdio(open_db: OpenDb) -> NodhResult<()> {
+pub fn serve_stdio(config: ServerConfig) -> NodhResult<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| NodhError::protocol("runtime", e))?;
 
     runtime.block_on(async {
-        let service = NodhServer::new(open_db)
+        let service = NodhServer::new(config)
             .serve(rmcp::transport::stdio())
             .await
             .map_err(|e| NodhError::protocol("start", e))?;
