@@ -6,8 +6,7 @@ use crate::config::Config;
 use crate::logger;
 use crate::output::{confirm, human_bytes, json_path, json_string};
 use nodh_core::{Cancel, NodhError, Result};
-use nodh_engine::{flows, prune};
-use nodh_index::store::settings;
+use nodh_engine::prune;
 use std::io::Write;
 
 /// Resolves how many days a `DeletedFromSource` row must sit before it is pruned,
@@ -22,18 +21,11 @@ use std::io::Write;
 /// early.
 pub fn run(args: &PruneArgs, global: &GlobalArgs, config: &Config) -> Result<()> {
     let conn = config.open_db()?;
-    let detail = flows::get(&conn, &args.flow)?;
 
     let cutoff_days = if let Some(days) = args.older_than_days {
         days
     } else {
-        let resolved = settings::resolve(
-            &conn,
-            nodh_core::settings::KEY_PRUNE_DAYS,
-            Some(detail.id),
-            Some(detail.flow.dst_id),
-        )?;
-        let Some(raw) = resolved else {
+        let Some(days) = prune::configured_cutoff_days(&conn, &args.flow)? else {
             return Err(NodhError::Validation {
                 message: format!(
                     "no prune_days is set for \"{}\": pass --older-than-days, or set one \
@@ -43,7 +35,7 @@ pub fn run(args: &PruneArgs, global: &GlobalArgs, config: &Config) -> Result<()>
                 ),
             });
         };
-        nodh_core::settings::parse_prune_days(&raw)?
+        days
     };
 
     let plan = prune::plan(&conn, &args.flow, cutoff_days)?;

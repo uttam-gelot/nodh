@@ -11,7 +11,7 @@ use crate::logger;
 use crate::output::{confirm, human_bytes, json_path, json_string};
 use nodh_core::meta::Entry;
 use nodh_core::{Cancel, NodhError, Result};
-use nodh_engine::backup::{self, Action, CacheKey, DiffOpts, Event, Observer, Options, Summary};
+use nodh_engine::backup::{self, Action, CacheKey, Event, Observer, Options, Overrides, Summary};
 use nodh_engine::{delete_source, flows, reconcile};
 use nodh_index::Connection;
 use nodh_index::store::settings;
@@ -151,7 +151,7 @@ fn run_delete_source(
     // source-side metadata, unlike the backup/diff path's own `ignore_inode` resolution
     // in `options()`, which is destination-scoped.
     let ignore_inode =
-        resolve_ignore_inode(conn, global, Some(detail.id), Some(detail.flow.src_id))?;
+        backup::resolve_ignore_inode(conn, detail.id, detail.flow.src_id, global.ignore_inode)?;
 
     let plan = delete_source::plan(conn, flow, cutoff_days, ignore_inode)?;
 
@@ -447,35 +447,10 @@ pub fn diff(args: &FlowRefArgs, global: &GlobalArgs, config: &Config) -> Result<
     Ok(())
 }
 
-/// Resolves `ignore_inode`: the CLI flag if passed, else whichever of `flow_id`/
-/// `location_id` has a setting, else `false`. Shared by [`options`] (destination-scoped)
-/// and [`run_delete_source`] (source-scoped) — the two callers differ only in which
-/// location id they resolve against.
-fn resolve_ignore_inode(
-    conn: &Connection,
-    global: &GlobalArgs,
-    flow_id: Option<i64>,
-    location_id: Option<i64>,
-) -> Result<bool> {
-    if global.ignore_inode {
-        return Ok(true);
-    }
-    let Some(raw) = settings::resolve(
-        conn,
-        nodh_core::settings::KEY_IGNORE_INODE,
-        flow_id,
-        location_id,
-    )?
-    else {
-        return Ok(false);
-    };
-    nodh_core::settings::parse_ignore_inode(&raw)
-}
-
-/// Builds the engine options from the global flags, falling back to the settings
-/// store — resolved against the flow's destination, since that is where each of these
-/// flags' effects land — for whichever of `writers`/`files_cache`/`ignore_inode`/
-/// `clone_files` no flag was passed for.
+/// Builds the engine options for one run of `flow`.
+///
+/// Flags passed on the command line win. The engine resolves everything else from the
+/// settings store, the same way it does for the desktop app and the MCP server.
 ///
 /// # Errors
 ///
@@ -483,65 +458,20 @@ fn resolve_ignore_inode(
 /// if a resolved settings value is no longer valid for its key.
 fn options(conn: &Connection, flow: &str, global: &GlobalArgs, dry_run: bool) -> Result<Options> {
     let detail = flows::get(conn, flow)?;
-    let flow_id = Some(detail.id);
-    let dst_id = Some(detail.flow.dst_id);
-
-    let writers = if let Some(writers) = global.writers {
-        Some(writers)
-    } else if let Some(raw) =
-        settings::resolve(conn, nodh_core::settings::KEY_WRITERS, flow_id, dst_id)?
-    {
-        Some(nodh_core::settings::parse_writers(&raw)?)
-    } else {
-        None
-    };
-
-    let cache_key = if let Some(files_cache) = global.files_cache {
-        match files_cache {
+    let overrides = Overrides {
+        dry_run,
+        excludes: global.excludes.clone(),
+        writers: global.writers,
+        cache_key: global.files_cache.map(|files_cache| match files_cache {
             FilesCache::CtimeInodeSize => CacheKey::CtimeInodeSize,
             FilesCache::MtimeSize => CacheKey::MtimeSize,
             FilesCache::Size => CacheKey::Size,
             FilesCache::Disabled => CacheKey::Disabled,
-        }
-    } else if let Some(raw) =
-        settings::resolve(conn, nodh_core::settings::KEY_FILES_CACHE, flow_id, dst_id)?
-    {
-        match nodh_core::settings::parse_files_cache(&raw)? {
-            "ctime,inode,size" => CacheKey::CtimeInodeSize,
-            "mtime,size" => CacheKey::MtimeSize,
-            "size" => CacheKey::Size,
-            "disabled" => CacheKey::Disabled,
-            other => unreachable!("parse_files_cache only returns a known key, got {other:?}"),
-        }
-    } else {
-        CacheKey::CtimeInodeSize
+        }),
+        ignore_inode: global.ignore_inode,
+        no_clone: global.no_clone,
     };
-
-    let ignore_inode = resolve_ignore_inode(conn, global, flow_id, dst_id)?;
-
-    let clone_files = if global.no_clone {
-        false
-    } else if let Some(raw) =
-        settings::resolve(conn, nodh_core::settings::KEY_CLONE_FILES, flow_id, dst_id)?
-    {
-        nodh_core::settings::parse_clone_files(&raw)?
-    } else {
-        true
-    };
-
-    Ok(Options {
-        dry_run,
-        excludes: global.excludes.clone(),
-        diff: DiffOpts {
-            cache_key,
-            ignore_inode,
-        },
-        clone_files,
-        // No flag drives this. The interval is a property of what makes resume worth
-        // paying for, not a preference; tests are the only caller that overrides it.
-        checkpoint_bytes: None,
-        writers: writers.map(usize::from),
-    })
+    backup::resolve_options(conn, detail.id, detail.flow.dst_id, &overrides)
 }
 
 /// Writes the end-of-run summary to stdout.

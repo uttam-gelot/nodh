@@ -53,6 +53,30 @@ impl Plan {
     }
 }
 
+/// Reads the `prune_days` setting that applies to `flow_name`.
+///
+/// Looks at flow scope, then the destination location, then the global default. The
+/// destination is the scope that counts because pruning frees space there. Returns
+/// `None` when no scope has a value. There is no built-in default, because a default
+/// retention window would delete data the operator never chose to delete.
+///
+/// # Errors
+///
+/// Returns [`NodhError::NotFound`] if the flow is unknown, [`NodhError::Catalog`] if
+/// the settings store cannot be read, or [`NodhError::Validation`] if the stored
+/// value is not a valid number of days.
+pub fn configured_cutoff_days(conn: &Connection, flow_name: &str) -> Result<Option<u32>> {
+    let detail = flows::get(conn, flow_name)?;
+    nodh_index::store::settings::resolve(
+        conn,
+        nodh_core::settings::KEY_PRUNE_DAYS,
+        Some(detail.id),
+        Some(detail.flow.dst_id),
+    )?
+    .map(|raw| nodh_core::settings::parse_prune_days(&raw))
+    .transpose()
+}
+
 /// Scans `flow_name` for [`FileState::DeletedFromSource`] rows whose
 /// `state_changed_at` is at least `cutoff_days` old.
 ///

@@ -30,7 +30,7 @@ use crate::{
 };
 use nodh_core::NodhError;
 use nodh_core::meta::{EntryKind, FileState};
-use nodh_engine::backup::{Action, CacheKey, DiffOpts, Event, Observer, Progress, Summary};
+use nodh_engine::backup::{Action, Event, Observer, Progress, Summary};
 use nodh_engine::delete_source as delete_source_engine;
 use nodh_engine::devices::Marker;
 use nodh_engine::prune as prune_engine;
@@ -176,122 +176,44 @@ fn flow_detail_by_id(
         })
 }
 
-/// Resolves the four advanced backup flags (`writers`, `files_cache`, `ignore_inode`,
-/// `clone_files`) from the settings store against the flow's destination Location,
-/// falling back to each flag's engine default — mirrors `nodh-cli`'s `options()`
-/// (`crates/nodh-cli/src/commands/backup.rs`), minus the CLI-flag layer: the desktop has
-/// no per-run flags, so every run defers straight to whatever the Settings/Flow/Location
-/// UI has set.
+/// Resolves a run's options from the settings store, through the engine resolver the
+/// CLI and the MCP server also use. The desktop has no per-run flags, so every run
+/// defers to whatever the Settings, Flow or Location screens set.
 fn resolve_advanced_backup_options(
     connection: &nodh_index::Connection,
     flow_id: i64,
     dst_id: i64,
     dry_run: bool,
 ) -> Result<nodh_engine::backup::Options, AppError> {
-    let flow_id = Some(flow_id);
-    let dst_id = Some(dst_id);
-
-    let map_settings_error = |error: NodhError| {
-        AppError::failed("nodh could not read an advanced backup setting.", &error)
-    };
-    let map_validation_error = |error: NodhError| AppError::Catalog {
-        message: desktop_message(&error),
-        details: Some(error.to_string()),
-    };
-
-    let writers = nodh_index::store::settings::resolve(
-        connection,
-        nodh_core::settings::KEY_WRITERS,
-        flow_id,
-        dst_id,
-    )
-    .map_err(map_settings_error)?
-    .map(|raw| nodh_core::settings::parse_writers(&raw))
-    .transpose()
-    .map_err(map_validation_error)?;
-
-    let cache_key = match nodh_index::store::settings::resolve(
-        connection,
-        nodh_core::settings::KEY_FILES_CACHE,
-        flow_id,
-        dst_id,
-    )
-    .map_err(map_settings_error)?
-    {
-        Some(raw) => {
-            match nodh_core::settings::parse_files_cache(&raw).map_err(map_validation_error)? {
-                "ctime,inode,size" => CacheKey::CtimeInodeSize,
-                "mtime,size" => CacheKey::MtimeSize,
-                "size" => CacheKey::Size,
-                "disabled" => CacheKey::Disabled,
-                other => {
-                    unreachable!("parse_files_cache only returns a known key, got {other:?}")
-                }
-            }
-        }
-        None => CacheKey::CtimeInodeSize,
-    };
-
-    let ignore_inode = nodh_index::store::settings::resolve(
-        connection,
-        nodh_core::settings::KEY_IGNORE_INODE,
-        flow_id,
-        dst_id,
-    )
-    .map_err(map_settings_error)?
-    .map(|raw| nodh_core::settings::parse_ignore_inode(&raw))
-    .transpose()
-    .map_err(map_validation_error)?
-    .unwrap_or(false);
-
-    let clone_files = nodh_index::store::settings::resolve(
-        connection,
-        nodh_core::settings::KEY_CLONE_FILES,
-        flow_id,
-        dst_id,
-    )
-    .map_err(map_settings_error)?
-    .map(|raw| nodh_core::settings::parse_clone_files(&raw))
-    .transpose()
-    .map_err(map_validation_error)?
-    .unwrap_or(true);
-
-    Ok(nodh_engine::backup::Options {
+    let overrides = nodh_engine::backup::Overrides {
         dry_run,
-        diff: DiffOpts {
-            cache_key,
-            ignore_inode,
-        },
-        clone_files,
-        writers: writers.map(usize::from),
         ..Default::default()
-    })
+    };
+    nodh_engine::backup::resolve_options(connection, flow_id, dst_id, &overrides)
+        .map_err(map_setting_error)
 }
 
-/// Resolves `ignore_inode` for a delete-source plan/run, against the flow's *source*
-/// Location — not its destination, since delete-source compares source-side metadata.
-/// Mirrors `nodh-cli`'s `run_delete_source` (`crates/nodh-cli/src/commands/backup.rs`).
+/// Resolves `ignore_inode` for a delete-source plan or run against the flow's source
+/// location, since delete-source compares source-side metadata.
 fn resolve_delete_source_ignore_inode(
     connection: &nodh_index::Connection,
     flow_id: i64,
     src_id: i64,
 ) -> Result<bool, AppError> {
-    nodh_index::store::settings::resolve(
-        connection,
-        nodh_core::settings::KEY_IGNORE_INODE,
-        Some(flow_id),
-        Some(src_id),
-    )
-    .map_err(|error: NodhError| {
-        AppError::failed("nodh could not read an advanced backup setting.", &error)
-    })?
-    .map(|raw| nodh_core::settings::parse_ignore_inode(&raw))
-    .transpose()
-    .map_err(|error: NodhError| AppError::Catalog {
-        message: desktop_message(&error),
-        details: Some(error.to_string()),
-    })
-    .map(|value| value.unwrap_or(false))
+    nodh_engine::backup::resolve_ignore_inode(connection, flow_id, src_id, false)
+        .map_err(map_setting_error)
+}
+
+/// Maps a settings failure: a stored value that no longer parses is shown as its own
+/// validation message, and anything else as a failed read.
+fn map_setting_error(error: NodhError) -> AppError {
+    match error {
+        NodhError::Validation { .. } => AppError::Catalog {
+            message: desktop_message(&error),
+            details: Some(error.to_string()),
+        },
+        other => AppError::failed("nodh could not read an advanced backup setting.", &other),
+    }
 }
 
 fn auto_skip(
