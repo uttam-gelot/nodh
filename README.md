@@ -9,9 +9,9 @@
 
 **Backups you can open in Finder.**
 
-nodh mirrors your folders onto a drive or a bucket as plain, browsable files, keeps
-permissions, timestamps, extended attributes and ACLs, and checks every copy against
-the original. Use the command line, or the desktop app that sits on top of the same
+nodh copies your folders to a drive or a bucket as plain files that you can open and
+browse. It keeps permissions, timestamps, extended attributes and ACLs. It checks each
+copy against the original. Use the command line, or the desktop app that uses the same
 engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -35,7 +35,7 @@ engine.
 - [Who is this for?](#who-is-this-for)
 - [Quick Start](#quick-start)
 - [The desktop app](#the-desktop-app)
-- [Performance](#performance)
+- [Feature comparison](#feature-comparison)
 - [The command line](#the-command-line)
 - [Status](#status)
 - [Requirements](#requirements)
@@ -45,37 +45,39 @@ engine.
 
 ## What is nodh?
 
-A backup tool for macOS. It mirrors one place onto another as **plain, browsable
-files**, with their permissions, timestamps, extended attributes and ACLs intact, and
-tracks what it has copied so re-runs are incremental.
+nodh is a backup tool for macOS. It makes a mirror of one place in a different place.
+The mirror holds **plain files** with their permissions, timestamps, extended attributes
+and ACLs. nodh records what it copied, so the next run copies only what changed.
 
-A **location** is any place nodh can read or write: a folder, a whole drive, or an
-S3-compatible bucket. A **flow** pairs two locations and sets the direction. That is
-the whole model. Everything else is addressed by a flow name.
+A **location** is a place that nodh can read or write: a folder, a full drive, or an
+S3-compatible bucket. A **flow** connects two locations and sets the direction of the
+copy. Each command identifies a flow by its name.
 
 ## Why this and not restic / kopia / borg
 
-Those tools are mature, and they all store your files as an opaque pile of hashed
-blobs that only the tool can read. nodh writes a mirror tree instead, so the best restore
-UI is Finder. Your files are at `<drive>/data/`, with their metadata intact.
+restic, kopia and borg store your files as hashed blocks in a repository. Only the tool
+can read that repository. nodh writes a mirror tree, so you can restore with Finder.
+Your files are in `<drive>/data/`, with their metadata.
 
-The trade is real: a mirror cannot pack small files together, so a first copy of many
-tiny files is slower than kopia's. The [Performance](#performance) numbers show by how
-much. In exchange, the backup stays readable without nodh.
+A mirror has a cost. It cannot pack small files together, so the first copy of many
+small files is slower than with kopia or restic. The
+[Feature comparison](#feature-comparison) shows the difference and the reasons. In
+exchange, you can read the backup without nodh.
 
 ## Who is this for?
 
 - **People who back up to an external drive** and want to open it on any Mac, years
-  from now, without installing anything.
-- **Photographers, editors and archivists** whose files carry metadata that `cp` and
-  most sync tools drop: tags, ACLs, extended attributes, creation dates.
-- **Anyone short on laptop space** who wants to move old files to a drive, but only
-  after nodh has re-read the copy and confirmed it matches.
-- **Scripters.** Every read command speaks JSON, every run can emit a JSON event
-  stream, and every failure has its own exit code.
+  from now, with no other software.
+- **Photographers, editors and archivists** whose files have metadata that `cp` and
+  most sync tools do not keep: tags, ACLs, extended attributes and creation dates.
+- **People with little free space on a laptop** who want to move old files to a drive.
+  nodh removes an original only after it reads the copy again and finds a match.
+- **Script authors.** Each read command can write JSON. Each run can write a stream of
+  JSON events. Each type of failure has its own exit code.
 
-It is not for you if you need deduplication across machines, client-side encryption,
-or Windows and Linux support. restic, kopia and borg do those well.
+nodh is not the correct tool if you need encryption, earlier versions of a file,
+deduplication across machines, or Windows and Linux support. restic, kopia and borg do
+these things well.
 
 ## Quick Start
 
@@ -99,16 +101,25 @@ bun install
 bun run tauri:dev      # or: bun run tauri:build for a .app bundle
 ```
 
-The CLI and the app share one catalog, so a Flow made in one shows up in the other.
+The CLI and the app use the same catalog. A flow that you make in one also appears in
+the other.
 
-> **Note:** nodh never deletes anything from a destination unless you run
-> `nodh prune --confirm`. It removes a *source* file only after it has verified the copy.
+> **Note:** nodh does not delete files from a destination unless you run
+> `nodh prune --confirm`. It removes a *source* file only after it verifies the copy.
 
 ## The desktop app
 
-On first launch, the Dashboard shows a five-step setup guide: create the catalog, add
-a source folder, add a destination, connect them with a Flow, run the first backup.
-Each step opens the screen it needs, then brings you back.
+When you start the app for the first time, the Dashboard shows a setup guide with five
+steps:
+
+1. Make the catalog.
+2. Add a source folder.
+3. Add a destination.
+4. Connect the two with a flow.
+5. Run the first backup.
+
+Each step opens the screen that it needs. When the step is complete, the app returns
+you to the guide.
 
 <table>
   <tr>
@@ -116,35 +127,59 @@ Each step opens the screen it needs, then brings you back.
     <td width="50%"><img alt="A Flow's detail page with source, destination and latest backup" src="docs/screenshots/flow-detail.png"></td>
   </tr>
   <tr>
-    <td><b>Setup guide.</b> Each step reads live state, so it always shows the next thing to do.</td>
-    <td><b>Flow detail.</b> Source, destination and the last run. Back up or restore from here.</td>
+    <td><b>Setup guide.</b> Each step reads the current state, so the guide always shows the next step.</td>
+    <td><b>Flow detail.</b> The source, the destination and the last run. Back up or restore from here.</td>
   </tr>
   <tr>
     <td><img alt="Check Changes tab listing new and changed files before a backup" src="docs/screenshots/check-changes.png"></td>
     <td><img alt="Browse screen showing backed-up files with tags and verify status" src="docs/screenshots/browse.png"></td>
   </tr>
   <tr>
-    <td><b>Check Changes.</b> See what the next backup will copy before it runs.</td>
-    <td><b>Browse.</b> Search everything nodh tracks, with tags, notes and verify status.</td>
+    <td><b>Check Changes.</b> See what the next backup will copy before it starts.</td>
+    <td><b>Browse.</b> Search all files that nodh tracks, with tags, notes and verify status.</td>
   </tr>
 </table>
 
 | Screen | What you do there |
 |---|---|
-| **Dashboard** | See every Flow's state and act on what needs attention first. |
-| **Flows** | Back up, verify, restore, check changes, and set retention and verify schedules. |
-| **Locations** | Add, probe and forget places. Back up automatically when a known drive is plugged in. |
-| **Browse** | Search everything nodh tracks across all Flows, with tags and notes. |
-| **Settings** | Theme, backup defaults, retention, and S3 credential prefixes. |
+| **Dashboard** | See the state of each flow. Act first on the flows that need attention. |
+| **Flows** | Back up, verify, restore and check changes. Set the retention and verify schedules. |
+| **Locations** | Add, probe and forget locations. Start a backup when you connect a known drive. |
+| **Browse** | Search all files that nodh tracks in all flows, with tags and notes. |
+| **Settings** | Theme, backup defaults, retention and S3 credential prefixes. |
 
-The app does not run the scheduled full verify on its own yet, and it is not signed or
-notarized. Build it locally with `bun run tauri:build`.
+The app does not run the scheduled full verify by itself yet. The app is not signed or
+notarized, so build it on your Mac with `bun run tauri:build`.
 
-## Performance
+## Feature comparison
 
-50,000 small files (1 to 16 KiB, about 435 MB of random data), copied on the internal
-SSD of an Apple M4 Pro with macOS 27.2.1. Wall-clock seconds, lower is better. Median of
-3 runs, except "1% changed", which ran once.
+### Features
+
+| | nodh | rsync | rclone | restic | kopia |
+|---|---|---|---|---|---|
+| Backup is plain files that you can open in Finder | Yes | Yes | Yes, without `crypt` | No | No |
+| Encryption | No ([planned](#roadmap)) | No | Yes, with `crypt` | Yes | Yes |
+| Earlier versions of a file | No ([planned](#roadmap)) | With `--backup-dir` | With `--backup-dir` | Yes, snapshots | Yes, snapshots |
+| Deduplication and compression | Same-file only ([planned](#roadmap)) | No | No | Yes | Yes |
+| Hash of each file stored in a catalog | Yes, BLAKE3 | No | No | Yes | Yes |
+| Read the destination again to check each hash | Yes, `nodh verify` | No | Yes, `rclone check` | Yes, `check --read-data` | Yes, `snapshot verify` |
+| Remove source files only after a verified copy | Yes | No, `--remove-source-files` does not verify | Partial, `rclone move` | No | No |
+| Tags and notes on each file | Yes | No | No | No | No |
+| Search files by name, tag or note | Yes, `nodh find` | No | No | By name, `restic find` | No |
+| Start a backup when you connect a known drive | Yes | No | No | No | No |
+| S3-compatible destination | Yes | No | Yes | Yes | Yes |
+| Desktop app | Yes | No | No | Other projects only | Yes, KopiaUI |
+| Platforms | macOS (Linux [planned](#roadmap)) | Most | Most | Most | Most |
+
+The nodh column comes from the code in this repository. The other columns come from
+the documentation of each tool. If a cell is wrong, please open an issue.
+
+### Speed
+
+The test copied 50,000 small files (1 to 16 KiB, about 435 MB of random data) on the
+internal SSD of an Apple M4 Pro with macOS 27.2.1. The table shows wall-clock seconds,
+so lower is better. Each value is the median of 3 runs, except "1% changed", which ran
+one time.
 
 | Tool | First copy | No change | 1% changed | Output |
 |---|---:|---:|---:|---|
@@ -155,12 +190,47 @@ SSD of an Apple M4 Pro with macOS 27.2.1. Wall-clock seconds, lower is better. M
 | `restic` 0.19 | 5.24 | 2.11 | 2.23 | packed repository |
 | `kopia` 0.23 | 1.67 | 0.20 | 0.24 | packed repository |
 
-Of the tools that write a mirror tree, nodh is the fastest on a first copy. On a re-run with
-nothing changed, it is about 1.8× faster than rsync. kopia and restic are faster on a first
-copy because they pack small files into a few large ones, and their output is not readable
-without the tool.
+- **First copy.** Of the tools that write a mirror tree, nodh is the fastest. It is
+  about 15% faster than rsync and 7% faster than rclone. It also does the most work,
+  because it hashes each file and writes the catalog.
+- **No change.** nodh is about 1.8× faster than rsync. nodh compares each file with its
+  catalog and does not read the destination. rclone is faster than nodh, because it
+  compares only size and modification time and does not fsync.
 
-The raw results are in [docs/benchmarks/](docs/benchmarks/).
+### Why restic and kopia are faster
+
+On the first copy, restic is about 2× faster than nodh and kopia is about 7× faster.
+The cause is the output format, not faster copy code:
+
+- **They write few files.** A mirror makes one destination file for each source file.
+  For 50,000 files, that is 50,000 creates, writes, metadata changes and renames.
+  restic and kopia pack many small files into a small number of large pack files. The
+  cost of a mirror is per file, not per byte, so this difference is large.
+- **They flush less often.** nodh puts a write barrier (`F_BARRIERFSYNC`) on each file
+  before it records that file in the catalog. It flushes the drive cache
+  (`F_FULLFSYNC`) at each catalog commit. Thus a power failure cannot lose a file that
+  the catalog shows as copied. A tool that writes a few large files has fewer flushes.
+- **They compare with the last snapshot.** On a run with no change, kopia compares the
+  size and modification time of each file with its previous snapshot. It does not write
+  a new file for each source file.
+
+The packed format has a cost: you cannot open the backup without restic or kopia. nodh
+accepts a slower first copy of many small files, and in exchange gives you a backup
+that Finder can read.
+
+**How we tested:**
+
+- `scripts/bench/gen.py` makes the source tree from a fixed seed. The content is
+  random, so no tool can compress or deduplicate it.
+- `scripts/bench/run.sh` runs each tool. Each tool runs with an empty scratch `HOME`,
+  so no tool starts with a cache from an earlier run.
+- nodh runs with `--no-clone`. Without this flag, nodh makes APFS clones on one volume
+  and copies no bytes.
+- The results come from one machine, with source and destination on one SSD. A USB
+  drive gives different numbers.
+
+The raw results, with CPU time and peak memory for each run, are in
+[docs/benchmarks/](docs/benchmarks/).
 
 ## The command line
 
@@ -177,7 +247,7 @@ nodh prune <flow> --confirm               # remove copies gone from the source
 nodh find [QUERY]                         # search everything nodh tracks
 ```
 
-A second run over an unchanged tree copies nothing:
+A second run over a tree with no changes copies nothing:
 
 ```
 $ nodh backup nightly
@@ -189,56 +259,68 @@ nightly: 0 files (0 B), 0 directories, 0 links.
   1303 unchanged, 0 metadata only, 0 no longer at the source.
 ```
 
-`nodh --help` and `nodh <command> --help` list every command and flag.
+`nodh --help` and `nodh <command> --help` show all commands and flags.
 
 ## Status
 
-Every command works, and the desktop app runs on the same engine. nodh copies, stops
-when you tell it to, and picks a large file up mid-transfer after the drive is pulled
-out. It can re-read a copy to confirm it, remove a verified file from the source,
-restore a flow's files to any directory, and rebuild a flow's catalog from the
-destination drive.
+All commands work, and the desktop app uses the same engine. nodh can:
 
-`nodh backup --verify` is the one flag that still parses without doing anything. It exits
-with code 7. The [Roadmap](#roadmap) lists what comes next.
+- Copy files, and stop when you tell it to.
+- Continue a large file from where it stopped after you disconnect the drive.
+- Read a copy again to verify it.
+- Remove a verified file from the source.
+- Restore the files of a flow to any directory.
+- Rebuild the catalog of a flow from the destination drive.
+
+`nodh backup --verify` is the one flag that nodh accepts but does not use yet. It exits
+with code 7. The [Roadmap](#roadmap) shows the next work.
 
 ## Requirements
 
-- macOS (the metadata handling is APFS/HFS+/exFAT-specific)
-- Rust 1.85 or newer. `rustup` will do.
+- macOS. The metadata code is specific to APFS, HFS+ and exFAT.
+- Rust 1.85 or newer. Install it with `rustup`.
 - For the desktop app: [Bun](https://bun.sh) and the
-  [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)
+  [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
 
-Every environment variable is optional. See `.env.example`.
+All environment variables are optional. See `.env.example`.
 
 The desktop app has its own README in [apps/desktop](apps/desktop).
 
 ## Roadmap
 
-- [x] Incremental mirror backups with full macOS metadata
-- [x] Resume after a pulled drive, crash journal, clean Ctrl-C
-- [x] Verify, restore, reindex, gated delete-from-source
-- [x] Prune, layered settings, search, tags and notes
-- [x] S3-compatible locations
-- [x] Desktop app with guided first-run setup
-- [ ] `nodh backup --verify` (verify each file as part of the run)
-- [ ] The desktop app runs the scheduled full verify on its own
-- [ ] Signed and notarized desktop builds
+The roadmap lists the work that is not done yet. The list is not in a fixed order.
+
+- [ ] **Encryption.** Optional client-side encryption for drive and S3 destinations.
+  With encryption on, you need nodh and your key to read the backup.
+- [ ] **Scheduled backups.** Run a flow at a set time, from the CLI and from the app.
+- [ ] **File versions.** Keep earlier copies of changed files for a set time.
+- [ ] **Same-file deduplication.** When a new file has the same hash as a file on the
+  destination, make an APFS clone of that file. The two files share disk blocks, and
+  Finder shows two normal files.
+- [ ] **Compression.** Use the transparent compression of APFS and HFS+ on the
+  destination. Finder opens the files as usual. exFAT drives and S3 do not support this.
+- [ ] **Linux support.** A Linux version of the file-system code, with a sidecar for
+  metadata that Linux cannot store.
+- [ ] **Verify during backup.** `nodh backup --verify` checks each file as part of the
+  run.
+- [ ] **Scheduled full verify in the app.** The app runs the full verify by itself.
+- [ ] **Signed builds.** Signed and notarized desktop builds.
+- [ ] **Easy install.** A Homebrew formula and prebuilt binaries for each release.
 
 ## Contributing
 
 Issues and pull requests are welcome.
 
-1. Fork the repo and create a type-prefixed branch (`feature/…`, `fix/…`, `chore/…`).
+1. Fork the repo and make a branch with a type prefix (`feature/…`, `fix/…`, `chore/…`).
 2. Write commits in [Conventional Commits](https://www.conventionalcommits.org/) form,
-   one logical change per commit.
-3. Run the checks for what you touched:
+   with one logical change in each commit.
+3. Run the checks for the code that you changed:
    - Rust: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
    - Desktop: `bun run typecheck`, `bun run lint`, `bun run format:check`, `bun run test`
-4. Open a pull request that says what changed and why.
+4. Open a pull request. Say what changed and why.
 
-`lefthook` runs a secret scan, the tests, the linter and a format check before each
-push.
+Before each push, `lefthook` runs a secret scan, the tests, the linter and a format
+check.
 
 ## License
 
