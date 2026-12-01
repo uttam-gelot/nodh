@@ -119,15 +119,15 @@ pub fn resolve(
     flow_id: Option<i64>,
     location_id: Option<i64>,
 ) -> Result<Option<String>> {
-    if let Some(id) = flow_id {
-        if let Some(value) = get(conn, None, Some(id), key)? {
-            return Ok(Some(value));
-        }
+    if let Some(id) = flow_id
+        && let Some(value) = get(conn, None, Some(id), key)?
+    {
+        return Ok(Some(value));
     }
-    if let Some(id) = location_id {
-        if let Some(value) = get(conn, Some(id), None, key)? {
-            return Ok(Some(value));
-        }
+    if let Some(id) = location_id
+        && let Some(value) = get(conn, Some(id), None, key)?
+    {
+        return Ok(Some(value));
     }
     get(conn, None, None, key)
 }

@@ -5,7 +5,7 @@
 ## Prerequisites
 
 - Bun
-- Rust 1.85 or newer
+- Rust 1.88 or newer
 - Tauri v2 platform prerequisites for the target operating system
 
 ## Commands

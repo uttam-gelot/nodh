@@ -16,7 +16,7 @@ engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](#requirements)
-[![Rust 1.85+](https://img.shields.io/badge/Rust-1.85%2B-orange?logo=rust)](https://www.rust-lang.org/)
+[![Rust 1.88+](https://img.shields.io/badge/Rust-1.88%2B-orange?logo=rust)](https://www.rust-lang.org/)
 [![Desktop: Tauri v2](https://img.shields.io/badge/desktop-Tauri%20v2-24c8db?logo=tauri)](apps/desktop)
 
 <picture>
@@ -279,7 +279,7 @@ with code 7. The [Roadmap](#roadmap) shows the next work.
 ## Requirements
 
 - macOS. The metadata code is specific to APFS, HFS+ and exFAT.
-- Rust 1.85 or newer. Install it with `rustup`.
+- Rust 1.88 or newer. Install it with `rustup`.
 - For the desktop app: [Bun](https://bun.sh) and the
   [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
 

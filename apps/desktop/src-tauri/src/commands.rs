@@ -4354,13 +4354,13 @@ pub fn browse_files(
         .filter(|detail| matches!(detail.dst.kind, nodh_core::LocationKind::Local))
         .map(|detail| (detail.id, detail.dest_root()))
         .collect();
-    if let Some(flow_id) = input.flow_id {
-        if !flow_names.contains_key(&flow_id) {
-            return Err(AppError::Catalog {
-                message: format!("No Flow with id {flow_id} is recorded in this backup."),
-                details: None,
-            });
-        }
+    if let Some(flow_id) = input.flow_id
+        && !flow_names.contains_key(&flow_id)
+    {
+        return Err(AppError::Catalog {
+            message: format!("No Flow with id {flow_id} is recorded in this backup."),
+            details: None,
+        });
     }
 
     let limit = bounded_browse_limit(input.limit);

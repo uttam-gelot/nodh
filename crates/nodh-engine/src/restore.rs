@@ -742,17 +742,14 @@ fn close_selection(
             queue.push(ancestor);
         }
 
-        if row.kind == EntryKind::File {
-            if let Some(primary_id) = row.hardlink_of {
-                if let Some(primary_path) = by_id.get(&primary_id) {
-                    if !selected.contains_key(primary_path) {
-                        if let Some(primary_row) = rows.get(primary_path).cloned() {
-                            selected.insert(primary_path.clone(), primary_row);
-                            queue.push(primary_path.clone());
-                        }
-                    }
-                }
-            }
+        if row.kind == EntryKind::File
+            && let Some(primary_id) = row.hardlink_of
+            && let Some(primary_path) = by_id.get(&primary_id)
+            && !selected.contains_key(primary_path)
+            && let Some(primary_row) = rows.get(primary_path).cloned()
+        {
+            selected.insert(primary_path.clone(), primary_row);
+            queue.push(primary_path.clone());
         }
     }
 }

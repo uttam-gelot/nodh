@@ -267,10 +267,10 @@ fn hash_source(job: &Job<'_>, abs: &Path) -> Result<(u64, [u8; 32])> {
 /// not an error. Copying from the beginning is the answer, and it is the answer this
 /// function gives without involving the caller.
 fn open(job: &Job<'_>) -> Result<Box<dyn StagedWrite>> {
-    if let Some(resume) = job.resume {
-        if let Some(staged) = job.sink.resume(resume.staged_name, resume.bytes_done)? {
-            return Ok(staged);
-        }
+    if let Some(resume) = job.resume
+        && let Some(staged) = job.sink.resume(resume.staged_name, resume.bytes_done)?
+    {
+        return Ok(staged);
     }
     job.sink.begin(&job.entry.rel_path)
 }
