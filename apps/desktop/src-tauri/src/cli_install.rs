@@ -14,6 +14,7 @@
 //! never replaces or removes a file that it did not make.
 
 use crate::errors::AppError;
+use nodh_os::{Current, Platform as _};
 use serde::Serialize;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -143,7 +144,7 @@ pub(crate) fn install_at(paths: &CliPaths) -> Result<CliInstallStatus, AppError>
             )
         })?;
     }
-    std::os::unix::fs::symlink(&paths.sidecar, &paths.link).map_err(|e| {
+    Current::create_symlink(&paths.sidecar, &paths.link).map_err(|e| {
         AppError::failed(
             &format!("nodh could not make the link {}.", paths.link.display()),
             &e,
