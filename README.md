@@ -339,8 +339,8 @@ All commands work, and the desktop app uses the same engine. nodh can:
 - Restore the files of a flow to any directory.
 - Rebuild the catalog of a flow from the destination drive.
 
-`nodh backup --verify` is the one flag that nodh accepts but does not use yet. It exits
-with code 7. The [Roadmap](#roadmap) shows the next work.
+To check the copies right after a backup, run `nodh verify <flow>`. The
+[Roadmap](#roadmap) shows the next work.
 
 ## Requirements
 
@@ -368,8 +368,6 @@ The roadmap lists the work that is not done yet. The list is not in a fixed orde
   destination. Finder opens the files as usual. exFAT drives and S3 do not support this.
 - [ ] **Linux support.** A Linux version of the file-system code, with a sidecar for
   metadata that Linux cannot store.
-- [ ] **Verify during backup.** `nodh backup --verify` checks each file as part of the
-  run.
 - [ ] **Scheduled full verify in the app.** The app runs the full verify by itself.
 - [ ] **Signed builds.** Signed and notarized desktop builds.
 - [ ] **Easy install.** A Homebrew formula and prebuilt binaries for each release.

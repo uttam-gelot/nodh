@@ -851,10 +851,6 @@ pub struct BackupArgs {
     #[arg(long, conflicts_with_all = ["flow", "delete_source"])]
     pub auto: bool,
 
-    /// Re-read and hash every file at the destination as it is written
-    #[arg(long)]
-    pub verify: bool,
-
     /// Delete each source file once its copy is verified
     ///
     /// Destructive. Requires a byte-for-byte match at the destination, runs only
