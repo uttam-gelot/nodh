@@ -11,7 +11,6 @@ use nodh_core::caps::NO_TIMESTAMPS;
 use nodh_core::{LocationCaps, NodhError, Result};
 use nodh_os::{Current, Platform as _};
 use std::fs;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 /// xattr name used by the probe. Namespaced so it cannot collide with a real one.
@@ -136,13 +135,10 @@ fn probe_xattrs(file: &Path) -> bool {
 /// exFAT accepts `chmod` silently and reports whatever its mount options say, so the
 /// value has to be read back rather than trusting the call's return code.
 fn probe_posix_mode(file: &Path) -> bool {
-    if fs::set_permissions(file, fs::Permissions::from_mode(0o600)).is_err() {
+    if Current::set_mode(file, 0o600).is_err() {
         return false;
     }
-    let Ok(meta) = fs::metadata(file) else {
-        return false;
-    };
-    meta.permissions().mode() & 0o777 == 0o600
+    stat(file).is_some_and(|st| st.mode & 0o777 == 0o600)
 }
 
 /// Does the filesystem actually *store* ownership?
@@ -161,31 +157,39 @@ fn probe_posix_mode(file: &Path) -> bool {
 /// to — hence `getgroups`. If the process is in only one group there is nothing to
 /// change to, and the answer is the pessimistic one.
 fn probe_ownership(file: &Path) -> bool {
-    let Ok(before) = fs::metadata(file) else {
+    let Some(before) = stat(file) else {
         return false;
     };
-    let original_gid = before.gid();
+    let original_gid = before.gid;
 
     let Some(other_gid) = Current::groups().into_iter().find(|&g| g != original_gid) else {
         // Nothing to change to — cannot demonstrate that ownership is stored.
         return false;
     };
 
-    if std::os::unix::fs::chown(file, None, Some(other_gid)).is_err() {
+    // The owner stays as it is: a non-root process may only change the group.
+    if Current::set_owner(file, before.uid, other_gid).is_err() {
         return false;
     }
-    let stored = fs::metadata(file).is_ok_and(|m| m.gid() == other_gid);
+    let stored = stat(file).is_some_and(|st| st.gid == other_gid);
 
     // Put it back, so the probe leaves no trace even in metadata.
-    std::os::unix::fs::chown(file, None, Some(original_gid)).ok();
+    Current::set_owner(file, before.uid, original_gid).ok();
     stored
+}
+
+/// The probe file's own fields. `None` if it cannot be read, which every probe treats
+/// as "not stored".
+fn stat(file: &Path) -> Option<nodh_os::EntryStat> {
+    let md = fs::symlink_metadata(file).ok()?;
+    Current::entry_stat(file, &md).ok()
 }
 
 /// Can symbolic links be created?
 fn probe_symlinks(area: &ProbeArea) -> bool {
     let link = area.path("probe.link");
     fs::remove_file(&link).ok();
-    std::os::unix::fs::symlink("probe.dat", &link).is_ok()
+    Current::create_symlink(Path::new("probe.dat"), &link).is_ok()
 }
 
 /// Can hard links be created?
@@ -262,6 +266,7 @@ fn survives(file: &Path, offset_ns: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::MetadataExt;
 
     struct TempDir(PathBuf);
 
