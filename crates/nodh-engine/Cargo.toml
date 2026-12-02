@@ -1,6 +1,6 @@
 [package]
 name = "nodh-engine"
-version = "0.0.1"
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -9,10 +9,10 @@ description = "Backup, verify, restore and delete-source logic for the nodh back
 publish = false
 
 [dependencies]
-nodh-core = { version = "0.0.1", path = "../nodh-core" }
-nodh-fs-local = { version = "0.0.1", path = "../nodh-fs-local" }
-nodh-fs-s3 = { version = "0.0.1", path = "../nodh-fs-s3" }
-nodh-index = { version = "0.0.1", path = "../nodh-index" }
+nodh-core = { version = "0.1.0", path = "../nodh-core" }
+nodh-fs-local = { version = "0.1.0", path = "../nodh-fs-local" }
+nodh-fs-s3 = { version = "0.1.0", path = "../nodh-fs-s3" }
+nodh-index = { version = "0.1.0", path = "../nodh-index" }
 blake3 = "1.8.2"
 crossbeam-channel = "0.5.15"
 globset = "0.4.16"
