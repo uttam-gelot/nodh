@@ -37,7 +37,8 @@ fn adding_a_location_reports_what_the_filesystem_can_store() {
     let text = stdout(&out);
     assert!(text.contains("Registered"), "{text}");
     assert!(text.contains("What this filesystem can store"), "{text}");
-    assert!(text.contains("apfs"), "{text}");
+    let fs_type = <nodh_os::Current as nodh_os::Platform>::fs_type_name(&path).unwrap();
+    assert!(text.contains(&fs_type), "{text}");
 }
 
 #[test]

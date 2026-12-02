@@ -908,6 +908,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(test, target_os = "macos"))]
     fn apfs_commits_report_no_offload() {
         let dest = TempDest::new("offload");
         let sink = dest.sink();
@@ -1052,6 +1053,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(test, target_os = "macos"))]
     fn a_filename_the_destination_rejects_is_an_error_not_a_panic() {
         // APFS and HFS+ enforce UTF-8 and reject invalid byte sequences with EILSEQ.
         // A source volume that does *not* enforce it — exFAT, SMB, a foreign-formatted
@@ -1592,6 +1594,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(test, target_os = "macos"))]
     fn a_clone_fills_a_staging_slot_and_publishes_through_the_normal_path() {
         // The property the whole fast path rests on: what `clone_into_staging` returns is
         // indistinguishable from what `begin` plus a full write would have produced, so
@@ -1617,6 +1620,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(test, target_os = "macos"))]
     fn a_clone_of_an_immutable_file_can_still_be_published() {
         // `clonefile` reproduces the whole file object, flags included, and a staged file
         // carrying `UF_IMMUTABLE` cannot be renamed — the rename unlinks it from staging.
@@ -1672,6 +1676,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(test, target_os = "macos"))]
     fn a_clone_leaves_nothing_at_the_final_path_when_it_is_aborted() {
         let dest = TempDest::new("cloneabort");
         let sink = dest.sink();

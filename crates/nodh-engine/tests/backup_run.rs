@@ -11,6 +11,8 @@ use nodh_engine::backup::{self, Options, Silent};
 use nodh_engine::{flows, locations};
 use nodh_index::Connection;
 use nodh_index::store::files;
+// Only the macOS-only tests below set BSD flags.
+#[cfg(target_os = "macos")]
 use nodh_os::{Current, Platform as _};
 use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -581,6 +583,7 @@ fn a_source_file_named_like_the_sidecar_fails_only_itself() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn nothing_is_offloaded_and_no_sidecar_appears_on_a_lossless_destination() {
     // The claim `nodh location add` makes about APFS. A .nodhmeta turning up in a mirror
     // on a filesystem that can hold every field is noise in someone's Finder window.
@@ -595,6 +598,7 @@ fn nothing_is_offloaded_and_no_sidecar_appears_on_a_lossless_destination() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_symlink_does_not_offload_on_a_lossless_destination() {
     // Found by running against a real tree. macOS cannot store an ACL on a symlink at
     // all - acl_set_link_np answers ENOTSUP even for the empty ACL that clears one -
@@ -631,6 +635,7 @@ fn a_content_hash_is_recorded_for_every_copied_file() {
 }
 
 /// Options that force the copy loop, for comparing it against the clone path.
+#[cfg(target_os = "macos")]
 fn copying_opts() -> Options {
     Options {
         clone_files: false,
@@ -639,6 +644,7 @@ fn copying_opts() -> Options {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_cloned_run_and_a_copied_run_produce_the_same_tree_and_the_same_hashes() {
     // The property the whole fast path turns on. A clone that produced different bytes,
     // or a hash that described something other than what landed, would be worse than no
@@ -683,6 +689,7 @@ fn a_cloned_run_and_a_copied_run_produce_the_same_tree_and_the_same_hashes() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_cloned_file_keeps_the_metadata_the_copy_path_would_have_given_it() {
     // The clone reproduces the whole file object, then `commit` applies the entry's own
     // metadata over the top. If that order were wrong, a cloned file would silently keep
@@ -737,6 +744,7 @@ fn a_hardlink_cluster_is_still_linked_rather_than_cloned() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_clone_leaves_nothing_staged_behind() {
     // A staged clone that outlived its run would look exactly like a partial the next run
     // should resume, and there is no partial: the file was published in one step.
@@ -768,6 +776,7 @@ fn a_path_that_changed_from_a_file_into_a_directory_is_replaced() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_file_with_an_acl_denying_delete_is_still_publishable() {
     // Found by running against a real tree. Applying the ACL to the staged file made
     // the rename that publishes it fail with EPERM: the rename unlinks the file from
@@ -807,6 +816,7 @@ fn a_file_with_an_acl_denying_delete_is_still_publishable() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_directory_with_an_acl_does_not_lock_out_its_own_children() {
     // The same bug one level up. A directory ACL applied when the directory is created
     // stops the run writing the files it was created to hold, so directories only get
@@ -829,6 +839,7 @@ fn a_directory_with_an_acl_does_not_lock_out_its_own_children() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn an_immutable_file_is_copied_and_can_be_replaced_next_run() {
     // UF_IMMUTABLE blocks every write after it, including the rename that publishes a
     // staged file and the unlink that replaces a published one.

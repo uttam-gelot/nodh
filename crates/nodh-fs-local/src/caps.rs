@@ -284,6 +284,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(test, target_os = "macos"))]
     fn probing_apfs_reports_full_fidelity() {
         // The developer's temp dir is APFS on any modern Mac. If this ever runs on a
         // machine where it is not, the assertions below are the ones to revisit.
