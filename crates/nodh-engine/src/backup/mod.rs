@@ -1860,10 +1860,10 @@ fn unplugged(dst_root: &Path, dst_dev: u64, error: &NodhError) -> bool {
 /// Returns the device the destination root sits on, which [`unplugged`] later compares
 /// against to tell "this drive" from "whatever is at this path now".
 fn require_writable(path: &Path) -> Result<u64> {
-    use std::os::unix::fs::MetadataExt;
-
     match std::fs::symlink_metadata(path) {
-        Ok(md) if md.is_dir() => Ok(md.dev()),
+        Ok(md) if md.is_dir() => Current::entry_stat(path, &md)
+            .map(|st| st.dev)
+            .map_err(|e| NodhError::destination_io(path, std::io::Error::other(e.to_string()))),
         Ok(_) => Err(NodhError::Validation {
             message: format!("{} is not a directory", path.display()),
         }),
