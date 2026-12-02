@@ -16,7 +16,7 @@
 //!   appear only in this crate. Tests are the one exception, and they gate only
 //!   themselves.
 //! - `unsafe` appears only in this crate. The syscalls `nodh` needs (`statfs`, `lstat`
-//!   flags and birthtime, `clonefile`, the ACL calls) have no safe wrapper in `std`, and
+//!   flags and birthtime, `clonefile`, `FICLONE`, the ACL calls) have no safe wrapper in `std`, and
 //!   confining them here keeps the memory-safety audit surface to one crate. Each
 //!   `unsafe` block states the invariant that makes it sound.
 
@@ -29,11 +29,17 @@ mod unix;
 #[cfg(target_os = "macos")]
 mod macos;
 
+#[cfg(target_os = "linux")]
+mod linux;
+
 #[cfg(target_os = "macos")]
 pub use macos::Os as Current;
 
-#[cfg(not(target_os = "macos"))]
-compile_error!("nodh supports only macOS so far. Linux and Windows adapters are planned.");
+#[cfg(target_os = "linux")]
+pub use linux::Os as Current;
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+compile_error!("nodh supports macOS and Linux so far. A Windows adapter is planned.");
 
 pub use common::subdirs;
 pub use types::{DiskSpace, ExtraStat, TimesApplied};
