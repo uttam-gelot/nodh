@@ -18,7 +18,6 @@ nodh-engine = { version = "0.1.0", path = "../nodh-engine" }
 nodh-index = { version = "0.1.0", path = "../nodh-index" }
 nodh-os = { version = "0.1.0", path = "../nodh-os" }
 clap = { version = "4.6.6", features = ["derive"] }
-xattr = "1.6.1"
 
 [lints]
 workspace = true

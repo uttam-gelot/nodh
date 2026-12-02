@@ -26,4 +26,6 @@ workspace = true
 [dev-dependencies]
 filetime = "0.2.29"
 rusqlite = { version = "0.37", features = ["bundled"] }
+
+[target.'cfg(unix)'.dev-dependencies]
 xattr = "1.6.1"

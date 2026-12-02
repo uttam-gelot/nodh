@@ -326,7 +326,7 @@ fn attrs(dir: &Path, report: &mut Report) -> Result<()> {
         ("com.apple.quarantine", &b"0081;00000000;nodh-bench;"[..]),
         ("user.nodh.bench", &b"fixture"[..]),
     ] {
-        if xattr::set(&xattrs, name, value).is_err() {
+        if Current::set_xattr(&xattrs, name, value).is_err() {
             report.skip(name);
         }
     }

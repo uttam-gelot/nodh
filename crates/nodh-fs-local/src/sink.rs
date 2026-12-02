@@ -655,7 +655,7 @@ fn apply_before_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
             // Per-attribute, not all-or-nothing: `com.apple.FinderInfo` is refused by
             // some filesystems that accept everything else, and losing one attribute
             // should not discard the rest.
-            if xattr::set(path, name, value).is_err() {
+            if Current::set_xattr(path, name, value).is_err() {
                 offloaded = true;
             }
         }
