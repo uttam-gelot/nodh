@@ -65,6 +65,52 @@ pub fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, link)
 }
 
+/// Every extended attribute of `path`, sorted by name. See
+/// [`crate::Platform::read_xattrs`].
+#[must_use]
+pub fn read_xattrs(path: &Path) -> Vec<(String, Vec<u8>)> {
+    // `list`/`get`, not `list_deref`/`get_deref`: the bare variants act on the symlink
+    // itself, the same no-follow rule as the `lstat` beside it.
+    let Ok(names) = xattr::list(path) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, Vec<u8>)> = names
+        .filter_map(|name| {
+            let value = xattr::get(path, &name).ok().flatten()?;
+            Some((name.to_string_lossy().into_owned(), value))
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// Reads one extended attribute without following a symlink.
+///
+/// # Errors
+///
+/// Returns the OS error.
+pub fn get_xattr(path: &Path, name: &str) -> std::io::Result<Option<Vec<u8>>> {
+    xattr::get(path, name)
+}
+
+/// Sets one extended attribute without following a symlink.
+///
+/// # Errors
+///
+/// Returns the OS error.
+pub fn set_xattr(path: &Path, name: &str, value: &[u8]) -> std::io::Result<()> {
+    xattr::set(path, name, value)
+}
+
+/// Removes one extended attribute without following a symlink.
+///
+/// # Errors
+///
+/// Returns the OS error.
+pub fn remove_xattr(path: &Path, name: &str) -> std::io::Result<()> {
+    xattr::remove(path, name)
+}
+
 /// Binds a Unix socket at `path` and closes it, which leaves the socket file behind.
 ///
 /// # Errors

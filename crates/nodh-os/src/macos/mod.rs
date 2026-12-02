@@ -52,6 +52,22 @@ impl Platform for Os {
         unix::create_symlink(target, link)
     }
 
+    fn read_xattrs(path: &Path) -> Vec<(String, Vec<u8>)> {
+        unix::read_xattrs(path)
+    }
+
+    fn get_xattr(path: &Path, name: &str) -> std::io::Result<Option<Vec<u8>>> {
+        unix::get_xattr(path, name)
+    }
+
+    fn set_xattr(path: &Path, name: &str, value: &[u8]) -> std::io::Result<()> {
+        unix::set_xattr(path, name, value)
+    }
+
+    fn remove_xattr(path: &Path, name: &str) -> std::io::Result<()> {
+        unix::remove_xattr(path, name)
+    }
+
     fn make_socket(path: &Path) -> std::io::Result<()> {
         unix::make_socket(path)
     }

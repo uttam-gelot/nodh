@@ -10,8 +10,11 @@ publish = false
 
 [dependencies]
 nodh-core = { version = "0.1.0", path = "../nodh-core" }
-libc = "0.2.189"
 trash = "5.2.6"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.189"
+xattr = "1.6.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 plist = "1.10.0"

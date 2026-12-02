@@ -119,6 +119,36 @@ pub trait Platform {
     /// Returns the OS error, `AlreadyExists` and missing rights included.
     fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()>;
 
+    /// Every extended attribute of `path`, sorted by name, without following a symlink.
+    ///
+    /// Empty rather than an error when the attributes cannot be listed: a filesystem
+    /// without them is a property of the volume, not a reason to fail the file. An
+    /// attribute that disappears between the list and the read is skipped too. Sorted
+    /// because the OS promises no order and the diff compares the lists directly.
+    fn read_xattrs(path: &Path) -> Vec<(String, Vec<u8>)>;
+
+    /// Reads one extended attribute without following a symlink. `None` if it is not
+    /// set.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error, `Unsupported` on an OS or filesystem without attributes.
+    fn get_xattr(path: &Path, name: &str) -> std::io::Result<Option<Vec<u8>>>;
+
+    /// Sets one extended attribute without following a symlink.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error, `Unsupported` on an OS or filesystem without attributes.
+    fn set_xattr(path: &Path, name: &str, value: &[u8]) -> std::io::Result<()>;
+
+    /// Removes one extended attribute without following a symlink.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error, `Unsupported` on an OS or filesystem without attributes.
+    fn remove_xattr(path: &Path, name: &str) -> std::io::Result<()>;
+
     /// Leaves a socket file at `path`, for the benchmark fixture: a source tree holds
     /// sockets, and the walk has to classify them.
     ///
