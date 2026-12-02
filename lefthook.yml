@@ -18,6 +18,8 @@ pre-push:
       run: cargo clippy -- -D warnings  # payo:payo-lint
     payo-format:
       run: cargo fmt --check  # payo:payo-format
+    os-isolation:
+      run: scripts/check-os-isolation.sh
     desktop-checks:
       root: apps/desktop/
       glob: "apps/desktop/**"
