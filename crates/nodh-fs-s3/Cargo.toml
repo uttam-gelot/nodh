@@ -1,6 +1,6 @@
 [package]
 name = "nodh-fs-s3"
-version = "0.0.1"
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -9,7 +9,7 @@ description = "S3 and S3-compatible destination for the nodh backup tool"
 publish = false
 
 [dependencies]
-nodh-core = { version = "0.0.1", path = "../nodh-core" }
+nodh-core = { version = "0.1.0", path = "../nodh-core" }
 http = "1"
 rust-s3 = { version = "0.37.2", default-features = false, features = ["sync-rustls-tls", "fail-on-err"] }
 serde = { version = "1", features = ["derive"] }

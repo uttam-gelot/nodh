@@ -1,6 +1,6 @@
 [package]
 name = "nodh-mcp"
-version = "0.0.1"
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -9,9 +9,9 @@ description = "Model Context Protocol server for the nodh backup tool"
 publish = false
 
 [dependencies]
-nodh-core = { version = "0.0.1", path = "../nodh-core" }
-nodh-engine = { version = "0.0.1", path = "../nodh-engine" }
-nodh-index = { version = "0.0.1", path = "../nodh-index" }
+nodh-core = { version = "0.1.0", path = "../nodh-core" }
+nodh-engine = { version = "0.1.0", path = "../nodh-engine" }
+nodh-index = { version = "0.1.0", path = "../nodh-index" }
 # `chrono` is off: it is a default feature only for timestamp helpers this crate does
 # not use, and it carries RUSTSEC-2026-0543.
 rmcp = { version = "3.12.0", default-features = false, features = ["base64", "macros", "server", "transport-io"] }
