@@ -7,9 +7,8 @@
 use nodh_core::meta::{EntryKind, FileState, Meta};
 use nodh_core::xattr_codec;
 use nodh_core::{Flow, Location, LocationCaps, LocationKind, S3Config};
+use nodh_os::{Current, Platform as _};
 use rusqlite::Row;
-use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -17,16 +16,17 @@ use std::str::FromStr;
 ///
 /// macOS filenames are arbitrary byte sequences. Any that are not valid UTF-8 — and
 /// on a real disk there are always some — would be corrupted or rejected by a
-/// `String` round trip, after which the tool can never find that file again.
+/// `String` round trip, after which the tool can never find that file again. The
+/// encoding itself is [`nodh_os::path_bytes`]: raw bytes on Unix, WTF-8 on Windows.
 #[must_use]
 pub fn path_to_bytes(path: &Path) -> &[u8] {
-    path.as_os_str().as_bytes()
+    nodh_os::path_bytes(path)
 }
 
 /// Decodes a path previously stored by [`path_to_bytes`].
 #[must_use]
 pub fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
-    PathBuf::from(OsString::from_vec(bytes))
+    Current::path_from_bytes(bytes)
 }
 
 /// Canonical column list for `locations`. Never `SELECT *` — column order changes
@@ -392,6 +392,7 @@ pub fn like_pattern(substr: &str) -> String {
 mod tests {
     use super::*;
     use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
 
     #[test]
     fn a_non_utf8_filename_round_trips_byte_for_byte() {
