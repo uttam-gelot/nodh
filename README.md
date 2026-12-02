@@ -16,7 +16,7 @@ it against the original. Use the desktop app, the command line, or ask your AI t
 All three use the same engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](#requirements)
+[![Platform: macOS | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](#requirements)
 [![Rust 1.88+](https://img.shields.io/badge/Rust-1.88%2B-orange?logo=rust)](https://www.rust-lang.org/)
 [![Desktop: Tauri v2](https://img.shields.io/badge/desktop-Tauri%20v2-24c8db?logo=tauri)](apps/desktop)
 
@@ -47,7 +47,7 @@ All three use the same engine.
 
 ## What is nodh?
 
-nodh is a backup tool for macOS. It makes a mirror of one place in a different place.
+nodh is a backup tool for macOS and Linux. It makes a mirror of one place in a different place.
 The mirror holds **plain files** with their permissions, timestamps, extended attributes
 and ACLs. nodh records what it copied, so the next run copies only what changed.
 
@@ -86,7 +86,7 @@ exchange, you can read the backup without nodh.
   JSON events. Each type of failure has its own exit code.
 
 nodh is not the correct tool if you need encryption, earlier versions of a file,
-deduplication across machines, or a tool that runs on Windows or Linux. Keep a second
+deduplication across machines, or a tool that runs on Windows. Keep a second
 backup with history next to nodh.
 
 ## Quick Start
@@ -180,7 +180,7 @@ notarized, so build it on your Mac with `bun run tauri:build`.
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
 | Desktop app | Yes | No | No | No | Yes |
 | MCP server for AI tools | [Yes](#use-with-ai-tools) | No | Partial, third-party | Partial, third-party | No |
-| Platforms | macOS (Linux [planned](#roadmap)) | Most | Most | Most | Most |
+| Platforms | macOS, Linux | Most | Most | Most | Most |
 
 The nodh column comes from the code in this repository. The other columns come from
 the documentation of each tool. If a cell is wrong, please open an issue.
@@ -284,7 +284,9 @@ The server opens no network port. It uses the same catalog as the `nodh` command
 
 The `nodh` binary must be on your `PATH`, or you must give its full path below. If you
 installed only the desktop app, open **Settings › General › Command-line tool** and click
-**Install**. The app links its own copy of `nodh` at `~/.local/bin/nodh`. Add
+**Install**. The app links its own copy of `nodh` at `~/.local/bin/nodh`. The macOS
+app and the Linux `.deb` package offer this. The Linux AppImage does not, so build or
+install `nodh` on its own. Add
 `~/.local/bin` to your `PATH` if your shell does not find `nodh`.
 
 **Claude Code:**
@@ -353,7 +355,12 @@ To check the copies right after a backup, run `nodh verify <flow>`. The
 
 ## Requirements
 
-- macOS. The metadata code is specific to APFS, HFS+ and exFAT.
+- macOS or Linux.
+  - On macOS, nodh keeps BSD flags, the creation time and ACLs, and makes APFS clones.
+  - On Linux, nodh makes reflink clones on Btrfs and XFS and copies on other
+    filesystems. Linux has no BSD flags and no settable creation time, so nodh records
+    neither. It keeps the catalog in `$XDG_DATA_HOME/nodh` (default
+    `~/.local/share/nodh`) and finds drives under `/media`, `/run/media` and `/mnt`.
 - Rust 1.88 or newer. Install it with `rustup`.
 - For the desktop app: [Bun](https://bun.sh) and the
   [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
@@ -375,8 +382,6 @@ The roadmap lists the work that is not done yet. The list is not in a fixed orde
   Finder shows two normal files.
 - [ ] **Compression.** Use the transparent compression of APFS and HFS+ on the
   destination. Finder opens the files as usual. exFAT drives and S3 do not support this.
-- [ ] **Linux support.** A Linux version of the file-system code, with a sidecar for
-  metadata that Linux cannot store.
 - [ ] **Scheduled full verify in the app.** The app runs the full verify by itself.
 - [ ] **Signed builds.** Signed and notarized desktop builds.
 - [ ] **Easy install.** A Homebrew formula and prebuilt binaries for each release.

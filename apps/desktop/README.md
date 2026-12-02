@@ -34,17 +34,22 @@ bunx shadcn@latest add <name>
 
 `bun run tauri:build` runs the frontend build then produces a release bundle for the host
 platform in `target/release/bundle/` (verified on macOS: `nodh.app` + `nodh_<version>_aarch64.dmg`).
+On Linux it makes a `.deb` and an AppImage. Install the
+[Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux) first
+(`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev`, `libayatana-appindicator3-dev`).
 
 `tauri:build` first runs `scripts/build-cli-sidecar.sh`. The script builds the `nodh`
 command-line tool in release mode and copies it to `src-tauri/binaries/nodh-<target-triple>`
 (git-ignored). `src-tauri/tauri.bundle.conf.json` lists it as an `externalBin`, so the bundle
-ships it as `Contents/MacOS/nodh`. The sidecar config is separate from `tauri.conf.json`, so
-`tauri:dev` works without the binary. In a dev build, Settings shows the command-line tool as
-not included.
+ships it as `Contents/MacOS/nodh` on macOS and `/usr/bin/nodh` in the `.deb`. The sidecar
+config is separate from `tauri.conf.json`, so `tauri:dev` works without the binary. In a dev
+build, Settings shows the command-line tool as not available.
 
 Settings › General › Command-line tool links the bundled binary at `~/.local/bin/nodh`
 (`src-tauri/src/cli_install.rs`). It makes a symlink, so an app update also updates the tool,
-and it never replaces or removes a file that it did not make.
+and it never replaces or removes a file that it did not make. An AppImage runs from a
+temporary mount, so a link to its binary would break when the app quits. Settings shows the
+tool as not available there.
 Bundle metadata (name, identifier, icon set, targets) lives in `src-tauri/tauri.conf.json`;
 window-manager permissions (dialog, notification) live in `src-tauri/capabilities/default.json` —
 a plugin registered in `src-tauri/src/setup.rs` without a matching permission entry there is
