@@ -122,11 +122,11 @@ pub fn probe(dest: &Path) -> Result<LocationCaps> {
 /// This is the one that decides whether `com.apple.quarantine` and Finder tags
 /// survive a backup, and on exFAT it is always false.
 fn probe_xattrs(file: &Path) -> bool {
-    if xattr::set(file, PROBE_XATTR, b"1").is_err() {
+    if Current::set_xattr(file, PROBE_XATTR, b"1").is_err() {
         return false;
     }
-    let stored = matches!(xattr::get(file, PROBE_XATTR), Ok(Some(v)) if v == b"1");
-    xattr::remove(file, PROBE_XATTR).ok();
+    let stored = matches!(Current::get_xattr(file, PROBE_XATTR), Ok(Some(v)) if v == b"1");
+    Current::remove_xattr(file, PROBE_XATTR).ok();
     stored
 }
 

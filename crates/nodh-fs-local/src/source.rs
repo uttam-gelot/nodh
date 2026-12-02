@@ -77,30 +77,10 @@ pub fn read_meta(path: &Path) -> Result<Meta> {
 }
 
 /// Reads every extended attribute of `path`, sorted by name, without following it.
-///
-/// Returns an empty set rather than an error when the attributes cannot be listed: a
-/// filesystem with no xattr support answers `ENOTSUP`, and that is a property of the
-/// volume, not a reason to fail the file. An attribute that disappears between the
-/// list and the read is skipped for the same reason.
-///
-/// Sorted because `listxattr` promises no order and [`Meta::meta_differs_from`]
-/// compares the vectors directly.
+/// See [`nodh_os::Platform::read_xattrs`].
 #[must_use]
 pub fn read_xattrs(path: &Path) -> Vec<(String, Vec<u8>)> {
-    // `list`/`get`, not `list_deref`/`get_deref`: the bare variants act on the symlink
-    // itself, which is the same no-follow rule the rest of `read_meta` obeys.
-    let Ok(names) = xattr::list(path) else {
-        return Vec::new();
-    };
-
-    let mut out: Vec<(String, Vec<u8>)> = names
-        .filter_map(|name| {
-            let value = xattr::get(path, &name).ok().flatten()?;
-            Some((name.to_string_lossy().into_owned(), value))
-        })
-        .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    out
+    Current::read_xattrs(path)
 }
 
 /// Classifies an entry from its `st_mode`.

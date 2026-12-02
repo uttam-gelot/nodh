@@ -2613,7 +2613,6 @@ dependencies = [
  "nodh-engine",
  "nodh-index",
  "nodh-os",
- "xattr",
 ]
 
 [[package]]
@@ -2735,6 +2734,7 @@ dependencies = [
  "nodh-core",
  "plist",
  "trash",
+ "xattr",
 ]
 
 [[package]]
