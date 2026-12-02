@@ -14,7 +14,6 @@ use nodh_os::{Current, Platform as _};
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Seek, SeekFrom, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// The staging directory inside `.nodh/`, and the prefix of every staged name.
@@ -441,8 +440,7 @@ impl Sink for LocalSink {
         // symlink whose target changed is briefly absent where a regular file never is.
         remove_any(&path)?;
 
-        std::os::unix::fs::symlink(target, &path)
-            .map_err(|e| NodhError::destination_io(&path, e))?;
+        Current::create_symlink(target, &path).map_err(|e| NodhError::destination_io(&path, e))?;
 
         Ok(CommitOutcome {
             bytes_written: 0,
@@ -580,12 +578,16 @@ impl Sink for LocalSink {
 /// whether to *try* a clone, and being wrong in that direction costs a copy rather than
 /// a wrong file.
 fn same_volume(a: &Path, b: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-
-    match (a.symlink_metadata(), b.symlink_metadata()) {
-        (Ok(a), Ok(b)) => a.dev() == b.dev(),
+    match (device_of(a), device_of(b)) {
+        (Some(a), Some(b)) => a == b,
         _ => false,
     }
+}
+
+/// The device `path` sits on, without following a symlink. `None` if it cannot be read.
+fn device_of(path: &Path) -> Option<u64> {
+    let md = path.symlink_metadata().ok()?;
+    Current::entry_stat(path, &md).ok().map(|st| st.dev)
 }
 
 fn remove_any(path: &Path) -> Result<()> {
@@ -676,7 +678,7 @@ fn apply_before_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
     if !is_symlink(meta) {
         if caps.posix_mode {
             let mode = meta.mode & 0o7777;
-            if fs::set_permissions(path, fs::Permissions::from_mode(mode)).is_err() {
+            if Current::set_mode(path, mode).is_err() {
                 offloaded = true;
             }
         } else {
@@ -777,7 +779,7 @@ fn is_symlink(meta: &Meta) -> bool {
 mod tests {
     use super::*;
     use crate::caps;
-    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
     struct TempDest(PathBuf);
 

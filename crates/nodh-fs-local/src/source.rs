@@ -6,7 +6,6 @@ use nodh_core::{NodhError, Result};
 use nodh_os::types::mode as file_type;
 use nodh_os::{Current, Platform as _};
 use std::fs::{self, File};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 /// Reads files from the machine `nodh` is running on.
@@ -56,21 +55,22 @@ impl Source for LocalSource {
 /// is not an error — see [`read_xattrs`].
 pub fn read_meta(path: &Path) -> Result<Meta> {
     let md = fs::symlink_metadata(path).map_err(|e| NodhError::source_io(path, e))?;
+    let st = Current::entry_stat(path, &md)?;
     let extra = Current::extra_stat(path)?;
 
     Ok(Meta {
-        size: md.size(),
-        mtime_ns: i128::from(md.mtime()) * 1_000_000_000 + i128::from(md.mtime_nsec()),
-        ctime_ns: i128::from(md.ctime()) * 1_000_000_000 + i128::from(md.ctime_nsec()),
+        size: md.len(),
+        mtime_ns: st.mtime_ns,
+        ctime_ns: st.ctime_ns,
         btime_ns: extra.btime_ns,
-        atime_ns: i128::from(md.atime()) * 1_000_000_000 + i128::from(md.atime_nsec()),
-        mode: md.mode(),
-        uid: md.uid(),
-        gid: md.gid(),
+        atime_ns: st.atime_ns,
+        mode: st.mode,
+        uid: st.uid,
+        gid: st.gid,
         flags: extra.bsd_flags,
-        dev: md.dev(),
-        ino: md.ino(),
-        nlink: md.nlink(),
+        dev: st.dev,
+        ino: st.ino,
+        nlink: st.nlink,
         xattrs: read_xattrs(path),
         acl: Current::read_acl(path).unwrap_or(None),
     })
@@ -160,7 +160,10 @@ struct Walk {
 impl Walk {
     fn new(root: &Path, cfg: &ScanCfg) -> Self {
         let root_dev = if cfg.one_filesystem {
-            fs::symlink_metadata(root).ok().map(|m| m.dev())
+            fs::symlink_metadata(root)
+                .ok()
+                .and_then(|md| Current::entry_stat(root, &md).ok())
+                .map(|st| st.dev)
         } else {
             None
         };
