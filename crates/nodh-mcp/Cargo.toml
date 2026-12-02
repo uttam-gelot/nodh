@@ -16,7 +16,7 @@ nodh-index = { version = "0.1.0", path = "../nodh-index" }
 # not use, and it carries RUSTSEC-2026-0543.
 rmcp = { version = "3.12.0", default-features = false, features = ["base64", "macros", "server", "transport-io"] }
 serde = { version = "1.0.229", features = ["derive"] }
-tokio = { version = "1", features = ["rt", "macros", "sync"] }
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
 validator = { version = "0.20.0", features = ["derive"] }
 
 [lints]
