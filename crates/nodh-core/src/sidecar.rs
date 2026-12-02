@@ -24,8 +24,7 @@ use crate::meta::Meta;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
-use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::ffi::OsStr;
 
 /// Filename of the per-directory sidecar.
 pub const SIDECAR_FILE: &str = ".nodhmeta";
@@ -66,7 +65,7 @@ impl SidecarEntry {
     #[must_use]
     pub fn new(name: &OsStr, meta: &Meta) -> Self {
         Self {
-            name: BASE64.encode(name.as_bytes()),
+            name: BASE64.encode(name.as_encoded_bytes()),
             mode: meta.mode,
             uid: meta.uid,
             gid: meta.gid,
@@ -82,18 +81,29 @@ impl SidecarEntry {
         }
     }
 
-    /// The filename this entry describes, back as raw bytes.
+    /// The filename this entry describes, back as the raw bytes it was written from.
+    ///
+    /// Bytes, not an `OsString`: turning arbitrary bytes into a name is an OS call that
+    /// lives in `nodh-os`, and the one reader of this, reindex, only compares names.
     ///
     /// # Errors
     ///
     /// Returns [`NodhError::Validation`] if the stored name is not valid base64.
-    pub fn file_name(&self) -> Result<OsString> {
-        let bytes = BASE64
+    pub fn name_bytes(&self) -> Result<Vec<u8>> {
+        BASE64
             .decode(&self.name)
             .map_err(|e| NodhError::Validation {
                 message: format!("sidecar entry name is not valid base64: {e}"),
-            })?;
-        Ok(OsString::from_vec(bytes))
+            })
+    }
+
+    /// Whether this entry describes `name`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NodhError::Validation`] if the stored name is not valid base64.
+    pub fn names(&self, name: &OsStr) -> Result<bool> {
+        Ok(self.name_bytes()? == name.as_encoded_bytes())
     }
 
     /// The extended attributes this entry carries, decoded.
@@ -193,7 +203,7 @@ mod tests {
 
         assert_eq!(sidecar.version, SIDECAR_VERSION);
         let entry = &sidecar.entries[0];
-        assert_eq!(entry.file_name().unwrap(), name);
+        assert!(entry.names(name).unwrap());
         assert_eq!(entry.mode, 0o104_755, "the setuid bit must survive");
         assert_eq!(entry.uid, 501);
         assert_eq!(entry.gid, 20);
@@ -222,7 +232,8 @@ mod tests {
         use std::os::unix::ffi::OsStrExt as _;
         let name = OsStr::from_bytes(b"photos/\xff\xfe.jpg");
         let back = decode(&encode(&[SidecarEntry::new(name, &meta())])).unwrap();
-        assert_eq!(back.entries[0].file_name().unwrap(), name);
+        assert!(back.entries[0].names(name).unwrap());
+        assert_eq!(back.entries[0].name_bytes().unwrap(), name.as_bytes());
     }
 
     #[test]

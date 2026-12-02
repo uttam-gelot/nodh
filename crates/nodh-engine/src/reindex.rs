@@ -535,7 +535,7 @@ fn sidecar_entry_for(
         return Ok(None);
     };
     for candidate in &sc.entries {
-        if candidate.file_name()? == name {
+        if candidate.names(name)? {
             return Ok(Some(candidate.clone()));
         }
     }
