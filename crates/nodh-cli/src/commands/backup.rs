@@ -22,21 +22,10 @@ use std::path::Path;
 ///
 /// # Errors
 ///
-/// Returns [`NodhError::NotImplemented`] for the M4 flags, [`NodhError::Validation`] if
-/// neither a flow name nor `--auto` was given, or whatever the run returns —
+/// Returns [`NodhError::Validation`] if neither a flow name nor `--auto` was given, or whatever the run returns —
 /// including [`NodhError::PartialRun`] when some files failed and the rest were copied,
 /// or [`NodhError::AutoRunPartial`] when some flows in an `--auto` batch failed.
 pub fn run(args: &BackupArgs, global: &GlobalArgs, config: &Config) -> Result<()> {
-    // Checked before anything is opened. Accepting the flag and quietly ignoring it
-    // would be worse than refusing: `--verify` is destructive in intent, and a user who
-    // believes it ran would trust a state it never actually checked.
-    if args.verify {
-        return Err(NodhError::NotImplemented {
-            command: "backup --verify",
-            milestone: "M4",
-        });
-    }
-
     if args.auto {
         return run_auto(global, config);
     }

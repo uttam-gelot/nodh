@@ -146,18 +146,14 @@ fn a_malformed_exclude_pattern_is_exit_two() {
 }
 
 #[test]
-fn the_still_unbuilt_m4_flag_refuses_before_anything_is_written() {
-    // Accepting --verify and quietly ignoring it would be worse than refusing: a user
-    // who believed it ran would trust a state it never actually checked.
-    //
-    // `--delete-source` is covered separately, in `cli_backup_delete_source.rs` — it's
-    // implemented now, not one of the flags this refuses.
-    let p = Paired::new("m4flags");
+fn the_removed_verify_flag_is_a_usage_error_before_anything_is_written() {
+    // `backup --verify` was removed: `nodh verify <flow>` checks the copies. An old
+    // script that still passes the flag must fail, not run a backup it thinks it checked.
+    let p = Paired::new("noverifyflag");
     p.write("a.txt", b"a");
 
     let out = p.h.run(&["backup", "nightly", "--verify"]);
-    assert_eq!(code(&out), 7, "{}", stderr(&out));
-    assert!(stderr(&out).contains("M4"), "{}", stderr(&out));
+    assert_eq!(code(&out), 2, "{}", stderr(&out));
     assert!(!p.mirror("a.txt").exists(), "--verify wrote a file");
 }
 
