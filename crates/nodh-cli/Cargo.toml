@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 description = "Command-line front-end for the nodh backup tool"
+publish = false
 
 # The package is `nodh-cli` (it is the CLI layer of the workspace); the shipped
 # binary is `nodh`, which is what PLAN.md Part 5 documents.

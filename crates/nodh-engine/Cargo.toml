@@ -5,6 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Backup, verify, restore and delete-source logic for the nodh backup tool"
+publish = false
 
 [dependencies]
 nodh-core = { version = "0.0.1", path = "../nodh-core" }

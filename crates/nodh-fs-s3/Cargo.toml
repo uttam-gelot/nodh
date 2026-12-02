@@ -5,6 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "S3 and S3-compatible destination for the nodh backup tool"
+publish = false
 
 [dependencies]
 nodh-core = { version = "0.0.1", path = "../nodh-core" }
