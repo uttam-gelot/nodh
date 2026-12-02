@@ -7,12 +7,13 @@
   </picture>
 </h1>
 
-**Backups you can open in Finder.**
+**Backups that open anywhere.**
 
-nodh copies your folders to a drive or a bucket as plain files that you can open and
-browse. It keeps permissions, timestamps, extended attributes and ACLs. It checks each
-copy against the original. Use the command line, or the desktop app that uses the same
-engine.
+nodh copies your folders to a drive or a bucket as plain files. Open them on any
+computer, tablet or phone that reads the drive, with or without nodh. nodh keeps
+permissions, timestamps, extended attributes and ACLs, and reads each copy back to check
+it against the original. Use the desktop app, the command line, or ask your AI tool.
+All three use the same engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](#requirements)
@@ -31,7 +32,7 @@ engine.
 ## Contents
 
 - [What is nodh?](#what-is-nodh)
-- [Why this and not restic / kopia / borg](#why-this-and-not-restic--kopia--borg)
+- [Why plain files](#why-plain-files)
 - [Who is this for?](#who-is-this-for)
 - [Quick Start](#quick-start)
 - [The desktop app](#the-desktop-app)
@@ -54,31 +55,39 @@ A **location** is a place that nodh can read or write: a folder, a full drive, o
 S3-compatible bucket. A **flow** connects two locations and sets the direction of the
 copy. Each command identifies a flow by its name.
 
-## Why this and not restic / kopia / borg
+## Why plain files
 
-restic, kopia and borg store your files as hashed blocks in a repository. Only the tool
-can read that repository. nodh writes a mirror tree, so you can restore with Finder.
-Your files are in `<drive>/data/`, with their metadata.
+Many backup tools store your files as hashed blocks in a repository, and only the tool
+can read it. nodh writes a mirror tree. Your files are in `<drive>/data/`, with their
+metadata, and the restore is to open the folder.
+
+- **On a Mac:** open the drive in Finder.
+- **On a Windows PC, Linux, an iPad or a phone:** format the drive as exFAT, and any
+  device that reads exFAT can open the backup. nodh keeps what exFAT cannot store (such
+  as ACLs) in a sidecar, so a restore to a Mac puts it back.
+- **In an S3 bucket:** open it with the provider's web console or any S3 client.
 
 A mirror has a cost. It cannot pack small files together, so the first copy of many
-small files is slower than with kopia or restic. The
+small files is slower than with a repository format. The
 [Feature comparison](#feature-comparison) shows the difference and the reasons. In
 exchange, you can read the backup without nodh.
 
 ## Who is this for?
 
-- **People who back up to an external drive** and want to open it on any Mac, years
+- **People who back up to an external drive** and want to open it on any device, years
   from now, with no other software.
 - **Photographers, editors and archivists** whose files have metadata that `cp` and
   most sync tools do not keep: tags, ACLs, extended attributes and creation dates.
 - **People with little free space on a laptop** who want to move old files to a drive.
   nodh removes an original only after it reads the copy again and finds a match.
+- **People who use AI tools.** Ask Claude, Cursor or another MCP client what is backed
+  up, find a file, or run a backup. Nothing is removed unless you allow it.
 - **Script authors.** Each read command can write JSON. Each run can write a stream of
   JSON events. Each type of failure has its own exit code.
 
 nodh is not the correct tool if you need encryption, earlier versions of a file,
-deduplication across machines, or Windows and Linux support. restic, kopia and borg do
-these things well.
+deduplication across machines, or a tool that runs on Windows or Linux. Keep a second
+backup with history next to nodh.
 
 ## Quick Start
 
@@ -158,19 +167,19 @@ notarized, so build it on your Mac with `bun run tauri:build`.
 
 | | nodh | rsync | rclone | restic | kopia |
 |---|---|---|---|---|---|
-| Backup is plain files that you can open in Finder | Yes | Yes | Yes, without `crypt` | No | No |
-| Encryption | No ([planned](#roadmap)) | No | Yes, with `crypt` | Yes | Yes |
-| Earlier versions of a file | No ([planned](#roadmap)) | With `--backup-dir` | With `--backup-dir` | Yes, snapshots | Yes, snapshots |
-| Deduplication and compression | Same-file only ([planned](#roadmap)) | No | No | Yes | Yes |
-| Hash of each file stored in a catalog | Yes, BLAKE3 | No | No | Yes | Yes |
-| Read the destination again to check each hash | Yes, `nodh verify` | No | Yes, `rclone check` | Yes, `check --read-data` | Yes, `snapshot verify` |
-| Remove source files only after a verified copy | Yes | No, `--remove-source-files` does not verify | Partial, `rclone move` | No | No |
+| Backup is plain files that you can open in Finder | Yes | Yes | Yes, if not encrypted | No | No |
+| Encryption | No ([planned](#roadmap)) | No | Yes | Yes | Yes |
+| Earlier versions of a file | No ([planned](#roadmap)) | Partial | Partial | Yes | Yes |
+| Deduplication and compression | Partial, same file only | No | No | Yes | Yes |
+| Hash of each file stored in a catalog | Yes | No | No | Yes | Yes |
+| Read the destination again to check each hash | Yes | No | Yes | Yes | Yes |
+| Remove source files only after a verified copy | Yes | No | Partial | No | No |
 | Tags and notes on each file | Yes | No | No | No | No |
-| Search files by name, tag or note | Yes, `nodh find` | No | No | By name, `restic find` | No |
+| Search files by name, tag or note | Yes | No | No | Partial, by name | No |
 | Start a backup when you connect a known drive | Yes | No | No | No | No |
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
-| Desktop app | Yes | No | No | Other projects only | Yes, KopiaUI |
-| MCP server for AI tools | [Built in](#use-with-ai-tools) | No | Third-party, `rclone-mcp` | Third-party only | No |
+| Desktop app | Yes | No | No | No | Yes |
+| MCP server for AI tools | [Yes](#use-with-ai-tools) | No | Partial, third-party | Partial, third-party | No |
 | Platforms | macOS (Linux [planned](#roadmap)) | Most | Most | Most | Most |
 
 The nodh column comes from the code in this repository. The other columns come from
