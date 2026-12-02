@@ -5,10 +5,13 @@
 //!
 //! Each `unsafe` block below states the invariant that makes it sound.
 
+use crate::types::EntryStat;
 use nodh_core::{NodhError, Result};
-use std::ffi::CString;
-use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::ffi::{CString, OsString};
+use std::fs::Metadata;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
 
 /// Converts a path to a NUL-terminated C string for a syscall.
 ///
@@ -19,6 +22,47 @@ pub(crate) fn c_path(path: &Path) -> Result<CString> {
     CString::new(path.as_os_str().as_bytes()).map_err(|_| NodhError::Validation {
         message: format!("path contains an interior NUL byte: {}", path.display()),
     })
+}
+
+/// The `lstat` fields `std` exposes only through `MetadataExt`.
+#[must_use]
+pub fn entry_stat(md: &Metadata) -> EntryStat {
+    EntryStat {
+        mtime_ns: i128::from(md.mtime()) * 1_000_000_000 + i128::from(md.mtime_nsec()),
+        ctime_ns: i128::from(md.ctime()) * 1_000_000_000 + i128::from(md.ctime_nsec()),
+        atime_ns: i128::from(md.atime()) * 1_000_000_000 + i128::from(md.atime_nsec()),
+        mode: md.mode(),
+        uid: md.uid(),
+        gid: md.gid(),
+        dev: md.dev(),
+        ino: md.ino(),
+        nlink: md.nlink(),
+    }
+}
+
+/// A path back from the raw bytes it was stored as. Every byte string is a valid Unix
+/// path, so this cannot fail.
+#[must_use]
+pub fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
+    PathBuf::from(OsString::from_vec(bytes))
+}
+
+/// Sets the permission bits, following symlinks as `chmod(2)` does.
+///
+/// # Errors
+///
+/// Returns the OS error if the change is refused.
+pub fn set_mode(path: &Path, mode: u32) -> std::io::Result<()> {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+}
+
+/// Creates a symbolic link at `link` that points to `target`.
+///
+/// # Errors
+///
+/// Returns the OS error, `AlreadyExists` included.
+pub fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
 }
 
 /// The groups this process belongs to, from `getgroups(2)`.
@@ -241,6 +285,42 @@ mod tests {
 
         drop(second);
         fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn a_path_survives_the_byte_round_trip_even_when_not_utf8() {
+        let raw = b"photos/\xff\xfe.jpg".to_vec();
+        let path = path_from_bytes(raw.clone());
+        assert_eq!(crate::path_bytes(&path), raw.as_slice());
+    }
+
+    #[test]
+    fn entry_stat_reads_what_metadata_ext_reports() {
+        let path = std::env::temp_dir().join(format!("nodh-os-stat-{}", std::process::id()));
+        fs::write(&path, b"x").unwrap();
+        set_mode(&path, 0o640).unwrap();
+        let md = fs::symlink_metadata(&path).unwrap();
+        let st = entry_stat(&md);
+        assert_eq!(st.mode & 0o777, 0o640);
+        assert_eq!(st.ino, md.ino());
+        assert_eq!(st.nlink, 1);
+        assert_eq!(
+            st.mtime_ns,
+            i128::from(md.mtime()) * 1_000_000_000 + i128::from(md.mtime_nsec())
+        );
+        fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn a_symlink_points_at_its_target() {
+        let dir = std::env::temp_dir().join(format!("nodh-os-link-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let link = dir.join("link");
+        fs::remove_file(&link).ok();
+        create_symlink(Path::new("target.txt"), &link).unwrap();
+        assert_eq!(fs::read_link(&link).unwrap(), Path::new("target.txt"));
+        assert!(create_symlink(Path::new("other"), &link).is_err());
+        fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
