@@ -61,7 +61,11 @@ impl FlowDetail {
 pub fn add(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     let src = locations::require_by_name(conn, &req.from)?;
     let dst = locations::require_by_name(conn, &req.to)?;
-    validate_pair(&src.location.path, &dst.location.path)?;
+    validate_pair(
+        &src.location.path,
+        &dst.location.path,
+        src.location.caps.case_sensitive && dst.location.caps.case_sensitive,
+    )?;
 
     let name = match &req.name {
         Some(name) => name.clone(),
@@ -110,7 +114,11 @@ pub fn add(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
 pub fn preview(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     let src = locations::require_by_name(conn, &req.from)?;
     let dst = locations::require_by_name(conn, &req.to)?;
-    validate_pair(&src.location.path, &dst.location.path)?;
+    validate_pair(
+        &src.location.path,
+        &dst.location.path,
+        src.location.caps.case_sensitive && dst.location.caps.case_sensitive,
+    )?;
 
     let name = match &req.name {
         Some(name) => name.clone(),
