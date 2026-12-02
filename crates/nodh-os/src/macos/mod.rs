@@ -52,6 +52,10 @@ impl Platform for Os {
         unix::create_symlink(target, link)
     }
 
+    fn make_socket(path: &Path) -> std::io::Result<()> {
+        unix::make_socket(path)
+    }
+
     fn groups() -> Vec<u32> {
         unix::groups()
     }

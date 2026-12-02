@@ -65,6 +65,15 @@ pub fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, link)
 }
 
+/// Binds a Unix socket at `path` and closes it, which leaves the socket file behind.
+///
+/// # Errors
+///
+/// Returns the OS error. `sun_path` holds 104 bytes, so a long path fails.
+pub fn make_socket(path: &Path) -> std::io::Result<()> {
+    std::os::unix::net::UnixListener::bind(path).map(drop)
+}
+
 /// The groups this process belongs to, from `getgroups(2)`.
 ///
 /// Used by the capability probe: proving a filesystem *stores* ownership requires

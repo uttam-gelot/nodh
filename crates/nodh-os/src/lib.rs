@@ -119,6 +119,14 @@ pub trait Platform {
     /// Returns the OS error, `AlreadyExists` and missing rights included.
     fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()>;
 
+    /// Leaves a socket file at `path`, for the benchmark fixture: a source tree holds
+    /// sockets, and the walk has to classify them.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error, or `Unsupported` on an OS without socket files.
+    fn make_socket(path: &Path) -> std::io::Result<()>;
+
     /// The groups this process belongs to. Empty if they cannot be read.
     fn groups() -> Vec<u32>;
 
