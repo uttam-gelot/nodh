@@ -31,7 +31,7 @@ function ThemeController() {
     applyTheme(preference);
     if (preference !== "system") return;
 
-    // Follow macOS appearance changes live while the app is open.
+    // Follow system appearance changes live while the app is open.
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => applyTheme("system");
     media.addEventListener("change", onChange);

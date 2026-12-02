@@ -76,7 +76,7 @@ function GeneralTab() {
       <dl className="flow-detail-settings__list">
         <PlainSettingRow
           label="Theme"
-          hint="Match system follows the macOS appearance and changes with it."
+          hint="Match system follows the system appearance and changes with it."
         >
           <ThemePicker />
         </PlainSettingRow>
