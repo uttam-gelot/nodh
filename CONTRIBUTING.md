@@ -31,6 +31,8 @@ If it blocks the push, fix the failure and push again.
 - No `unwrap`, `expect` or `panic` (clippy denies them). A panic in the middle of a run
   can leave a damaged backup.
 - All SQL stays in `crates/nodh-index`.
+- OS-specific code and `unsafe` stay in `crates/nodh-os`, behind the `Platform` trait.
+  `scripts/check-os-isolation.sh` checks this at pre-push.
 - A change to copy, verify, restore or delete needs a test that shows the source and
   the destination stay correct.
 
