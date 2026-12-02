@@ -66,7 +66,7 @@ describe("CommandLineToolSetting", () => {
     status = queryResult<CliInstallStatus | undefined>(cliStatus("unavailable"));
     const r = row();
 
-    expect(within(r).getByText(/does not include the command-line tool/)).toBeTruthy();
+    expect(within(r).getByText(/cannot link the command-line tool/)).toBeTruthy();
     expect(within(r).queryByRole("button")).toBeNull();
   });
 
