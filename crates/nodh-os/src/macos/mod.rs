@@ -1,0 +1,123 @@
+//! The macOS adapter.
+//!
+//! The code here is what `nodh-fs-local/src/sys.rs` held before the move, unchanged:
+//! `statfs` for the filesystem type, `lstat` for BSD flags and the birthtime,
+//! `clonefile` for copy-on-write, the extended-ACL calls, `F_BARRIERFSYNC` and
+//! `F_FULLFSYNC` for durability, and `diskutil` for volume facts.
+
+mod acl;
+mod dirs;
+mod fs;
+mod meta;
+mod volumes;
+
+use crate::types::{DiskSpace, ExtraStat, TimesApplied};
+use crate::{Platform, unix};
+use nodh_core::Result;
+use std::ffi::OsString;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
+
+/// The macOS implementation of [`Platform`].
+#[derive(Debug, Clone, Copy)]
+pub struct Os;
+
+impl Platform for Os {
+    fn fs_type_name(path: &Path) -> Result<String> {
+        fs::fs_type_name(path)
+    }
+
+    fn disk_space(path: &Path) -> Option<DiskSpace> {
+        fs::disk_space(path)
+    }
+
+    fn extra_stat(path: &Path) -> Result<ExtraStat> {
+        meta::extra_stat(path)
+    }
+
+    fn groups() -> Vec<u32> {
+        unix::groups()
+    }
+
+    fn hostname() -> Option<String> {
+        unix::hostname()
+    }
+
+    fn is_rotational(path: &Path) -> bool {
+        volumes::is_rotational(path)
+    }
+
+    fn volume_uuid(path: &Path) -> Option<String> {
+        volumes::volume_uuid(path)
+    }
+
+    fn is_internal(path: &Path) -> Option<bool> {
+        volumes::is_internal(path)
+    }
+
+    fn move_to_trash(path: &Path) -> Result<()> {
+        unix::move_to_trash(path)
+    }
+
+    fn try_lock_exclusive(file: &File, path: &Path) -> Result<bool> {
+        unix::try_lock_exclusive(file, path)
+    }
+
+    fn clone_file(src: &Path, dst: &Path) -> Result<bool> {
+        fs::clone_file(src, dst)
+    }
+
+    fn set_owner(path: &Path, uid: u32, gid: u32) -> Result<()> {
+        unix::set_owner(path, uid, gid)
+    }
+
+    fn set_flags(path: &Path, flags: u32) -> Result<()> {
+        meta::set_flags(path, flags)
+    }
+
+    fn set_times(
+        path: &Path,
+        mtime_ns: i128,
+        atime_ns: i128,
+        btime_ns: Option<i128>,
+    ) -> Result<TimesApplied> {
+        meta::set_times(path, mtime_ns, atime_ns, btime_ns)
+    }
+
+    fn read_acl(path: &Path) -> Result<Option<String>> {
+        acl::read_acl(path)
+    }
+
+    fn write_acl(path: &Path, text: &str) -> Result<()> {
+        acl::write_acl(path, text)
+    }
+
+    fn clear_acl(path: &Path) -> Result<()> {
+        acl::clear_acl(path)
+    }
+
+    fn barrier_sync(file: &File) -> std::io::Result<()> {
+        fs::barrier_sync(file)
+    }
+
+    fn full_sync(path: &Path) -> Result<()> {
+        fs::full_sync(path)
+    }
+
+    fn data_dir(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+        dirs::data_dir(var)
+    }
+
+    fn mounted_volumes() -> Result<Vec<PathBuf>> {
+        dirs::mounted_volumes()
+    }
+
+    fn is_volume_path(path: &Path) -> bool {
+        dirs::is_volume_path(path)
+    }
+
+    fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
+        dirs::reveal_in_file_manager(path)
+    }
+}
