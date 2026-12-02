@@ -1,0 +1,19 @@
+name: Feature request
+description: Ask for something nodh does not do yet.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Look at the Roadmap in the README first. The feature may already be planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you want to do, and why you cannot do it now.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+      description: How you think nodh could do it.

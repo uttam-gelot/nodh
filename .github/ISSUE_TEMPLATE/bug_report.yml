@@ -1,0 +1,59 @@
+name: Bug report
+description: Something does not work as the README says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        If the bug can lose or damage data, do not open a public issue.
+        Use the private report in SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. nodh location add ...
+        2. nodh flow add ...
+        3. nodh backup ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: nodh version
+      description: Output of `nodh --version`, or the version in the app's Settings.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+    validations:
+      required: true
+  - type: dropdown
+    id: destination
+    attributes:
+      label: Destination
+      options: [APFS, HFS+, exFAT, S3, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where
+      options: [CLI, Desktop app, nodh mcp]
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Output
+      description: Run the command again with `-v` and paste the output. Remove any secrets.
+      render: text
