@@ -3,6 +3,7 @@
 use nodh_core::meta::{Entry, EntryKind, Meta};
 use nodh_core::traits::{ReadSeek, ScanCfg, Source};
 use nodh_core::{NodhError, Result};
+use nodh_os::types::mode as file_type;
 use nodh_os::{Current, Platform as _};
 use std::fs::{self, File};
 use std::os::unix::fs::MetadataExt;
@@ -108,20 +109,20 @@ pub fn read_xattrs(path: &Path) -> Vec<(String, Vec<u8>)> {
 /// directory that comes back as a regular empty file after a restore is a broken
 /// restore, just a quiet one.
 ///
-/// `libc`'s `S_IF*` constants are `mode_t` (`u16`) on macOS while `st_mode` reaches
-/// us as `u32`, hence the widening on both sides of each comparison.
+/// The `S_IF*` constants come from [`nodh_os::types::mode`], already `u32` like the
+/// `st_mode` that `std` hands back.
 #[must_use]
 pub fn kind_from_mode(mode: u32) -> EntryKind {
-    let fmt = mode & u32::from(libc::S_IFMT);
-    if fmt == u32::from(libc::S_IFDIR) {
+    let fmt = mode & file_type::S_IFMT;
+    if fmt == file_type::S_IFDIR {
         EntryKind::Dir
-    } else if fmt == u32::from(libc::S_IFLNK) {
+    } else if fmt == file_type::S_IFLNK {
         EntryKind::Symlink
-    } else if fmt == u32::from(libc::S_IFIFO) {
+    } else if fmt == file_type::S_IFIFO {
         EntryKind::Fifo
-    } else if fmt == u32::from(libc::S_IFSOCK) {
+    } else if fmt == file_type::S_IFSOCK {
         EntryKind::Socket
-    } else if fmt == u32::from(libc::S_IFBLK) || fmt == u32::from(libc::S_IFCHR) {
+    } else if fmt == file_type::S_IFBLK || fmt == file_type::S_IFCHR {
         EntryKind::Device
     } else {
         EntryKind::File
@@ -550,10 +551,7 @@ mod tests {
         let meta = read_meta(&path).unwrap();
 
         assert_eq!(meta.size, 5);
-        assert_eq!(
-            meta.mode & u32::from(libc::S_IFMT),
-            u32::from(libc::S_IFREG)
-        );
+        assert_eq!(meta.mode & file_type::S_IFMT, file_type::S_IFREG);
         assert_eq!(meta.nlink, 1);
         assert!(!meta.is_hardlinked());
         assert!(meta.ctime_ns > 0);
@@ -631,28 +629,19 @@ mod tests {
 
     #[test]
     fn kinds_are_classified_from_the_mode() {
+        assert_eq!(kind_from_mode(file_type::S_IFREG | 0o644), EntryKind::File);
+        assert_eq!(kind_from_mode(file_type::S_IFDIR | 0o755), EntryKind::Dir);
         assert_eq!(
-            kind_from_mode(u32::from(libc::S_IFREG) | 0o644),
-            EntryKind::File
-        );
-        assert_eq!(
-            kind_from_mode(u32::from(libc::S_IFDIR) | 0o755),
-            EntryKind::Dir
-        );
-        assert_eq!(
-            kind_from_mode(u32::from(libc::S_IFLNK) | 0o777),
+            kind_from_mode(file_type::S_IFLNK | 0o777),
             EntryKind::Symlink
         );
+        assert_eq!(kind_from_mode(file_type::S_IFIFO | 0o644), EntryKind::Fifo);
         assert_eq!(
-            kind_from_mode(u32::from(libc::S_IFIFO) | 0o644),
-            EntryKind::Fifo
-        );
-        assert_eq!(
-            kind_from_mode(u32::from(libc::S_IFSOCK) | 0o644),
+            kind_from_mode(file_type::S_IFSOCK | 0o644),
             EntryKind::Socket
         );
         assert_eq!(
-            kind_from_mode(u32::from(libc::S_IFCHR) | 0o644),
+            kind_from_mode(file_type::S_IFCHR | 0o644),
             EntryKind::Device
         );
     }

@@ -2685,7 +2685,6 @@ name = "nodh-fs-local"
 version = "0.1.0"
 dependencies = [
  "filetime",
- "libc",
  "nodh-core",
  "nodh-os",
  "xattr",

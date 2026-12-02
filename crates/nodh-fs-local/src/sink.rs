@@ -1123,13 +1123,13 @@ mod tests {
 
     fn dir_meta(mode: u32) -> Meta {
         let mut m = meta();
-        m.mode = u32::from(libc::S_IFDIR) | mode;
+        m.mode = nodh_os::types::mode::S_IFDIR | mode;
         m
     }
 
     fn link_meta() -> Meta {
         let mut m = meta();
-        m.mode = u32::from(libc::S_IFLNK) | 0o777;
+        m.mode = nodh_os::types::mode::S_IFLNK | 0o777;
         m
     }
 

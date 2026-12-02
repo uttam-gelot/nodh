@@ -40,3 +40,49 @@ impl TimesApplied {
         self.modified && self.created
     }
 }
+
+/// The file-type bits of `st_mode`, as `u32` on every OS.
+///
+/// POSIX fixes these values, but `mode_t` is `u16` on macOS and `u32` on Linux, so code
+/// that reads a mode from `std` (always `u32`) would otherwise need a cast per OS.
+pub mod mode {
+    /// Mask for the file-type bits.
+    pub const S_IFMT: u32 = 0o170_000;
+    /// Socket.
+    pub const S_IFSOCK: u32 = 0o140_000;
+    /// Symbolic link.
+    pub const S_IFLNK: u32 = 0o120_000;
+    /// Regular file.
+    pub const S_IFREG: u32 = 0o100_000;
+    /// Block device.
+    pub const S_IFBLK: u32 = 0o060_000;
+    /// Directory.
+    pub const S_IFDIR: u32 = 0o040_000;
+    /// Character device.
+    pub const S_IFCHR: u32 = 0o020_000;
+    /// FIFO.
+    pub const S_IFIFO: u32 = 0o010_000;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mode;
+
+    #[test]
+    #[allow(clippy::useless_conversion)]
+    fn the_mode_bits_match_the_os_headers() {
+        let pairs = [
+            (mode::S_IFMT, u32::from(libc::S_IFMT)),
+            (mode::S_IFSOCK, u32::from(libc::S_IFSOCK)),
+            (mode::S_IFLNK, u32::from(libc::S_IFLNK)),
+            (mode::S_IFREG, u32::from(libc::S_IFREG)),
+            (mode::S_IFBLK, u32::from(libc::S_IFBLK)),
+            (mode::S_IFDIR, u32::from(libc::S_IFDIR)),
+            (mode::S_IFCHR, u32::from(libc::S_IFCHR)),
+            (mode::S_IFIFO, u32::from(libc::S_IFIFO)),
+        ];
+        for (ours, os) in pairs {
+            assert_eq!(ours, os);
+        }
+    }
+}
