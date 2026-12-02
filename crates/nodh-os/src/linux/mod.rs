@@ -1,0 +1,138 @@
+//! The Linux adapter.
+//!
+//! Mount facts come from `/proc/self/mountinfo` and device facts from `/sys`, so nothing
+//! here spawns a process. `FICLONE` gives copy-on-write on Btrfs and XFS,
+//! `sync_file_range` and `syncfs` give durability, and the parts every Unix shares come
+//! from `unix.rs`.
+//!
+//! Linux has no BSD flags and no settable birthtime, and its POSIX ACLs travel with the
+//! extended attributes (`system.posix_acl_access`), so the flag, birthtime and ACL calls
+//! report "nothing here" rather than failing.
+
+mod dirs;
+mod fs;
+mod meta;
+mod mountinfo;
+mod volumes;
+
+use crate::types::{DiskSpace, ExtraStat, TimesApplied};
+use crate::{Platform, unix};
+use nodh_core::{NodhError, Result};
+use std::ffi::OsString;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
+
+/// The Linux implementation of [`Platform`].
+#[derive(Debug, Clone, Copy)]
+pub struct Os;
+
+impl Platform for Os {
+    fn fs_type_name(path: &Path) -> Result<String> {
+        fs::fs_type_name(path)
+    }
+
+    fn disk_space(path: &Path) -> Option<DiskSpace> {
+        fs::disk_space(path)
+    }
+
+    fn extra_stat(path: &Path) -> Result<ExtraStat> {
+        meta::extra_stat(path)
+    }
+
+    fn groups() -> Vec<u32> {
+        unix::groups()
+    }
+
+    fn hostname() -> Option<String> {
+        unix::hostname()
+    }
+
+    fn is_rotational(path: &Path) -> bool {
+        volumes::is_rotational(path)
+    }
+
+    fn volume_uuid(path: &Path) -> Option<String> {
+        volumes::volume_uuid(path)
+    }
+
+    fn is_internal(path: &Path) -> Option<bool> {
+        volumes::is_internal(path)
+    }
+
+    fn move_to_trash(path: &Path) -> Result<()> {
+        unix::move_to_trash(path)
+    }
+
+    fn try_lock_exclusive(file: &File, path: &Path) -> Result<bool> {
+        unix::try_lock_exclusive(file, path)
+    }
+
+    fn clone_file(src: &Path, dst: &Path) -> Result<bool> {
+        fs::clone_file(src, dst)
+    }
+
+    fn set_owner(path: &Path, uid: u32, gid: u32) -> Result<()> {
+        unix::set_owner(path, uid, gid)
+    }
+
+    fn set_flags(path: &Path, flags: u32) -> Result<()> {
+        meta::set_flags(path, flags)
+    }
+
+    fn set_times(
+        path: &Path,
+        mtime_ns: i128,
+        atime_ns: i128,
+        btime_ns: Option<i128>,
+    ) -> Result<TimesApplied> {
+        meta::set_times(path, mtime_ns, atime_ns, btime_ns)
+    }
+
+    /// Always `None`: a POSIX ACL is the `system.posix_acl_access` extended attribute,
+    /// and the xattr copy carries it.
+    fn read_acl(_path: &Path) -> Result<Option<String>> {
+        Ok(None)
+    }
+
+    /// Refused: the text is a macOS extended ACL, which Linux cannot store. The caller
+    /// records the ACL as offloaded.
+    fn write_acl(path: &Path, _text: &str) -> Result<()> {
+        Err(NodhError::destination_io(
+            path,
+            std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "Linux cannot store a macOS ACL",
+            ),
+        ))
+    }
+
+    /// Nothing to clear: no ACL here is kept outside the extended attributes.
+    fn clear_acl(_path: &Path) -> Result<()> {
+        Ok(())
+    }
+
+    fn barrier_sync(file: &File) -> std::io::Result<()> {
+        fs::barrier_sync(file)
+    }
+
+    fn full_sync(path: &Path) -> Result<()> {
+        fs::full_sync(path)
+    }
+
+    fn data_dir(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+        dirs::data_dir(var)
+    }
+
+    fn mounted_volumes() -> Result<Vec<PathBuf>> {
+        dirs::mounted_volumes()
+    }
+
+    fn is_volume_path(path: &Path) -> bool {
+        dirs::is_volume_path(path)
+    }
+
+    fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
+        dirs::reveal_in_file_manager(path)
+    }
+}
