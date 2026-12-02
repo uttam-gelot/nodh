@@ -11,11 +11,8 @@
 
 use nodh_core::{NodhError, Result};
 use nodh_os::{Current, Platform as _};
-use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// How much of the tree to build.
@@ -178,7 +175,7 @@ fn awkward_names(dir: &Path, report: &mut Report) -> Result<()> {
     // skip. It stays in the list because a source can still be an SMB or NFS mount that
     // holds one, and because that is precisely the name a tool storing paths as `String`
     // cannot represent.
-    let raw = OsStr::from_bytes(b"non-utf8-\xff\xfe.bin");
+    let raw = Current::path_from_bytes(b"non-utf8-\xff\xfe.bin".to_vec());
     try_write(
         &dir.join(raw),
         b"invalid utf-8 in the name",
@@ -263,14 +260,10 @@ fn special(dir: &Path, report: &mut Report) -> Result<()> {
 
     // `sun_path` is 104 bytes, so a fixture built under a long path gets no socket. That
     // is a limit on *binding* one, not on backing one up, and the skip says so.
-    match std::os::unix::net::UnixListener::bind(dir.join("socket")) {
-        Ok(listener) => {
-            // Dropping the listener leaves the socket file on disk, which is the entry
-            // the walk has to classify.
-            drop(listener);
-            report.special += 1;
-        }
-        Err(_) => report.skip("socket"),
+    if Current::make_socket(&dir.join("socket")).is_ok() {
+        report.special += 1;
+    } else {
+        report.skip("socket");
     }
 
     Ok(())
@@ -294,7 +287,7 @@ fn modes(dir: &Path, report: &mut Report) -> Result<()> {
         ("executable.sh", 0o755),
     ] {
         let path = write(&dir.join(name), b"mode fixture", report)?;
-        if fs::set_permissions(&path, fs::Permissions::from_mode(mode)).is_err() {
+        if Current::set_mode(&path, mode).is_err() {
             report.skip(name);
         }
     }
@@ -467,7 +460,7 @@ fn try_write(path: &Path, body: &[u8], what: &str, report: &mut Report) {
 
 /// Creates a symlink and counts it. A link that will not create is reported, not fatal.
 fn symlink(target: &Path, link: &Path, report: &mut Report) {
-    if std::os::unix::fs::symlink(target, link).is_ok() {
+    if Current::create_symlink(target, link).is_ok() {
         report.links += 1;
     } else {
         report.skip("symlink");
