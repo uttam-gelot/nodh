@@ -50,7 +50,8 @@ fn the_manifest_records_the_destinations_own_identity() {
     );
     assert_eq!(manifest["format_version"], 1);
     assert_eq!(manifest["generation"], 0);
-    assert_eq!(manifest["caps"]["fs_type"], "apfs");
+    let fs_type = <nodh_os::Current as nodh_os::Platform>::fs_type_name(&dst).unwrap();
+    assert_eq!(manifest["caps"]["fs_type"], fs_type.as_str());
 }
 
 #[test]

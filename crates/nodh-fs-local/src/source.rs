@@ -382,6 +382,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(test, target_os = "macos"))]
     fn apfs_treats_nfc_and_nfd_as_one_file() {
         // Not a bug in the walk — a property of the destination that the engine has to
         // know about. APFS is normalization-*insensitive*: "café" written as NFC

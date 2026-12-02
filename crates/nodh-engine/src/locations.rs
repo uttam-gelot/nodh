@@ -346,6 +346,11 @@ pub(crate) mod tests {
     use super::*;
     use std::fs;
 
+    /// What the OS says the folder's filesystem is, so the tests hold on any OS.
+    fn fs_type(path: &Path) -> String {
+        Current::fs_type_name(path).unwrap()
+    }
+
     pub(crate) struct TempDir(pub PathBuf);
 
     impl TempDir {
@@ -447,23 +452,24 @@ pub(crate) mod tests {
         let row = add(&conn, &request(&dir.0, Some("docs"))).unwrap();
 
         assert_eq!(row.location.name, "docs");
-        assert_eq!(row.location.caps.fs_type, "apfs", "caps must be probed");
-        assert!(row.location.probed_at.is_some());
-        assert!(row.location.caps.xattrs, "APFS stores xattrs");
-        assert!(
-            row.location.volume_id.is_some(),
-            "a real APFS mount always reports a VolumeUUID"
+        assert_eq!(
+            row.location.caps.fs_type,
+            fs_type(&dir.0),
+            "caps must be probed"
         );
+        assert!(row.location.probed_at.is_some());
+        // The OS's own answer for the folder: a real mount on macOS always has one, and a
+        // container's overlay mount on Linux has none.
+        assert_eq!(row.location.volume_id, Current::volume_uuid(&dir.0));
     }
 
     #[test]
     fn preview_probes_the_volume_id_too() {
         let dir = TempDir::new("preview-vol");
         let row = preview(&request(&dir.0, Some("docs"))).unwrap();
-        assert!(
-            row.location.volume_id.is_some(),
-            "a real APFS mount always reports a VolumeUUID"
-        );
+        // The OS's own answer for the folder: a real mount on macOS always has one, and a
+        // container's overlay mount on Linux has none.
+        assert_eq!(row.location.volume_id, Current::volume_uuid(&dir.0));
     }
 
     #[test]
@@ -570,8 +576,11 @@ pub(crate) mod tests {
         assert_eq!(get(&conn, "docs").unwrap().location.caps.fs_type, "stale");
 
         let fresh = reprobe(&conn, "docs").unwrap();
-        assert_eq!(fresh.location.caps.fs_type, "apfs");
-        assert_eq!(get(&conn, "docs").unwrap().location.caps.fs_type, "apfs");
+        assert_eq!(fresh.location.caps.fs_type, fs_type(&dir.0));
+        assert_eq!(
+            get(&conn, "docs").unwrap().location.caps.fs_type,
+            fs_type(&dir.0)
+        );
     }
 
     #[test]
@@ -596,7 +605,7 @@ pub(crate) mod tests {
         let conn = db();
         let row = preview(&request(&dir.0, Some("docs"))).unwrap();
 
-        assert_eq!(row.location.caps.fs_type, "apfs");
+        assert_eq!(row.location.caps.fs_type, fs_type(&dir.0));
         assert!(
             list(&conn).unwrap().is_empty(),
             "preview wrote to the catalog"

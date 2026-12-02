@@ -154,7 +154,15 @@ mod tests {
         assert!(found, "the same location did not read back");
 
         let sink = open_sink(&loc).unwrap();
-        assert_eq!(sink.caps().fs_type, "apfs", "the temp dir is APFS on macOS");
+        let fs_type = {
+            use nodh_os::{Current, Platform as _};
+            Current::fs_type_name(&dir.0).unwrap()
+        };
+        assert_eq!(
+            sink.caps().fs_type,
+            fs_type,
+            "the sink did not probe its folder"
+        );
     }
 
     #[test]
