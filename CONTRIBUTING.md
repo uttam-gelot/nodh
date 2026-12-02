@@ -1,0 +1,46 @@
+# Contributing
+
+Issues and pull requests are welcome. For a problem that can lose data, read
+[SECURITY.md](SECURITY.md) first and do not open a public issue.
+
+## Set up
+
+You need macOS, Rust 1.88 or newer, and for the desktop app
+[Bun](https://bun.sh) and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```bash
+cargo build --workspace
+brew install lefthook gitleaks && lefthook install
+```
+
+Before each push, `lefthook` runs a secret scan, the tests, clippy and a format check.
+If it blocks the push, fix the failure and push again.
+
+## Make a change
+
+1. Make a branch with a type prefix (`feature/…`, `fix/…`, `chore/…`).
+2. Write commits in [Conventional Commits](https://www.conventionalcommits.org/) form,
+   with one logical change in each commit.
+3. Add tests. Unit tests go next to the code. CLI tests go in `crates/nodh-cli/tests/`
+   and run the built `nodh` binary. Each test uses its own temporary directory and
+   never your real catalog or a real drive.
+4. Open a pull request. Say what changed and why.
+
+## Rules for code that touches data
+
+- No `unwrap`, `expect` or `panic` (clippy denies them). A panic in the middle of a run
+  can leave a damaged backup.
+- All SQL stays in `crates/nodh-index`.
+- A change to copy, verify, restore or delete needs a test that shows the source and
+  the destination stay correct.
+
+## Test with an exFAT drive
+
+exFAT keeps almost no metadata, so it finds bugs. A disk image is enough:
+
+```bash
+hdiutil create -size 200m -fs exFAT -volname NODHTEST /tmp/nodh-exfat.dmg
+hdiutil attach /tmp/nodh-exfat.dmg
+# ... add a location on /Volumes/NODHTEST, make a flow, back up twice ...
+hdiutil detach /Volumes/NODHTEST && rm /tmp/nodh-exfat.dmg
+```
