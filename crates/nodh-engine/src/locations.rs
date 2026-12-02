@@ -4,6 +4,7 @@ use nodh_core::name::{slug, validate as validate_name};
 use nodh_core::{Location, LocationKind, NodhError, Result, S3Config, time};
 use nodh_index::store::{flows, locations};
 use nodh_index::{Connection, LocationRow};
+use nodh_os::{Current, Platform as _};
 use std::path::{Path, PathBuf};
 
 /// What `nodh location add` was asked for.
@@ -275,7 +276,7 @@ fn resolve_path(req: &AddRequest) -> Result<(PathBuf, Option<String>)> {
         LocationKind::Local => {
             let path = canonicalise(&req.path)?;
             check_usable(&path)?;
-            let volume_id = nodh_fs_local::sys::volume_uuid(&path);
+            let volume_id = Current::volume_uuid(&path);
             Ok((path, volume_id))
         }
         LocationKind::S3 => Ok((req.path.clone(), None)),

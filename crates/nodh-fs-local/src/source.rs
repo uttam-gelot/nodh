@@ -1,9 +1,9 @@
 //! `Source` over the local filesystem.
 
-use crate::sys;
 use nodh_core::meta::{Entry, EntryKind, Meta};
 use nodh_core::traits::{ReadSeek, ScanCfg, Source};
 use nodh_core::{NodhError, Result};
+use nodh_os::{Current, Platform as _};
 use std::fs::{self, File};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -42,7 +42,7 @@ impl Source for LocalSource {
 /// Reads full metadata for one path without following symlinks.
 ///
 /// Combines what `std` exposes with the BSD flags and birthtime that only `lstat`
-/// gives — see [`crate::sys::extra_stat`] — plus the extended attributes and the ACL,
+/// gives — see [`nodh_os::Platform::extra_stat`] — plus the extended attributes and the ACL,
 /// which `Meta` carries so the diff can see a metadata-only change in one pass.
 ///
 /// That last part costs two syscalls per walked entry on top of the `lstat`. Both are
@@ -55,7 +55,7 @@ impl Source for LocalSource {
 /// is not an error — see [`read_xattrs`].
 pub fn read_meta(path: &Path) -> Result<Meta> {
     let md = fs::symlink_metadata(path).map_err(|e| NodhError::source_io(path, e))?;
-    let extra = sys::extra_stat(path)?;
+    let extra = Current::extra_stat(path)?;
 
     Ok(Meta {
         size: md.size(),
@@ -71,7 +71,7 @@ pub fn read_meta(path: &Path) -> Result<Meta> {
         ino: md.ino(),
         nlink: md.nlink(),
         xattrs: read_xattrs(path),
-        acl: sys::read_acl(path).unwrap_or(None),
+        acl: Current::read_acl(path).unwrap_or(None),
     })
 }
 

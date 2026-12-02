@@ -37,9 +37,9 @@ use nodh_engine::prune as prune_engine;
 use nodh_engine::reindex as reindex_engine;
 use nodh_engine::restore as restore_engine;
 use nodh_engine::verify as verify_engine;
+use nodh_os::{Current, Platform as _};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
@@ -56,8 +56,10 @@ fn catalog_connection() -> Result<nodh_index::Connection, AppError> {
         .map_err(|error| AppError::failed("nodh could not open the backup catalog.", &error))
 }
 
-fn mounted_volumes_root() -> PathBuf {
-    std::env::var_os("NODH_VOLUMES_DIR").map_or_else(|| PathBuf::from("/Volumes"), PathBuf::from)
+/// `NODH_VOLUMES_DIR`: a folder to scan for volumes instead of asking the OS. Unset in
+/// production.
+fn volumes_dir_override() -> Option<PathBuf> {
+    std::env::var_os("NODH_VOLUMES_DIR").map(PathBuf::from)
 }
 
 #[allow(clippy::needless_pass_by_value)]
@@ -86,7 +88,9 @@ fn summarize_location(
         .is_some();
     let location_type = match location.kind {
         nodh_core::LocationKind::S3 => "s3",
-        nodh_core::LocationKind::Local if location.path.starts_with("/Volumes") => "external_drive",
+        nodh_core::LocationKind::Local if Current::is_volume_path(&location.path) => {
+            "external_drive"
+        }
         nodh_core::LocationKind::Local => "folder",
     };
     let reachability = match (location_type, location.path.exists()) {
@@ -485,21 +489,7 @@ fn require_file_row(
 }
 
 fn reveal_path(path: &Path) -> Result<(), AppError> {
-    let status = if cfg!(target_os = "macos") {
-        Command::new("open").arg("-R").arg(path).status()
-    } else if cfg!(target_os = "windows") {
-        Command::new("explorer")
-            .arg(format!("/select,{}", path.display()))
-            .status()
-    } else {
-        let target = if path.is_dir() {
-            path
-        } else {
-            path.parent().unwrap_or(path)
-        };
-        Command::new("xdg-open").arg(target).status()
-    }
-    .map_err(|error| {
+    let status = Current::reveal_in_file_manager(path).map_err(|error| {
         AppError::failed(
             "nodh could not open the destination in the file browser.",
             &error,
@@ -3690,12 +3680,10 @@ pub fn preview_auto_backup(
     state: tauri::State<'_, AppState>,
 ) -> Result<AutoBackupPreview, AppError> {
     let connection = catalog_connection()?;
-    let reports =
-        nodh_engine::devices::list(&connection, &mounted_volumes_root()).map_err(|error| {
-            AppError::Catalog {
-                message: desktop_message(&error),
-                details: Some(error.to_string()),
-            }
+    let reports = nodh_engine::devices::list(&connection, volumes_dir_override().as_deref())
+        .map_err(|error| AppError::Catalog {
+            message: desktop_message(&error),
+            details: Some(error.to_string()),
         })?;
     let targets = nodh_engine::devices::targets_for(&connection, &reports).map_err(|error| {
         AppError::failed(
@@ -3781,7 +3769,7 @@ pub fn preview_auto_backup(
             continue;
         }
         if detail.dst.kind == nodh_core::LocationKind::Local
-            && detail.dst.path.starts_with("/Volumes")
+            && Current::is_volume_path(&detail.dst.path)
             && !detail.dst.path.exists()
         {
             skipped.push(auto_skip(
@@ -3814,12 +3802,10 @@ pub fn run_auto_backup(
         .map_err(AppError::Internal)?;
 
     let outcome = (|| -> Result<AutoBackupResult, AppError> {
-        let reports =
-            nodh_engine::devices::list(&connection, &mounted_volumes_root()).map_err(|error| {
-                AppError::Catalog {
-                    message: desktop_message(&error),
-                    details: Some(error.to_string()),
-                }
+        let reports = nodh_engine::devices::list(&connection, volumes_dir_override().as_deref())
+            .map_err(|error| AppError::Catalog {
+                message: desktop_message(&error),
+                details: Some(error.to_string()),
             })?;
         let targets =
             nodh_engine::devices::targets_for(&connection, &reports).map_err(|error| {

@@ -16,6 +16,7 @@ use nodh_core::{Cancel, NodhError, Result, time};
 use nodh_index::Connection;
 use nodh_index::store::files::FileWrite;
 use nodh_index::store::{Batch, files};
+use nodh_os::{Current, Platform as _};
 use std::path::{Path, PathBuf};
 
 /// How a removed source file should be disposed of.
@@ -392,7 +393,7 @@ pub fn execute(
         }
 
         let removed = match opts.mode {
-            Mode::Trash => nodh_fs_local::sys::move_to_trash(&candidate.source_path),
+            Mode::Trash => Current::move_to_trash(&candidate.source_path),
             Mode::Permanent => std::fs::remove_file(&candidate.source_path)
                 .map_err(|e| NodhError::delete_source_io(&candidate.source_path, e)),
         };

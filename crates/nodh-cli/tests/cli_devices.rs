@@ -121,7 +121,7 @@ fn devices_json_output_is_one_object_per_line() {
 #[test]
 fn devices_volume_id_status_reflects_the_platform_probe() {
     // A temp directory resolves to a real mount point (`mount_point` walks up to it —
-    // see `nodh_fs_local::sys::mount_point`'s doc), so `diskutil` can answer for it, and
+    // see `mount_point` in the macOS adapter of `nodh-os`), so `diskutil` can answer for it, and
     // `nodh location add`'s probe and `nodh devices`' later probe agree: both are asking
     // about the same real, currently-mounted volume. `match` is therefore the correct,
     // deterministic answer here — not `unknown`, which is a fixture directory

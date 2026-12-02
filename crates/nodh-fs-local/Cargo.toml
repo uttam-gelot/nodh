@@ -10,10 +10,9 @@ publish = false
 
 [dependencies]
 nodh-core = { version = "0.1.0", path = "../nodh-core" }
+nodh-os = { version = "0.1.0", path = "../nodh-os" }
 filetime = "0.2.29"
 libc = "0.2.189"
-plist = "1.10.0"
-trash = "5.2.6"
 xattr = "1.6.1"
 
 [lints]

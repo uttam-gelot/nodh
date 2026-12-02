@@ -3,35 +3,29 @@
 use std::path::{Path, PathBuf};
 
 use nodh_index::migrations::{latest_version, user_version};
+use nodh_os::{Current, Platform as _};
 
 use crate::{dto::CatalogState, errors::AppError};
 
 const DB_FILE: &str = "nodh.sqlite";
 
 /// Resolves the catalog directory without reading dotenv files or creating anything.
+///
+/// `env_override` (`NODH_INDEX_DIR`) wins. Otherwise the OS's data folder, found through
+/// `var`, the same one the CLI uses, so both open one catalog.
 #[must_use]
-pub fn index_dir(env_override: Option<&Path>, home: Option<&Path>) -> PathBuf {
-    env_override.map_or_else(
-        || {
-            home.map_or_else(
-                || PathBuf::from("/tmp/nodh"),
-                |home| {
-                    home.join("Library")
-                        .join("Application Support")
-                        .join("nodh")
-                },
-            )
-        },
-        Path::to_path_buf,
-    )
+pub fn index_dir(
+    env_override: Option<&Path>,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> PathBuf {
+    env_override.map_or_else(|| Current::data_dir(var), Path::to_path_buf)
 }
 
 /// Resolves the catalog file using the process environment only.
 #[must_use]
 pub fn catalog_path() -> PathBuf {
     let override_dir = std::env::var_os("NODH_INDEX_DIR").map(PathBuf::from);
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    index_dir(override_dir.as_deref(), home.as_deref()).join(DB_FILE)
+    index_dir(override_dir.as_deref(), |key| std::env::var_os(key)).join(DB_FILE)
 }
 
 /// Reads catalog state without creating the catalog or applying migrations.
@@ -93,27 +87,27 @@ pub fn initialize() -> Result<CatalogState, AppError> {
 mod tests {
     use super::*;
 
+    use std::ffi::OsString;
+
+    fn home(key: &str) -> Option<OsString> {
+        (key == "HOME").then(|| OsString::from("/Users/test"))
+    }
+
     #[test]
-    fn uses_macos_default_when_no_override_exists() {
-        assert_eq!(
-            index_dir(None, Some(Path::new("/Users/test"))),
-            PathBuf::from("/Users/test/Library/Application Support/nodh")
-        );
+    fn uses_the_os_data_dir_when_no_override_exists() {
+        assert_eq!(index_dir(None, home), Current::data_dir(home));
     }
 
     #[test]
     fn environment_override_wins_over_home() {
         assert_eq!(
-            index_dir(
-                Some(Path::new("/tmp/custom-nodh")),
-                Some(Path::new("/Users/test"))
-            ),
+            index_dir(Some(Path::new("/tmp/custom-nodh")), home),
             PathBuf::from("/tmp/custom-nodh")
         );
     }
 
     #[test]
     fn falls_back_to_tmp_without_home() {
-        assert_eq!(index_dir(None, None), PathBuf::from("/tmp/nodh"));
+        assert_eq!(index_dir(None, |_| None), PathBuf::from("/tmp/nodh"));
     }
 }

@@ -11,6 +11,7 @@ use nodh_engine::backup::{self, Options, Silent};
 use nodh_engine::{flows, locations};
 use nodh_index::Connection;
 use nodh_index::store::files;
+use nodh_os::{Current, Platform as _};
 use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -692,10 +693,10 @@ fn a_cloned_file_keeps_the_metadata_the_copy_path_would_have_given_it() {
     let fx = Fixture::new("clonemeta");
     let path = fx.write("locked.txt", b"locked");
     fs::set_permissions(&path, PermissionsExt::from_mode(0o640)).unwrap();
-    nodh_fs_local::sys::set_flags(&path, UF_IMMUTABLE).unwrap();
+    Current::set_flags(&path, UF_IMMUTABLE).unwrap();
 
     let summary = fx.run();
-    nodh_fs_local::sys::set_flags(&path, 0).ok();
+    Current::set_flags(&path, 0).ok();
     let summary = summary.unwrap();
 
     assert_eq!(
@@ -712,7 +713,7 @@ fn a_cloned_file_keeps_the_metadata_the_copy_path_would_have_given_it() {
     );
 
     // Clear it before the fixture's own cleanup, which cannot remove an immutable file.
-    nodh_fs_local::sys::set_flags(&landed, 0).ok();
+    Current::set_flags(&landed, 0).ok();
 }
 
 #[test]
@@ -835,7 +836,7 @@ fn an_immutable_file_is_copied_and_can_be_replaced_next_run() {
 
     let fx = Fixture::new("immutable");
     let path = fx.write("locked.txt", b"first");
-    nodh_fs_local::sys::set_flags(&path, UF_IMMUTABLE).unwrap();
+    Current::set_flags(&path, UF_IMMUTABLE).unwrap();
 
     let summary = fx.run().unwrap();
     assert_eq!(summary.failed, 0, "the flag blocked the publish");
@@ -846,17 +847,17 @@ fn an_immutable_file_is_copied_and_can_be_replaced_next_run() {
 
     // Change the source and re-run: the destination copy is immutable and has to be
     // cleared before it can be replaced.
-    nodh_fs_local::sys::set_flags(&path, 0).unwrap();
+    Current::set_flags(&path, 0).unwrap();
     fs::write(&path, b"second").unwrap();
-    nodh_fs_local::sys::set_flags(&path, UF_IMMUTABLE).unwrap();
+    Current::set_flags(&path, UF_IMMUTABLE).unwrap();
 
     let second = fx.run().unwrap();
     assert_eq!(second.failed, 0, "the immutable copy could not be replaced");
     assert_eq!(fs::read(fx.mirror("locked.txt")).unwrap(), b"second");
 
     // Leave nothing the temp-dir cleanup cannot remove.
-    nodh_fs_local::sys::set_flags(&path, 0).ok();
-    nodh_fs_local::sys::set_flags(&fx.mirror("locked.txt"), 0).ok();
+    Current::set_flags(&path, 0).ok();
+    Current::set_flags(&fx.mirror("locked.txt"), 0).ok();
 }
 
 #[test]

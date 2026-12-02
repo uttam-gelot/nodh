@@ -20,6 +20,7 @@ nodh-core = { version = "0.1.0", path = "../nodh-core" }
 nodh-engine = { version = "0.1.0", path = "../nodh-engine" }
 nodh-index = { version = "0.1.0", path = "../nodh-index" }
 nodh-mcp = { version = "0.1.0", path = "../nodh-mcp" }
+nodh-os = { version = "0.1.0", path = "../nodh-os" }
 clap = { version = "4.6.6", features = ["derive"] }
 ctrlc = { version = "3.5.2", features = ["termination"] }
 serde_json = "1.0.151"
@@ -29,5 +30,4 @@ validator = { version = "0.20.0", features = ["derive"] }
 workspace = true
 
 [dev-dependencies]
-nodh-fs-local = { version = "0.1.0", path = "../nodh-fs-local" }
 serde_json = "1.0.151"

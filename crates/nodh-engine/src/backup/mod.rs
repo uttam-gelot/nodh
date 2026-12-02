@@ -48,6 +48,7 @@ use nodh_core::{Cancel, NodhError, Result, time};
 use nodh_index::store::files::FileWrite;
 use nodh_index::store::{Batch, files, runs};
 use nodh_index::{Connection, journal};
+use nodh_os::{Current, Platform as _};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -87,7 +88,7 @@ pub struct Options {
     /// How many copier threads to run the byte-moving path with.
     ///
     /// `None` auto-tunes from whether the destination is on spinning media
-    /// ([`nodh_fs_local::sys::is_rotational`]) — few threads on a disk where more of them
+    /// ([`nodh_os::Platform::is_rotational`]) — few threads on a disk where more of them
     /// means seek thrashing, more on a disk where they overlap each other's `fsync`.
     /// `--writers N` is the escape hatch for a guess that lands wrong.
     pub writers: Option<usize>,
@@ -343,7 +344,7 @@ pub fn run(
     let writers = if opts.dry_run {
         1
     } else {
-        opts.writers(nodh_fs_local::sys::is_rotational(&detail.dst.path))
+        opts.writers(Current::is_rotational(&detail.dst.path))
     };
 
     // One slot per copier thread, plus one reserved for `copy_file_inline` — a hardlink

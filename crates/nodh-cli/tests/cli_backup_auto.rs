@@ -4,6 +4,7 @@
 mod common;
 
 use common::{Harness, TempDir, code, stderr, stdout};
+use nodh_os::{Current, Platform as _};
 use std::fs::{self, OpenOptions};
 
 /// Registers `src` and a destination under `volumes` named `hdd`, pairs them as
@@ -115,7 +116,7 @@ fn a_busy_flow_is_skipped_without_failing_the_batch() {
         .open(&lock_path)
         .unwrap();
     assert!(
-        nodh_fs_local::sys::try_lock_exclusive(&file, &lock_path).unwrap(),
+        Current::try_lock_exclusive(&file, &lock_path).unwrap(),
         "test could not take its own lock"
     );
 
