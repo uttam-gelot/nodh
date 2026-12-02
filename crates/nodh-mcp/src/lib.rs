@@ -12,6 +12,7 @@
 
 mod plans;
 mod progress;
+mod runs;
 mod server;
 pub mod tools;
 

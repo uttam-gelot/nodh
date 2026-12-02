@@ -7,6 +7,7 @@
 // Aliased: the rmcp macros expand to a bare `Result<T, ErrorData>`, which a plain
 // `Result` import would shadow.
 use crate::plans::PlanStore;
+use crate::runs::Runs;
 use nodh_core::{NodhError, Result as NodhResult};
 use nodh_index::Connection;
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -60,6 +61,7 @@ pub struct ServerConfig {
 pub struct NodhServer {
     pub(crate) config: ServerConfig,
     pub(crate) plans: PlanStore,
+    pub(crate) runs: Runs,
     router: ToolRouter<Self>,
 }
 
@@ -82,6 +84,7 @@ impl NodhServer {
         Self {
             config,
             plans: PlanStore::default(),
+            runs: Runs::default(),
             router,
         }
     }

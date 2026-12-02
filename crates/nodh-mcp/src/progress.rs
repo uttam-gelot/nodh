@@ -10,7 +10,10 @@
 //! - A client cancellation sets the engine's [`Cancel`]. The engine then stops at
 //!   the next safe point and returns a summary that says it was interrupted. The next
 //!   run continues from where this one stopped.
+//! - A new run first waits for a cancelled run to stop, so it does not find the
+//!   flow still locked. See [`crate::runs`].
 
+use crate::runs::STOP_WAIT;
 use crate::server::{LogLevel, NodhServer, tool_error};
 use nodh_core::{Cancel, NodhError, Result as NodhResult};
 use nodh_index::Connection;
@@ -73,6 +76,15 @@ impl NodhServer {
         T: Send + 'static,
         F: FnOnce(&Connection, &Cancel, Reporter) -> NodhResult<T> + Send + 'static,
     {
+        if !self.runs.wait_for_cancelled(STOP_WAIT).await {
+            (self.config.log)(LogLevel::Warn, "event=mcp_cancelled_run_still_running");
+        }
+        let request_ct = ctx.ct.clone();
+        // Dropped when this call returns, after the engine thread has joined.
+        let _run = self
+            .runs
+            .register(Box::new(move || request_ct.is_cancelled()));
+
         let open_db = Arc::clone(&self.config.open_db);
         let cancel = Arc::new(Cancel::new());
         let (tx, mut rx) = mpsc::unbounded_channel();
