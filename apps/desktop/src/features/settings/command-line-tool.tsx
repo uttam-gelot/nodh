@@ -13,7 +13,7 @@ function describe(status: CliInstallStatus): string {
     case "conflict":
       return `A different file is at ${status.link_path}. nodh does not replace it. Move that file to link this app's tool.`;
     case "unavailable":
-      return "This build of the app does not include the command-line tool.";
+      return "This build of the app cannot link the command-line tool. The macOS app and the Linux .deb package can.";
   }
 }
 

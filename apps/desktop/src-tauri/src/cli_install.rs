@@ -1,9 +1,14 @@
 //! Puts the bundled `nodh` command-line tool on the user's `PATH`.
 //!
-//! The release build ships `nodh` next to the app binary, in `Contents/MacOS`. That
-//! lets someone who installed only the app run `nodh mcp` from an AI tool. Settings
-//! offers one action: make a symlink at `~/.local/bin/nodh` that points at the bundled
-//! binary. A symlink, not a copy, so an app update also updates the tool.
+//! The release build ships `nodh` next to the app binary: in `Contents/MacOS` on macOS,
+//! in `/usr/bin` from the Linux `.deb`. That lets someone who installed only the app run
+//! `nodh mcp` from an AI tool. Settings offers one action: make a symlink at
+//! `~/.local/bin/nodh` that points at the bundled binary. A symlink, not a copy, so an
+//! app update also updates the tool.
+//!
+//! An `AppImage` cannot offer this. It runs from a mount under `/tmp` that goes away when
+//! the app quits, so a link into it would break, and Settings reports the tool as not
+//! available.
 //!
 //! `~/.local/bin` needs no administrator password, unlike `/usr/local/bin`. This module
 //! never replaces or removes a file that it did not make.
@@ -48,6 +53,8 @@ pub(crate) struct CliPaths {
     pub sidecar: PathBuf,
     /// The symlink to make or remove.
     pub link: PathBuf,
+    /// False when a link to `sidecar` would not outlive the app: an `AppImage`.
+    pub linkable: bool,
 }
 
 impl CliPaths {
@@ -64,7 +71,14 @@ impl CliPaths {
         Ok(Self {
             sidecar: dir.join(BIN_NAME),
             link: home.join(".local").join("bin").join(BIN_NAME),
+            // The AppImage runtime sets `APPIMAGE` to the image file's path.
+            linkable: std::env::var_os("APPIMAGE").is_none(),
         })
+    }
+
+    /// Whether there is a bundled tool that a link can point at.
+    fn has_tool(&self) -> bool {
+        self.linkable && self.sidecar.is_file()
     }
 }
 
@@ -77,7 +91,7 @@ fn is_ours(target: &Path, sidecar: &Path) -> bool {
 
 /// Reads the state of `paths`.
 pub(crate) fn status_at(paths: &CliPaths) -> CliInstallStatus {
-    let state = if paths.sidecar.is_file() {
+    let state = if paths.has_tool() {
         match std::fs::read_link(&paths.link) {
             Ok(target) if target == paths.sidecar => CliState::Installed,
             // A link to a moved copy of the app. Install replaces it.
@@ -110,7 +124,7 @@ pub(crate) fn status_at(paths: &CliPaths) -> CliInstallStatus {
 /// Returns [`AppError::Catalog`] if this build has no bundled tool, if some other
 /// file is at the link path, or if the folder or link cannot be made.
 pub(crate) fn install_at(paths: &CliPaths) -> Result<CliInstallStatus, AppError> {
-    if !paths.sidecar.is_file() {
+    if !paths.has_tool() {
         return Err(unavailable());
     }
     match std::fs::read_link(&paths.link) {
@@ -158,8 +172,8 @@ pub(crate) fn uninstall_at(paths: &CliPaths) -> Result<CliInstallStatus, AppErro
 
 fn unavailable() -> AppError {
     AppError::Catalog {
-        message: "This build of nodh does not include the command-line tool. Install a \
-                  release build of the app."
+        message: "This build of nodh cannot link the command-line tool. Install the macOS \
+                  app or the Linux .deb package, or install the tool on its own."
             .to_owned(),
         details: None,
     }
@@ -217,7 +231,11 @@ mod tests {
             let link = root.join("home/.local/bin").join(BIN_NAME);
             Self {
                 root,
-                paths: CliPaths { sidecar, link },
+                paths: CliPaths {
+                    sidecar,
+                    link,
+                    linkable: true,
+                },
             }
         }
     }
@@ -242,6 +260,16 @@ mod tests {
     fn install_without_a_bundled_tool_is_refused() {
         let f = Fixture::new("unavailable");
         fs::remove_file(&f.paths.sidecar).unwrap();
+        assert_eq!(status_at(&f.paths).state, CliState::Unavailable);
+        assert!(install_at(&f.paths).is_err());
+        assert!(f.paths.link.symlink_metadata().is_err());
+    }
+
+    #[test]
+    fn an_appimage_tool_is_not_linked() {
+        // The tool sits in the AppImage's mount, which goes away when the app quits.
+        let mut f = Fixture::new("appimage");
+        f.paths.linkable = false;
         assert_eq!(status_at(&f.paths).state, CliState::Unavailable);
         assert!(install_at(&f.paths).is_err());
         assert!(f.paths.link.symlink_metadata().is_err());
