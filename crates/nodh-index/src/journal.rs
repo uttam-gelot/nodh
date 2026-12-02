@@ -30,6 +30,7 @@
 //! The format is versioned from its first commit — see [`FORMAT_VERSION`] — because a
 //! journal is read by whichever build picks the drive up, not by the one that wrote it.
 
+use crate::models::{path_from_bytes, path_to_bytes};
 use crate::store::files::{self, FileWrite};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -37,10 +38,8 @@ use nodh_core::meta::{EntryKind, FileState, Meta};
 use nodh_core::{NodhError, Result};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 /// Format version stamped into every record.
@@ -432,12 +431,12 @@ fn read(path: &Path) -> Result<Vec<Record>> {
 
 /// Encodes a path for a JSON string. See the module docs.
 fn encode_path(path: &Path) -> String {
-    BASE64.encode(path.as_os_str().as_bytes())
+    BASE64.encode(path_to_bytes(path))
 }
 
 /// Decodes a path written by [`encode_path`].
 fn decode_path(raw: &str, field: &str) -> Result<PathBuf> {
-    Ok(PathBuf::from(OsString::from_vec(decode(raw, field)?)))
+    Ok(path_from_bytes(decode(raw, field)?))
 }
 
 /// Decodes one base64 field.
@@ -563,7 +562,7 @@ mod tests {
 
     /// A `rel_path` that is not valid UTF-8, which is the case a lossy conversion loses.
     fn awkward_path() -> PathBuf {
-        PathBuf::from(OsString::from_vec(b"photos/\xff\xfe.jpg".to_vec()))
+        path_from_bytes(b"photos/\xff\xfe.jpg".to_vec())
     }
 
     fn record(path: &Path, meta: &Meta, hardlink_of: Option<&Path>) -> Record {
