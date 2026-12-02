@@ -24,6 +24,33 @@ pub struct ExtraStat {
     pub btime_ns: Option<i128>,
 }
 
+/// The per-entry metadata every OS can report, read from one `lstat` or its equivalent.
+///
+/// Unix reads these straight from `std::os::unix::fs::MetadataExt`. An OS without a
+/// field fills in the value the rest of `nodh` already treats as "none": a mode built
+/// from the file type, uid and gid 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EntryStat {
+    /// Last modification, nanoseconds since the Unix epoch.
+    pub mtime_ns: i128,
+    /// Last status change, nanoseconds since the Unix epoch. The change-detection key.
+    pub ctime_ns: i128,
+    /// Last access, nanoseconds since the Unix epoch.
+    pub atime_ns: i128,
+    /// `st_mode`, file-type bits included.
+    pub mode: u32,
+    /// Owning user id.
+    pub uid: u32,
+    /// Owning group id.
+    pub gid: u32,
+    /// The device, or volume, the entry sits on.
+    pub dev: u64,
+    /// The inode, or file id, within that device.
+    pub ino: u64,
+    /// Hard link count.
+    pub nlink: u64,
+}
+
 /// Which timestamps a [`set_times`] call managed to store.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimesApplied {

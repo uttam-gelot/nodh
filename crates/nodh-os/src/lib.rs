@@ -42,13 +42,23 @@ pub use linux::Os as Current;
 compile_error!("nodh supports macOS and Linux so far. A Windows adapter is planned.");
 
 pub use common::subdirs;
-pub use types::{DiskSpace, ExtraStat, TimesApplied};
+pub use types::{DiskSpace, EntryStat, ExtraStat, TimesApplied};
 
 use nodh_core::Result;
 use std::ffi::OsString;
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
+
+/// The bytes a path is stored as in the catalog, the journal and the sidecar.
+///
+/// `OsStr::as_encoded_bytes` returns the raw bytes on Unix, which is exactly what those
+/// stores have always held, and WTF-8 on Windows, which keeps a name that is not valid
+/// UTF-16. One call covers every OS, and [`Platform::path_from_bytes`] reverses it.
+#[must_use]
+pub fn path_bytes(path: &Path) -> &[u8] {
+    path.as_os_str().as_encoded_bytes()
+}
 
 /// What `nodh` needs from an operating system.
 ///
@@ -77,6 +87,37 @@ pub trait Platform {
     ///
     /// Returns [`nodh_core::NodhError::Source`] if the entry cannot be inspected.
     fn extra_stat(path: &Path) -> Result<ExtraStat>;
+
+    /// The per-entry fields `std::fs::Metadata` does not expose on every OS. `md` is the
+    /// `symlink_metadata` of `path`, already read by the caller.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`nodh_core::NodhError::Source`] if an OS that needs a second call to
+    /// read them cannot make it.
+    fn entry_stat(path: &Path, md: &Metadata) -> Result<EntryStat>;
+
+    /// A path back from the bytes [`path_bytes`] stored.
+    ///
+    /// Bytes no path on this OS can hold, such as a corrupt catalog row, decode
+    /// lossily rather than failing: a row that cannot be named exactly can still be
+    /// listed and reported.
+    fn path_from_bytes(bytes: Vec<u8>) -> PathBuf;
+
+    /// Sets the permission bits from a Unix `mode`. An OS without them keeps what it
+    /// can, such as a read-only bit.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error if the change is refused.
+    fn set_mode(path: &Path, mode: u32) -> std::io::Result<()>;
+
+    /// Creates a symbolic link at `link` that points to `target`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error, `AlreadyExists` and missing rights included.
+    fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()>;
 
     /// The groups this process belongs to. Empty if they cannot be read.
     fn groups() -> Vec<u32>;

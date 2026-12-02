@@ -15,11 +15,11 @@ mod meta;
 mod mountinfo;
 mod volumes;
 
-use crate::types::{DiskSpace, ExtraStat, TimesApplied};
+use crate::types::{DiskSpace, EntryStat, ExtraStat, TimesApplied};
 use crate::{Platform, unix};
 use nodh_core::{NodhError, Result};
 use std::ffi::OsString;
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
@@ -38,6 +38,22 @@ impl Platform for Os {
 
     fn extra_stat(path: &Path) -> Result<ExtraStat> {
         meta::extra_stat(path)
+    }
+
+    fn entry_stat(_path: &Path, md: &Metadata) -> Result<EntryStat> {
+        Ok(unix::entry_stat(md))
+    }
+
+    fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
+        unix::path_from_bytes(bytes)
+    }
+
+    fn set_mode(path: &Path, mode: u32) -> std::io::Result<()> {
+        unix::set_mode(path, mode)
+    }
+
+    fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+        unix::create_symlink(target, link)
     }
 
     fn groups() -> Vec<u32> {
