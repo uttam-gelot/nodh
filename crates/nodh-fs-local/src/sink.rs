@@ -6,11 +6,11 @@
 //! temp file — never a truncated file at the destination path that the next run would
 //! mistake for a complete one.
 
-use crate::sys;
 use nodh_core::meta::{EntryKind, Meta};
 use nodh_core::sidecar::{self, SIDECAR_FILE, SidecarEntry};
 use nodh_core::traits::{CommitOutcome, ReadSeek, Sink, StagedHandle, StagedWrite};
 use nodh_core::{LocationCaps, NodhError, Result};
+use nodh_os::{Current, Platform as _};
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Seek, SeekFrom, Write};
@@ -246,7 +246,7 @@ impl StagedWrite for LocalStagedWrite {
         // commits — so no row says "copied" for bytes a full flush has not covered.
         // One `F_FULLFSYNC` per file cost about 7 ms each and was most of a
         // small-file run.
-        sys::barrier_sync(&self.file)
+        Current::barrier_sync(&self.file)
             .map_err(|e| NodhError::destination_io(Path::new(&self.staged_name), e))?;
 
         Ok(StagedHandle {
@@ -336,7 +336,7 @@ impl Sink for LocalSink {
 
         let staged_name = self.next_staged_name();
         let path = self.staged_path(&staged_name);
-        if !sys::clone_file(src, &path)? {
+        if !Current::clone_file(src, &path)? {
             // Defensive. `clonefile` is documented not to leave a partial behind, and a
             // staged file nothing recorded would survive until the next run's prune —
             // which is the one thing the staging area must not accumulate.
@@ -349,7 +349,7 @@ impl Sink for LocalSink {
         // directory. The engine reapplies flags after publishing (`apply_after_publish`),
         // so clearing them here loses nothing and is the difference between this path
         // working and every `chflags uchg` file failing to back up.
-        sys::set_flags(&path, 0).ok();
+        Current::set_flags(&path, 0).ok();
 
         // The same barrier `LocalStagedWrite::finish` takes, for the same reason and at
         // the same point: before the rename. A clone is cheap because it writes no data
@@ -357,7 +357,7 @@ impl Sink for LocalSink {
         // still be dirty in the source's page cache, and skipping this would buy speed by
         // quietly weakening the guarantee M1 set rather than by doing less work.
         File::open(&path)
-            .and_then(|f| sys::barrier_sync(&f))
+            .and_then(|f| Current::barrier_sync(&f))
             .map_err(|e| NodhError::destination_io(&path, e))?;
 
         Ok(Some(StagedHandle {
@@ -558,7 +558,7 @@ impl Sink for LocalSink {
     }
 
     fn flush_durable(&self) -> Result<()> {
-        sys::full_sync(&self.root)
+        Current::full_sync(&self.root)
     }
 
     fn open_for_read(&self, rel_path: &Path) -> Result<Box<dyn ReadSeek>> {
@@ -611,8 +611,8 @@ fn remove_any(path: &Path) -> Result<()> {
     // until those are cleared — and nodh is what put them there, mirroring a source that
     // had them. Refusing to clear its own handiwork would make such an entry
     // permanently unreplaceable.
-    sys::set_flags(path, 0).ok();
-    sys::clear_acl(path).ok();
+    Current::set_flags(path, 0).ok();
+    Current::clear_acl(path).ok();
 
     let retry = if md.is_dir() {
         fs::remove_dir_all(path)
@@ -662,7 +662,7 @@ fn apply_before_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
     }
 
     if caps.ownership {
-        if sys::set_owner(path, meta.uid, meta.gid).is_err() {
+        if Current::set_owner(path, meta.uid, meta.gid).is_err() {
             offloaded = true;
         }
     } else {
@@ -715,14 +715,14 @@ fn apply_after_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
         if caps.xattrs {
             match &meta.acl {
                 Some(text) => {
-                    if sys::write_acl(path, text).is_err() {
+                    if Current::write_acl(path, text).is_err() {
                         offloaded = true;
                     }
                 }
                 // Take an ACL away as well as put one on: a destination entry carrying
                 // an ACL its source no longer has is not a mirror.
                 None => {
-                    if sys::clear_acl(path).is_err() {
+                    if Current::clear_acl(path).is_err() {
                         offloaded = true;
                     }
                 }
@@ -735,11 +735,11 @@ fn apply_after_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
     // Only attempted when there is something to set. `lchflags(path, 0)` on a
     // filesystem with no flags would report a failure about a field the entry does not
     // have, and offload every entry on it for no reason.
-    if meta.flags != 0 && sys::set_flags(path, meta.flags).is_err() {
+    if meta.flags != 0 && Current::set_flags(path, meta.flags).is_err() {
         offloaded = true;
     }
 
-    match sys::set_times(path, meta.mtime_ns, meta.atime_ns, meta.btime_ns) {
+    match Current::set_times(path, meta.mtime_ns, meta.atime_ns, meta.btime_ns) {
         Ok(applied) if applied.is_complete() => {}
         _ => offloaded = true,
     }
@@ -762,9 +762,9 @@ fn apply_published(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
 
 /// Clears whatever would stop `path` being modified. Failures are expected and ignored.
 fn unlock(path: &Path, caps: &LocationCaps) {
-    sys::set_flags(path, 0).ok();
+    Current::set_flags(path, 0).ok();
     if caps.xattrs {
-        sys::clear_acl(path).ok();
+        Current::clear_acl(path).ok();
     }
 }
 
@@ -1514,7 +1514,7 @@ mod tests {
 
         let mut meta = meta();
         meta.mode = 0o104_755;
-        meta.gid = *sys::groups().last().unwrap_or(&meta.gid);
+        meta.gid = *Current::groups().last().unwrap_or(&meta.gid);
 
         let mut staged = sink.begin(rel).unwrap();
         staged.write_all(b"hello").unwrap();
@@ -1628,12 +1628,12 @@ mod tests {
         let sink = dest.sink();
         let src = dest.0.join("locked.bin");
         fs::write(&src, b"locked").unwrap();
-        sys::set_flags(&src, UF_IMMUTABLE).unwrap();
+        Current::set_flags(&src, UF_IMMUTABLE).unwrap();
 
         let cloned = sink.clone_into_staging(&src).unwrap();
         // Clear the source flag first, so a failure below does not leave a temp dir that
         // `Drop` cannot remove.
-        sys::set_flags(&src, 0).ok();
+        Current::set_flags(&src, 0).ok();
         let handle = cloned.expect("same volume");
 
         let rel = Path::new("locked.bin");

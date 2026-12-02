@@ -15,7 +15,7 @@ use std::io::Write;
 /// [`nodh_core::NodhError::Catalog`] if a catalog lookup fails partway through.
 pub fn run(args: &ListArgs, global: &GlobalArgs, config: &Config) -> Result<()> {
     let conn = config.open_db()?;
-    let reports = devices::list(&conn, &config.volumes_dir)?;
+    let reports = devices::list(&conn, config.volumes_dir.as_deref())?;
     let mut out = std::io::stdout().lock();
 
     match format_for(global.json, args.format) {
@@ -26,11 +26,10 @@ pub fn run(args: &ListArgs, global: &GlobalArgs, config: &Config) -> Result<()> 
         }
         OutputFormat::Human => {
             if reports.is_empty() {
-                writeln!(
-                    out,
-                    "No volumes mounted under {}.",
-                    config.volumes_dir.display()
-                )
+                match &config.volumes_dir {
+                    Some(dir) => writeln!(out, "No volumes mounted under {}.", dir.display()),
+                    None => writeln!(out, "No volumes mounted."),
+                }
                 .ok();
                 return Ok(());
             }

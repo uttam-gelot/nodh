@@ -189,7 +189,7 @@ backup or a verify.",
         let root = self.config.volumes_dir.clone();
         let volumes = self
             .with_db(move |conn| {
-                Ok(devices::list(conn, &root)?
+                Ok(devices::list(conn, root.as_deref())?
                     .iter()
                     .map(VolumeInfo::from)
                     .collect())

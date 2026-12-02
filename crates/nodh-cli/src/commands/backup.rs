@@ -220,7 +220,7 @@ fn run_delete_source(
 /// error is logged and the batch continues to the next flow.
 fn run_auto(global: &GlobalArgs, config: &Config) -> Result<()> {
     let conn = config.open_db()?;
-    let reports = nodh_engine::devices::list(&conn, &config.volumes_dir)?;
+    let reports = nodh_engine::devices::list(&conn, config.volumes_dir.as_deref())?;
     let targets = nodh_engine::devices::targets_for(&conn, &reports)?;
 
     if targets.is_empty() {

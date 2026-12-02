@@ -44,8 +44,9 @@ pub struct ServerConfig {
     pub open_db: OpenDb,
     /// Writes the server's log lines.
     pub log: Log,
-    /// Root to scan for mounted volumes, for the `devices` tool.
-    pub volumes_dir: PathBuf,
+    /// A folder to scan for mounted volumes, for the `devices` tool, instead of asking the
+    /// OS. `None` in production; set by tests.
+    pub volumes_dir: Option<PathBuf>,
     /// Lists and accepts the tools that remove or overwrite files: `prune` and
     /// `restore`. Off unless the operator starts `nodh mcp --allow-destructive`.
     pub allow_destructive: bool,

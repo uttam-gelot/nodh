@@ -10,7 +10,7 @@
 //! so a benchmark run today and one next month are comparing the same work.
 
 use nodh_core::{NodhError, Result};
-use nodh_fs_local::sys;
+use nodh_os::{Current, Platform as _};
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
@@ -151,17 +151,17 @@ pub fn clear(out: &Path) -> Result<u64> {
         let entries = fs::read_dir(&dir).map_err(|e| NodhError::destination_io(&dir, e))?;
         for entry in entries.flatten() {
             let path = entry.path();
-            if sys::set_flags(&path, 0).is_ok() {
+            if Current::set_flags(&path, 0).is_ok() {
                 cleared += 1;
             }
-            sys::clear_acl(&path).ok();
+            Current::clear_acl(&path).ok();
             if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 stack.push(path);
             }
         }
     }
 
-    sys::set_flags(out, 0).ok();
+    Current::set_flags(out, 0).ok();
     Ok(cleared)
 }
 
@@ -248,7 +248,7 @@ fn special(dir: &Path, report: &mut Report) -> Result<()> {
     mkdir(dir, report)?;
 
     // `/usr/bin/mkfifo` rather than the syscall: this crate carries
-    // `#![forbid(unsafe_code)]` like every other one outside `nodh-fs-local::sys`, and a
+    // `#![forbid(unsafe_code)]` like every other one outside `nodh-os`, and a
     // fixture build is the one context where spawning costs nothing — it holds no run
     // lock, which is the hazard PLAN.md Part 6 records against the run path.
     let made = std::process::Command::new("/usr/bin/mkfifo")
@@ -339,7 +339,7 @@ fn attrs(dir: &Path, report: &mut Report) -> Result<()> {
     }
 
     let hidden = write(&dir.join("hidden.txt"), b"UF_HIDDEN", report)?;
-    if sys::set_flags(&hidden, 0x0000_8000).is_err() {
+    if Current::set_flags(&hidden, 0x0000_8000).is_err() {
         report.skip("UF_HIDDEN");
     }
 
@@ -360,7 +360,7 @@ fn attrs(dir: &Path, report: &mut Report) -> Result<()> {
 
     // Truly last. Everything after this would be writing into a locked tree.
     let immutable = write(&dir.join("immutable.txt"), b"chflags uchg", report)?;
-    if sys::set_flags(&immutable, 0x0000_0002).is_err() {
+    if Current::set_flags(&immutable, 0x0000_0002).is_err() {
         report.skip("UF_IMMUTABLE");
     }
 

@@ -7,9 +7,9 @@
 //!
 //! Everything it creates is deleted before it returns, including on the failure path.
 
-use crate::sys;
 use nodh_core::caps::NO_TIMESTAMPS;
 use nodh_core::{LocationCaps, NodhError, Result};
+use nodh_os::{Current, Platform as _};
 use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -112,7 +112,7 @@ pub fn probe(dest: &Path) -> Result<LocationCaps> {
         mtime_granularity_ns: probe_mtime_granularity(&file),
         max_path_len: 1024,
         max_file_size: u64::MAX,
-        fs_type: sys::fs_type_name(dest)?,
+        fs_type: Current::fs_type_name(dest)?,
     };
 
     Ok(caps)
@@ -166,7 +166,7 @@ fn probe_ownership(file: &Path) -> bool {
     };
     let original_gid = before.gid();
 
-    let Some(other_gid) = sys::groups().into_iter().find(|&g| g != original_gid) else {
+    let Some(other_gid) = Current::groups().into_iter().find(|&g| g != original_gid) else {
         // Nothing to change to — cannot demonstrate that ownership is stored.
         return false;
     };
@@ -310,7 +310,7 @@ mod tests {
         // store no ownership at all — macOS exFAT synthesises uid/gid from mount
         // options and reported `ownership: true`. A false positive here means uid/gid
         // are never offloaded to the index and the restore loses them silently.
-        let groups = sys::groups();
+        let groups = Current::groups();
         if groups.len() < 2 {
             // Nothing to change to; the probe correctly reports the pessimistic answer.
             return;

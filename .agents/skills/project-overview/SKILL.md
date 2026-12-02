@@ -45,6 +45,7 @@ crates/
   nodh-engine/     # backup/restore/prune/verify orchestration
   nodh-fs-local/   # local filesystem source and sink
   nodh-fs-s3/      # S3-compatible source and sink
+  nodh-os/         # OS adapters (`Platform`); the only crate with OS cfg or unsafe
   nodh-index/      # SQLite catalog: connection, migrations/, store/ (all SQL)
   nodh-mcp/        # MCP server over stdio (`nodh mcp`): tools/, plan store
   nodh-cli/        # main.rs, cli.rs, config.rs, logger.rs, commands/, tests/

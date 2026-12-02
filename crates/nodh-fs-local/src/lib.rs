@@ -5,13 +5,15 @@
 //! require no change to the copy engine — which is the reason the traits exist a
 //! milestone before a second implementation does.
 //!
-//! It is also the only crate in the workspace that contains `unsafe`, confined to
-//! [`sys`]. Everything else carries `#![forbid(unsafe_code)]`.
+//! The OS calls it needs that `std` does not offer (flags, birthtimes, ACLs, clones,
+//! durability) come from `nodh-os`, the only crate that contains OS-specific code or
+//! `unsafe`.
+
+#![forbid(unsafe_code)]
 
 pub mod caps;
 pub mod sink;
 pub mod source;
-pub mod sys;
 
 pub use caps::probe;
 pub use sink::{LocalSink, LocalStagedWrite};

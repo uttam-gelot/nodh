@@ -35,6 +35,7 @@ cli for managing backups
 - `crates/nodh-fs-s3` — rust
 - `crates/nodh-index` — rust, sqlite
 - `crates/nodh-mcp` — rust (MCP server, run as `nodh mcp`)
+- `crates/nodh-os` — rust (OS adapters; the only crate with OS `cfg` or `unsafe`)
 - `apps/desktop` — Tauri desktop app (React + TypeScript, bun); see `apps/desktop/AGENTS.md`
 
 ## Coding Standards

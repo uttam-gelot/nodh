@@ -2611,8 +2611,8 @@ dependencies = [
  "clap",
  "nodh-core",
  "nodh-engine",
- "nodh-fs-local",
  "nodh-index",
+ "nodh-os",
  "xattr",
 ]
 
@@ -2624,9 +2624,9 @@ dependencies = [
  "ctrlc",
  "nodh-core",
  "nodh-engine",
- "nodh-fs-local",
  "nodh-index",
  "nodh-mcp",
+ "nodh-os",
  "serde_json",
  "validator",
 ]
@@ -2648,9 +2648,9 @@ version = "0.1.0"
 dependencies = [
  "nodh-core",
  "nodh-engine",
- "nodh-fs-local",
  "nodh-fs-s3",
  "nodh-index",
+ "nodh-os",
  "serde",
  "serde_json",
  "tauri",
@@ -2673,6 +2673,7 @@ dependencies = [
  "nodh-fs-local",
  "nodh-fs-s3",
  "nodh-index",
+ "nodh-os",
  "rusqlite",
  "serde_json",
  "uuid",
@@ -2686,8 +2687,7 @@ dependencies = [
  "filetime",
  "libc",
  "nodh-core",
- "plist",
- "trash",
+ "nodh-os",
  "xattr",
 ]
 
@@ -2725,6 +2725,16 @@ dependencies = [
  "serde",
  "tokio",
  "validator",
+]
+
+[[package]]
+name = "nodh-os"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "nodh-core",
+ "plist",
+ "trash",
 ]
 
 [[package]]

@@ -3,12 +3,13 @@
 //! Backs `nodh devices` and `nodh backup --auto`. Both start from the same question — "of
 //! what's mounted right now, what does `nodh` recognise?" — so both go through [`list`],
 //! which does every `diskutil` probe and catalog lookup once, before returning. Never
-//! call it, or [`nodh_fs_local::sys::volume_uuid`] directly, from inside a per-flow loop
+//! call it, or [`nodh_os::Platform::volume_uuid`] directly, from inside a per-flow loop
 //! or while a runlock is held — see that function's own doc for why.
 
 use nodh_core::{LocationManifest, Result};
 use nodh_index::store::{flows, locations};
 use nodh_index::{Connection, LocationRow, location_file};
+use nodh_os::{Current, Platform as _};
 use std::path::{Path, PathBuf};
 
 /// What was found on `.nodh/location.json`, if anything, for one mounted volume.
@@ -59,26 +60,25 @@ impl DeviceReport {
     }
 }
 
-/// Scans `volumes_root` for `nodh`-recognised volumes and matches each against the
-/// catalog.
+/// Lists the mounted volumes and matches each against the catalog.
+///
+/// The volumes are the OS's list ([`nodh_os::Platform::mounted_volumes`]), or the subdirectories of
+/// `volumes_dir` when it is given: `NODH_VOLUMES_DIR`, so a test or a sandboxed box can
+/// point discovery at a fixture folder.
 ///
 /// Every subprocess spawn (`diskutil`, for the volume-UUID probe) happens in here,
 /// before this function returns. A volume that disappears *during* the scan, or a
 /// corrupt marker on one volume, is reported per-entry in the result rather than
-/// failing the whole scan — only `volumes_root` itself being unlistable fails outright.
+/// failing the whole scan — only the volume list itself being unreadable fails outright.
 ///
 /// # Errors
 ///
-/// Returns [`nodh_core::NodhError::Destination`] if `volumes_root` cannot be listed at all.
-pub fn list(conn: &Connection, volumes_root: &Path) -> Result<Vec<DeviceReport>> {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(volumes_root)
-        .map_err(|e| nodh_core::NodhError::destination_io(volumes_root, e))?
-        .filter_map(std::result::Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.is_dir())
-        .collect();
-    // Deterministic order — stable test assertions, and a human comparing two runs.
-    entries.sort();
+/// Returns [`nodh_core::NodhError::Destination`] if the volume list cannot be read at all.
+pub fn list(conn: &Connection, volumes_dir: Option<&Path>) -> Result<Vec<DeviceReport>> {
+    let entries = match volumes_dir {
+        Some(root) => nodh_os::subdirs(root)?,
+        None => Current::mounted_volumes()?,
+    };
 
     entries
         .into_iter()
@@ -90,7 +90,7 @@ pub fn list(conn: &Connection, volumes_root: &Path) -> Result<Vec<DeviceReport>>
                 }
                 Marker::Absent | Marker::Unreadable(_) => None,
             };
-            let probed_volume_id = nodh_fs_local::sys::volume_uuid(&mount_path);
+            let probed_volume_id = Current::volume_uuid(&mount_path);
             Ok(DeviceReport {
                 mount_path,
                 marker,
@@ -227,14 +227,14 @@ mod tests {
     #[test]
     fn an_empty_scan_root_yields_no_reports() {
         let root = TempDir::new("empty");
-        assert!(list(&db(), &root.0).unwrap().is_empty());
+        assert!(list(&db(), Some(&root.0)).unwrap().is_empty());
     }
 
     #[test]
     fn a_directory_with_no_marker_is_absent() {
         let root = TempDir::new("nomark");
         root.sub("Untouched");
-        let reports = list(&db(), &root.0).unwrap();
+        let reports = list(&db(), Some(&root.0)).unwrap();
         assert_eq!(reports.len(), 1);
         assert!(matches!(reports[0].marker, Marker::Absent));
         assert!(reports[0].registered.is_none());
@@ -248,7 +248,7 @@ mod tests {
         let mount = root.sub("MyHDD");
         write_marker(&mount, "uuid-hdd");
 
-        let reports = list(&conn, &root.0).unwrap();
+        let reports = list(&conn, Some(&root.0)).unwrap();
         assert_eq!(reports.len(), 1);
         assert!(matches!(reports[0].marker, Marker::Present(_)));
         assert_eq!(
@@ -266,7 +266,7 @@ mod tests {
         let mount = root.sub("Stray");
         write_marker(&mount, "uuid-nobody-knows");
 
-        let reports = list(&db(), &root.0).unwrap();
+        let reports = list(&db(), Some(&root.0)).unwrap();
         assert_eq!(reports.len(), 1);
         assert!(matches!(reports[0].marker, Marker::Present(_)));
         assert!(reports[0].registered.is_none());
@@ -279,7 +279,7 @@ mod tests {
         fs::create_dir_all(mount.join(".nodh")).unwrap();
         fs::write(mount.join(".nodh").join("location.json"), b"not json").unwrap();
 
-        let reports = list(&db(), &root.0).unwrap();
+        let reports = list(&db(), Some(&root.0)).unwrap();
         assert_eq!(reports.len(), 1);
         assert!(matches!(reports[0].marker, Marker::Unreadable(_)));
         assert!(reports[0].registered.is_none());

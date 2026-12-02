@@ -41,6 +41,7 @@
 
 use nodh_core::{Flow, Location, LocationKind, NodhError, Result};
 use nodh_index::location_file;
+use nodh_os::{Current, Platform as _};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::Path;
@@ -152,7 +153,7 @@ const RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(20);
 /// let go. That resolves in microseconds; a real run does not.
 fn try_lock_briefly(file: &File, path: &Path) -> Result<bool> {
     for attempt in 1..=ATTEMPTS {
-        if nodh_fs_local::sys::try_lock_exclusive(file, path)? {
+        if Current::try_lock_exclusive(file, path)? {
             return Ok(true);
         }
         if attempt < ATTEMPTS {

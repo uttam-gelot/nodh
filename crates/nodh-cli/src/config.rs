@@ -9,6 +9,7 @@
 
 use crate::logger::Level;
 use nodh_core::{NodhError, Result};
+use nodh_os::{Current, Platform as _};
 use std::path::{Path, PathBuf};
 use validator::Validate;
 
@@ -42,11 +43,13 @@ pub struct Config {
     /// Flow used by commands that accept an optional flow name.
     pub flow: Option<String>,
 
-    /// Root `nodh devices` and `nodh backup --auto` scan for mounted volumes.
+    /// A folder `nodh devices` and `nodh backup --auto` scan for mounted volumes instead
+    /// of asking the OS.
     ///
-    /// `/Volumes` in production. Overridable so a test — or a sandboxed CI box with no
-    /// real `/Volumes` to write into — can point this at a fixture directory instead.
-    pub volumes_dir: PathBuf,
+    /// `None` in production, where the OS lists them (`/Volumes` on macOS). Set so a
+    /// test, or a sandboxed CI box with no real volumes, can point discovery at a fixture
+    /// directory instead.
+    pub volumes_dir: Option<PathBuf>,
 }
 
 impl Config {
@@ -108,10 +111,10 @@ impl Config {
         let volumes_dir = match get(ENV_VOLUMES_DIR) {
             Some(raw) if raw.trim().is_empty() => {
                 problems.push(format!("{ENV_VOLUMES_DIR} is set but empty"));
-                default_volumes_dir()
+                None
             }
-            Some(raw) => PathBuf::from(raw),
-            None => default_volumes_dir(),
+            Some(raw) => Some(PathBuf::from(raw)),
+            None => None,
         };
 
         let config = Self {
@@ -165,26 +168,11 @@ impl Config {
     }
 }
 
-/// Where the index lives when `NODH_INDEX_DIR` is unset.
-///
-/// `~/Library/Application Support/nodh` is the macOS convention for state a user should
-/// not have to think about but that is not a cache — losing it costs a `nodh reindex`,
-/// so it must not sit anywhere the system may purge.
+/// Where the index lives when `NODH_INDEX_DIR` is unset: the OS's folder for app state
+/// that is not a cache (`~/Library/Application Support/nodh` on macOS). Losing it costs a
+/// `nodh reindex`, so it must not sit anywhere the system may purge.
 fn default_index_dir() -> PathBuf {
-    std::env::var_os("HOME").map_or_else(
-        || PathBuf::from("/tmp/nodh"),
-        |home| {
-            PathBuf::from(home)
-                .join("Library")
-                .join("Application Support")
-                .join("nodh")
-        },
-    )
-}
-
-/// Where mounted volumes live when `NODH_VOLUMES_DIR` is unset.
-fn default_volumes_dir() -> PathBuf {
-    PathBuf::from("/Volumes")
+    Current::data_dir(|key| std::env::var_os(key))
 }
 
 /// Rejects an empty path, which would otherwise resolve to the process's cwd.
@@ -215,7 +203,7 @@ mod tests {
         assert_eq!(config.log_level, Level::Info);
         assert!(config.flow.is_none());
         assert!(config.index_dir.ends_with("nodh"), "{:?}", config.index_dir);
-        assert_eq!(config.volumes_dir, Path::new("/Volumes"));
+        assert!(config.volumes_dir.is_none());
     }
 
     #[test]
@@ -231,7 +219,10 @@ mod tests {
         assert_eq!(config.index_dir, Path::new("/tmp/custom-index"));
         assert_eq!(config.log_level, Level::Debug);
         assert_eq!(config.flow.as_deref(), Some("nightly"));
-        assert_eq!(config.volumes_dir, Path::new("/tmp/fake-volumes"));
+        assert_eq!(
+            config.volumes_dir.as_deref(),
+            Some(Path::new("/tmp/fake-volumes"))
+        );
     }
 
     #[test]
