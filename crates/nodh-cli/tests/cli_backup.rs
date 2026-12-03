@@ -96,6 +96,7 @@ fn a_dry_run_says_so_and_writes_nothing() {
     assert!(!p.mirror("a.txt").exists(), "a dry run wrote a file");
 }
 
+#[cfg(unix)]
 #[test]
 fn an_unreadable_file_exits_six_and_the_rest_still_arrive() {
     let p = Paired::new("partial");
@@ -496,6 +497,7 @@ fn json_replaces_the_human_summary_rather_than_joining_it() {
     assert!(!report.contains("unchanged"), "{report}");
 }
 
+#[cfg(unix)]
 #[test]
 fn json_reports_a_file_that_failed_and_still_ends_the_run() {
     let p = Paired::new("jsonfailed");

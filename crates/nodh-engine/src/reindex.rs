@@ -631,7 +631,6 @@ mod tests {
     use nodh_index::store::locations;
     use std::ffi::OsStr;
     use std::io::Write as _;
-    use std::os::unix::fs::MetadataExt;
 
     struct NullObserver;
     impl Observer for NullObserver {
@@ -669,7 +668,9 @@ mod tests {
         }
 
         fn meta(&self, size: u64) -> Meta {
-            let owned = std::fs::metadata(&self.dir.0).unwrap();
+            use nodh_os::Platform as _;
+            let md = std::fs::metadata(&self.dir.0).unwrap();
+            let owned = nodh_os::Current::entry_stat(&self.dir.0, &md).unwrap();
             Meta {
                 size,
                 mtime_ns: 1_650_000_000_123_456_789,
@@ -677,8 +678,8 @@ mod tests {
                 btime_ns: None,
                 atime_ns: 1_650_000_000_000_000_000,
                 mode: 0o100_640,
-                uid: owned.uid(),
-                gid: owned.gid(),
+                uid: owned.uid,
+                gid: owned.gid,
                 flags: 0,
                 dev: 1,
                 ino: 2,

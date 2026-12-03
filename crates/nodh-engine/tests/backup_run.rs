@@ -15,6 +15,7 @@ use nodh_index::store::files;
 #[cfg(target_os = "macos")]
 use nodh_os::{Current, Platform as _};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -166,6 +167,7 @@ fn a_second_run_with_nothing_changed_copies_nothing() {
     assert_eq!(second.dirs, 0);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_file_whose_mtime_was_faked_back_is_still_copied() {
     // PLAN.md's acceptance test 4b, and the reason the cache key is ctime rather than
@@ -194,6 +196,7 @@ fn a_file_whose_mtime_was_faked_back_is_still_copied() {
     assert_eq!(fs::read(fx.mirror("a.txt")).unwrap(), b"tampered");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_directory_keeps_its_own_timestamp_after_its_children_are_written() {
     // The regression test for the deepest-first pass. Writing a file into a directory
@@ -221,6 +224,7 @@ fn a_directory_keeps_its_own_timestamp_after_its_children_are_written() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_directorys_permissions_are_mirrored_not_inherited_from_the_umask() {
     let fx = Fixture::new("dirmode");
@@ -233,6 +237,7 @@ fn a_directorys_permissions_are_mirrored_not_inherited_from_the_umask() {
     assert_eq!(mode & 0o777, 0o700, "got {:o}", mode & 0o777);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_symlink_is_mirrored_as_a_link_with_its_target_intact() {
     let fx = Fixture::new("symlink");
@@ -252,6 +257,7 @@ fn a_symlink_is_mirrored_as_a_link_with_its_target_intact() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_hardlink_cluster_becomes_one_inode_at_the_destination() {
     // Two paths that shared an inode at the source must share one at the destination,
@@ -269,6 +275,7 @@ fn a_hardlink_cluster_becomes_one_inode_at_the_destination() {
     assert_eq!(a.ino(), b.ino());
 }
 
+#[cfg(unix)]
 #[test]
 fn a_permission_change_reapplies_metadata_without_re_reading_the_bytes() {
     let fx = Fixture::new("metaonly");
@@ -323,6 +330,7 @@ fn a_file_that_comes_back_after_deletion_is_copied_again() {
     assert_eq!(fx.row("a.txt").state, FileState::Copied);
 }
 
+#[cfg(unix)]
 #[test]
 fn one_unreadable_file_costs_one_file_and_exits_six() {
     // The property that makes a real home directory backable: one file with awkward
@@ -346,6 +354,7 @@ fn one_unreadable_file_costs_one_file_and_exits_six() {
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn a_failed_file_is_retried_on_the_next_run() {
     let fx = Fixture::new("retry");
@@ -723,6 +732,7 @@ fn a_cloned_file_keeps_the_metadata_the_copy_path_would_have_given_it() {
     Current::set_flags(&landed, 0).ok();
 }
 
+#[cfg(unix)]
 #[test]
 fn a_hardlink_cluster_is_still_linked_rather_than_cloned() {
     // Two paths on one inode must share an inode at the destination, and the clone path
@@ -871,6 +881,7 @@ fn an_immutable_file_is_copied_and_can_be_replaced_next_run() {
     Current::set_flags(&fx.mirror("locked.txt"), 0).ok();
 }
 
+#[cfg(unix)]
 #[test]
 fn extended_attributes_reach_the_destination() {
     let fx = Fixture::new("xattr");
@@ -1099,6 +1110,7 @@ impl backup::Observer for StopAfter {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_run_stopped_mid_walk_keeps_its_work_and_still_finishes_its_directories() {
     // The realistic shape: the stop arrives while the walk is going. What was copied
@@ -1269,6 +1281,7 @@ fn the_generation_advances_on_both_sides_together() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_run_that_changed_nothing_does_not_rewrite_the_snapshot() {
     // The index for a million files is a few hundred megabytes. A nightly run that finds
@@ -2214,6 +2227,7 @@ fn writers_1_and_writers_8_produce_the_same_tree_and_the_same_hashes() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_hardlink_cluster_still_links_when_other_files_are_racing_it_through_the_pool() {
     // The reason hardlink-cluster members are never dispatched to the pool (see

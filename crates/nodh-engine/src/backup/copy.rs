@@ -387,6 +387,7 @@ pub fn copy_symlink(sink: &dyn Sink, entry: &Entry) -> Result<Option<bool>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(all(test, unix))]
     use nodh_core::meta::EntryKind;
     use nodh_core::traits::ScanCfg;
     use nodh_fs_local::{LocalSink, LocalSource};
@@ -738,6 +739,7 @@ mod tests {
         );
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_symlink_is_recreated_where_the_destination_supports_them() {
         let fx = Fixture::new("symlink");
@@ -756,6 +758,7 @@ mod tests {
         );
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_directory_keeps_the_mode_it_had_at_the_source() {
         use std::os::unix::fs::MetadataExt;

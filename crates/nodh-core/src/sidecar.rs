@@ -227,6 +227,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(test, unix))]
     fn a_non_utf8_filename_survives() {
         // The same reason files.rel_path is a BLOB. A JSON string cannot hold this.
         use std::os::unix::ffi::OsStrExt as _;

@@ -385,7 +385,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::{connection::open_in_memory, migrate};
     use nodh_core::{LocationCaps, LocationKind};
+    #[cfg(all(test, unix))]
     use std::ffi::OsStr;
+    #[cfg(all(test, unix))]
     use std::os::unix::ffi::OsStrExt;
     use std::path::PathBuf;
 
@@ -478,6 +480,7 @@ pub(crate) mod tests {
         assert_eq!(found.location, loc, "caps must survive the JSON column");
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_non_utf8_path_survives_the_blob_column() {
         let conn = seeded();
