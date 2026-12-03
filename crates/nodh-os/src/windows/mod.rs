@@ -146,6 +146,14 @@ impl Platform for Os {
         meta::set_win_attrs(path, attrs).map(|()| true)
     }
 
+    fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {
+        let full = path.canonicalize()?;
+        Ok(full
+            .to_str()
+            .and_then(common::strip_verbatim)
+            .map_or(full, PathBuf::from))
+    }
+
     fn rename_replace(from: &Path, to: &Path) -> std::io::Result<()> {
         fs::retry_while_busy(|| std::fs::rename(from, to))
     }

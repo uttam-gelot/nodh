@@ -288,7 +288,7 @@ fn resolve_path(req: &AddRequest) -> Result<(PathBuf, Option<String>)> {
 /// Canonicalising is what stops `/Volumes/HDD/../HDD` and a symlinked mount point from
 /// registering as two different locations pointing at one drive.
 fn canonicalise(path: &Path) -> Result<PathBuf> {
-    path.canonicalize().map_err(|e| match e.kind() {
+    Current::canonicalize(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => NodhError::Validation {
             message: format!("{} does not exist", path.display()),
         },
