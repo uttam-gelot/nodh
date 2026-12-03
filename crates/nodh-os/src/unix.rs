@@ -185,25 +185,6 @@ pub fn hostname() -> Option<String> {
     if name.is_empty() { None } else { Some(name) }
 }
 
-/// Moves a file into its volume's Trash, so `--delete-source=trash` can be recovered
-/// from rather than gone for good.
-///
-/// macOS Trash is per-volume, not one folder: the boot volume uses `~/.Trash`, and
-/// every other mounted volume has its own hidden `.Trashes/<uid>` directory. A source
-/// is routinely on a volume other than the boot drive — an SD card, an external
-/// drive — so a hand-rolled `rename` into `~/.Trash` would either fail with `EXDEV`
-/// or, worse, silently land the wrong Trash for whichever volume the file actually
-/// came from. The `trash` crate calls the real platform API, which already knows this.
-///
-/// # Errors
-///
-/// Returns [`NodhError::Source`] if the move fails — including "already gone", which the
-/// caller is expected to have ruled out before calling this, since [`NodhError::Source`]
-/// is otherwise read as "could not be read", not "could not be removed".
-pub fn move_to_trash(path: &Path) -> Result<()> {
-    trash::delete(path).map_err(|e| NodhError::delete_source_io(path, std::io::Error::other(e)))
-}
-
 /// Takes an exclusive advisory lock on an open file, without waiting.
 ///
 /// `Ok(false)` means another process holds it — a normal outcome, not an error, and the
