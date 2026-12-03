@@ -133,6 +133,15 @@ impl Platform for Os {
         common::move_to_trash(path)
     }
 
+    /// `RECALL_ON_DATA_ACCESS` (`OneDrive` "files on demand") or `OFFLINE`.
+    fn is_cloud_placeholder(md: &Metadata) -> bool {
+        use std::os::windows::fs::MetadataExt as _;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
+        };
+        md.file_attributes() & (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_OFFLINE) != 0
+    }
+
     fn rename_replace(from: &Path, to: &Path) -> std::io::Result<()> {
         fs::retry_while_busy(|| std::fs::rename(from, to))
     }

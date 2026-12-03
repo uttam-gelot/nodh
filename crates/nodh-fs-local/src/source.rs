@@ -55,6 +55,17 @@ impl Source for LocalSource {
 /// is not an error — see [`read_xattrs`].
 pub fn read_meta(path: &Path) -> Result<Meta> {
     let md = fs::symlink_metadata(path).map_err(|e| NodhError::source_io(path, e))?;
+    if Current::is_cloud_placeholder(&md) {
+        // Reading the bytes, or even the extended metadata, would make the cloud client
+        // download the file in the middle of a backup.
+        return Err(NodhError::source_io(
+            path,
+            std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "cloud file not on this PC. Make it available offline to back it up",
+            ),
+        ));
+    }
     let st = Current::entry_stat(path, &md)?;
     let extra = Current::extra_stat(path)?;
 

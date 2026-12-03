@@ -195,6 +195,13 @@ pub trait Platform {
     /// Returns [`nodh_core::NodhError::DeleteSource`] if the move fails.
     fn move_to_trash(path: &Path) -> Result<()>;
 
+    /// Whether `md` describes a cloud placeholder, such as a `OneDrive` file that is not
+    /// on this PC. Reading one downloads it, so the walker must not open it.
+    #[must_use]
+    fn is_cloud_placeholder(_md: &Metadata) -> bool {
+        false
+    }
+
     /// Renames `from` to `to`, replacing `to` if it exists.
     ///
     /// Windows refuses the rename while another process holds either file open, and
