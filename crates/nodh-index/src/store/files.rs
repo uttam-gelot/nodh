@@ -132,10 +132,10 @@ pub fn upsert(conn: &Connection, write: &FileWrite<'_>) -> Result<i64> {
                  flow_id, rel_path, kind, size, mtime_ns, ctime_ns, btime_ns, atime_ns,
                  mode, uid, gid, bsd_flags, src_dev, src_ino, nlink, link_target, state,
                  xattrs, acl, hardlink_of, meta_offloaded, content_hash, last_run_id, error,
-                 bytes_done, staged_name, state_changed_at
+                 bytes_done, staged_name, state_changed_at, win_attrs
              )
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-                     ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)
+                     ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
              ON CONFLICT (flow_id, rel_path) DO UPDATE SET
                  kind = excluded.kind,
                  size = excluded.size,
@@ -154,6 +154,7 @@ pub fn upsert(conn: &Connection, write: &FileWrite<'_>) -> Result<i64> {
                  state = excluded.state,
                  xattrs = excluded.xattrs,
                  acl = excluded.acl,
+                 win_attrs = excluded.win_attrs,
                  hardlink_of = excluded.hardlink_of,
                  meta_offloaded = excluded.meta_offloaded,
                  content_hash = coalesce(excluded.content_hash, files.content_hash),
@@ -197,6 +198,7 @@ pub fn upsert(conn: &Connection, write: &FileWrite<'_>) -> Result<i64> {
             i64_from_u64(write.bytes_done),
             write.staged_name,
             now,
+            meta.win_attrs.map(i64::from),
         ],
         |row| row.get(0),
     )
@@ -724,6 +726,7 @@ mod tests {
                 ("com.apple.quarantine".to_owned(), b"0081;abc".to_vec()),
             ],
             acl: Some("!#acl 1\ngroup:everyone:deny:write".to_owned()),
+            win_attrs: None,
         }
     }
 
@@ -1467,5 +1470,22 @@ mod tests {
             .query_row("SELECT count(*) FROM files", [], |r| r.get(0))
             .unwrap();
         assert_eq!(remaining, 0);
+    }
+
+    #[test]
+    fn windows_attributes_round_trip_through_the_index() {
+        let (conn, flow_id) = seeded();
+        let windows = Meta {
+            win_attrs: Some(0x22),
+            ..meta()
+        };
+        let id = upsert(&conn, &write(flow_id, Path::new("hidden.txt"), &windows)).unwrap();
+        let row = get_by_id(&conn, id).unwrap().unwrap();
+        assert_eq!(row.meta.win_attrs, Some(0x22));
+
+        let plain = meta();
+        let id = upsert(&conn, &write(flow_id, Path::new("plain.txt"), &plain)).unwrap();
+        let row = get_by_id(&conn, id).unwrap().unwrap();
+        assert_eq!(row.meta.win_attrs, None);
     }
 }

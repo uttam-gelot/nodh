@@ -186,6 +186,13 @@ pub struct Meta {
     /// macOS ACLs are NFSv4-style, not POSIX, and are stored as the text `acl_to_text`
     /// produces so the index does not have to model an ACL grammar it never inspects.
     pub acl: Option<String>,
+    /// The Windows attributes `READONLY`, `HIDDEN`, `SYSTEM` and `ARCHIVE`, as their
+    /// `FILE_ATTRIBUTE_*` bits. `None` from any other OS.
+    ///
+    /// A field of its own rather than a reuse of `flags`: `0x2` is `UF_NODUMP` on macOS
+    /// and `HIDDEN` on Windows, so sharing one field would set the wrong flag on a
+    /// restore to the other OS.
+    pub win_attrs: Option<u32>,
 }
 
 impl Meta {
@@ -230,6 +237,7 @@ impl Meta {
             || self.flags != previous.flags
             || self.xattrs != previous.xattrs
             || self.acl != previous.acl
+            || self.win_attrs != previous.win_attrs
     }
 }
 
@@ -267,6 +275,7 @@ mod tests {
             nlink: 1,
             xattrs: Vec::new(),
             acl: None,
+            win_attrs: None,
         }
     }
 

@@ -412,6 +412,7 @@ mod tests {
                 nlink: 1,
                 xattrs: Vec::new(),
                 acl: None,
+                win_attrs: None,
             };
 
             let id = files::upsert(
@@ -530,6 +531,7 @@ mod tests {
             nlink: 1,
             xattrs: Vec::new(),
             acl: None,
+            win_attrs: None,
         };
         files::upsert(
             &fx.conn,
@@ -579,6 +581,7 @@ mod tests {
             nlink: 1,
             xattrs: Vec::new(),
             acl: None,
+            win_attrs: None,
         };
         files::upsert(
             &fx.conn,

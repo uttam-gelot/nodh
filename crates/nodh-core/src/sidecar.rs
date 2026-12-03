@@ -58,6 +58,11 @@ pub struct SidecarEntry {
     /// Textual ACL, if the entry had one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acl: Option<String>,
+    /// Windows attributes, if the source was Windows. Left out of the JSON otherwise, so
+    /// a sidecar written on macOS or Linux is unchanged, and a reader that predates the
+    /// field ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub win_attrs: Option<u32>,
 }
 
 impl SidecarEntry {
@@ -78,6 +83,7 @@ impl SidecarEntry {
                 .map(|(k, v)| (k.clone(), BASE64.encode(v)))
                 .collect(),
             acl: meta.acl.clone(),
+            win_attrs: meta.win_attrs,
         }
     }
 
@@ -193,6 +199,7 @@ mod tests {
             nlink: 1,
             xattrs: vec![("com.apple.FinderInfo".to_owned(), vec![0, 255, 7])],
             acl: Some("!#acl 1\ngroup:everyone:deny:write".to_owned()),
+            win_attrs: None,
         }
     }
 
@@ -266,5 +273,21 @@ mod tests {
         let back = decode(&encode(&[])).unwrap();
         assert!(back.entries.is_empty());
         assert_eq!(back.version, SIDECAR_VERSION);
+    }
+
+    #[test]
+    fn windows_attributes_are_written_only_when_present() {
+        let plain = encode(&[SidecarEntry::new(OsStr::new("a"), &meta())]);
+        assert!(
+            !String::from_utf8_lossy(&plain).contains("win_attrs"),
+            "a sidecar from macOS or Linux must not change"
+        );
+
+        let windows = Meta {
+            win_attrs: Some(0x22),
+            ..meta()
+        };
+        let back = decode(&encode(&[SidecarEntry::new(OsStr::new("a"), &windows)])).unwrap();
+        assert_eq!(back.entries[0].win_attrs, Some(0x22));
     }
 }

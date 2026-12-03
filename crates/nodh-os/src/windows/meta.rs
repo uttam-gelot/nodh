@@ -10,8 +10,10 @@ use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use windows_sys::Win32::Foundation::FILETIME;
 use windows_sys::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_READONLY, FILE_BASIC_INFO, FileBasicInfo,
-    GetFileInformationByHandle, GetFileInformationByHandleEx, SetFileTime,
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_ARCHIVE, FILE_ATTRIBUTE_HIDDEN,
+    FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM, FILE_BASIC_INFO,
+    FileBasicInfo, GetFileInformationByHandle, GetFileInformationByHandleEx, SetFileAttributesW,
+    SetFileTime,
 };
 
 /// Reads what [`EntryStat`] needs that `std::fs::Metadata` does not expose on Windows:
@@ -60,7 +62,14 @@ pub fn entry_stat(path: &Path, md: &Metadata) -> Result<EntryStat> {
     })
 }
 
-/// The creation time, and no BSD flags.
+/// The attributes `nodh` keeps: the ones a user sets or relies on. Others, such as
+/// `COMPRESSED` or `REPARSE_POINT`, describe how the file is stored, not the file.
+const KEPT_ATTRS: u32 = FILE_ATTRIBUTE_READONLY
+    | FILE_ATTRIBUTE_HIDDEN
+    | FILE_ATTRIBUTE_SYSTEM
+    | FILE_ATTRIBUTE_ARCHIVE;
+
+/// The creation time and the kept attributes, and no BSD flags.
 ///
 /// # Errors
 ///
@@ -71,16 +80,47 @@ pub fn extra_stat(path: &Path) -> Result<ExtraStat> {
     Ok(ExtraStat {
         bsd_flags: 0,
         btime_ns: created.map(filetime_to_unix_ns),
+        win_attrs: Some(md.file_attributes() & KEPT_ATTRS),
     })
 }
 
-/// Accepts `0` only, as on Linux. The caller records other flags as offloaded.
+/// Sets the kept attributes of `path` to `attrs`, leaving the others as they are.
+///
+/// # Errors
+///
+/// Returns the OS error.
+pub fn set_win_attrs(path: &Path, attrs: u32) -> std::io::Result<()> {
+    let current = std::fs::symlink_metadata(path)?.file_attributes();
+    let mut next = (current & !KEPT_ATTRS) | (attrs & KEPT_ATTRS);
+    if next == 0 {
+        next = FILE_ATTRIBUTE_NORMAL;
+    }
+    let name = super::ffi::wide(path.as_os_str());
+    // SAFETY: `name` is a NUL-terminated wide string that lives for the call.
+    if unsafe { SetFileAttributesW(name.as_ptr(), next) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// `0` clears the read-only attribute, as an unlock before a republish needs: Windows
+/// refuses to replace a read-only file, the way macOS refuses an immutable one. Other
+/// values are refused, as on Linux, and the caller records them as offloaded.
 ///
 /// # Errors
 ///
 /// Returns [`NodhError::Destination`] for a non-zero `flags`.
 pub fn set_flags(path: &Path, flags: u32) -> Result<()> {
     if flags == 0 {
+        if let Ok(md) = std::fs::symlink_metadata(path)
+            && md.file_attributes() & FILE_ATTRIBUTE_READONLY != 0
+        {
+            set_win_attrs(
+                path,
+                (md.file_attributes() & KEPT_ATTRS) & !FILE_ATTRIBUTE_READONLY,
+            )
+            .map_err(|e| NodhError::destination_io(path, e))?;
+        }
         return Ok(());
     }
     Err(NodhError::destination_io(

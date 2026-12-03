@@ -505,6 +505,7 @@ fn apply_sidecar(mut base: Meta, entry: &SidecarEntry) -> Result<Meta> {
         .map_err(|_| bad_ns("btime_ns"))?;
     base.xattrs = entry.decoded_xattrs()?;
     base.acl.clone_from(&entry.acl);
+    base.win_attrs = entry.win_attrs;
     Ok(base)
 }
 
@@ -686,6 +687,7 @@ mod tests {
                 nlink: 1,
                 xattrs: Vec::new(),
                 acl: None,
+                win_attrs: None,
             }
         }
 
@@ -972,6 +974,7 @@ mod tests {
             nlink: 1,
             xattrs: vec![("com.apple.test".to_owned(), vec![1, 2, 3])],
             acl: Some("!#acl 1\ngroup:everyone:deny:write".to_owned()),
+            win_attrs: None,
         };
         let entry = SidecarEntry::new(OsStr::new("orphan.txt"), &offloaded);
         let bytes = sidecar::encode(&[entry]);

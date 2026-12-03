@@ -84,6 +84,7 @@ pub fn read_meta(path: &Path) -> Result<Meta> {
         nlink: st.nlink,
         xattrs: read_xattrs(path),
         acl: Current::read_acl(path).unwrap_or(None),
+        win_attrs: extra.win_attrs,
     })
 }
 

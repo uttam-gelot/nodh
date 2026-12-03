@@ -29,6 +29,7 @@ pub fn extra_stat(path: &Path) -> Result<ExtraStat> {
     Ok(ExtraStat {
         bsd_flags: buf.st_flags,
         btime_ns,
+        win_attrs: None,
     })
 }
 

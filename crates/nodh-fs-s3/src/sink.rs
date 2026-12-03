@@ -589,6 +589,7 @@ mod tests {
             nlink: 1,
             xattrs: Vec::new(),
             acl: None,
+            win_attrs: None,
         }
     }
 
