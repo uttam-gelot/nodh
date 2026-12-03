@@ -52,9 +52,11 @@ impl Platform for Os {
         meta::entry_stat(path, md)
     }
 
-    /// Decodes the WTF-8 the catalog stores. Bytes that are not WTF-8 (a corrupt or
-    /// foreign catalog) decode lossily rather than through an unchecked conversion.
+    /// Decodes the WTF-8 the catalog stores, with `/` turned back into `\\`. Bytes
+    /// that are not WTF-8 (a corrupt or foreign catalog) decode lossily rather than
+    /// through an unchecked conversion.
     fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
+        let bytes = common::from_stored_separators(bytes);
         match common::wtf8_to_wide(&bytes) {
             Some(units) => PathBuf::from(OsString::from_wide(&units)),
             None => PathBuf::from(String::from_utf8_lossy(&bytes).into_owned()),

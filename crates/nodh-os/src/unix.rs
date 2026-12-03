@@ -327,7 +327,7 @@ mod tests {
     fn a_path_survives_the_byte_round_trip_even_when_not_utf8() {
         let raw = b"photos/\xff\xfe.jpg".to_vec();
         let path = path_from_bytes(raw.clone());
-        assert_eq!(crate::path_bytes(&path), raw.as_slice());
+        assert_eq!(crate::path_bytes(&path).as_ref(), raw.as_slice());
     }
 
     #[test]

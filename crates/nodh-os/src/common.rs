@@ -129,6 +129,37 @@ pub(crate) fn wtf8_to_wide(bytes: &[u8]) -> Option<Vec<u16>> {
     Some(out)
 }
 
+/// The path separator of this OS, as a byte.
+const NATIVE_SEPARATOR: u8 = std::path::MAIN_SEPARATOR as u8;
+
+/// `bytes` with each native separator replaced by `/`. Borrowed, unchanged, where `/`
+/// is already the separator.
+pub(crate) fn to_stored_separators(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    swap_separator(bytes, NATIVE_SEPARATOR, b'/')
+}
+
+/// `bytes` with each `/` replaced by the native separator: the reverse of
+/// [`to_stored_separators`].
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn from_stored_separators(bytes: Vec<u8>) -> Vec<u8> {
+    match swap_separator(&bytes, b'/', NATIVE_SEPARATOR) {
+        std::borrow::Cow::Borrowed(_) => bytes,
+        std::borrow::Cow::Owned(swapped) => swapped,
+    }
+}
+
+fn swap_separator(bytes: &[u8], from: u8, to: u8) -> std::borrow::Cow<'_, [u8]> {
+    if from == to || !bytes.contains(&from) {
+        return std::borrow::Cow::Borrowed(bytes);
+    }
+    std::borrow::Cow::Owned(
+        bytes
+            .iter()
+            .map(|&b| if b == from { to } else { b })
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,5 +222,23 @@ mod tests {
     fn subdirs_of_a_missing_root_is_a_destination_error() {
         let err = subdirs(Path::new("/definitely/not/here")).unwrap_err();
         assert!(matches!(err, NodhError::Destination { .. }), "{err}");
+    }
+
+    #[test]
+    fn a_separator_swap_is_reversible_and_borrows_when_nothing_changes() {
+        assert!(matches!(
+            swap_separator(b"a/b", b'/', b'/'),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        assert!(matches!(
+            swap_separator(b"ab", b'\\', b'/'),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        let stored = swap_separator(b"photos\\2024\\a.jpg", b'\\', b'/');
+        assert_eq!(stored.as_ref(), b"photos/2024/a.jpg");
+        assert_eq!(
+            swap_separator(&stored, b'/', b'\\').as_ref(),
+            b"photos\\2024\\a.jpg"
+        );
     }
 }

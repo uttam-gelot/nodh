@@ -56,14 +56,16 @@ use std::fs::{File, Metadata};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
-/// The bytes a path is stored as in the catalog, the journal and the sidecar.
+/// The bytes a path is stored as in the catalog and the journal.
 ///
 /// `OsStr::as_encoded_bytes` returns the raw bytes on Unix, which is exactly what those
 /// stores have always held, and WTF-8 on Windows, which keeps a name that is not valid
-/// UTF-16. One call covers every OS, and [`Platform::path_from_bytes`] reverses it.
+/// UTF-16. On Windows every `\` also becomes `/`, so a catalog written there lists
+/// `photos/a.jpg` and a Mac reading the same drive sees folders, not one name with
+/// backslashes in it. [`Platform::path_from_bytes`] reverses both steps.
 #[must_use]
-pub fn path_bytes(path: &Path) -> &[u8] {
-    path.as_os_str().as_encoded_bytes()
+pub fn path_bytes(path: &Path) -> std::borrow::Cow<'_, [u8]> {
+    common::to_stored_separators(path.as_os_str().as_encoded_bytes())
 }
 
 /// What `nodh` needs from an operating system.

@@ -19,7 +19,7 @@ use std::str::FromStr;
 /// `String` round trip, after which the tool can never find that file again. The
 /// encoding itself is [`nodh_os::path_bytes`]: raw bytes on Unix, WTF-8 on Windows.
 #[must_use]
-pub fn path_to_bytes(path: &Path) -> &[u8] {
+pub fn path_to_bytes(path: &Path) -> std::borrow::Cow<'_, [u8]> {
     nodh_os::path_bytes(path)
 }
 
@@ -402,7 +402,7 @@ mod tests {
         // The reason rel_path is BLOB. `String` cannot hold this name.
         let raw = b"photos/\xff\xfe caf\xc3\xa9.jpg";
         let path = PathBuf::from(OsStr::from_bytes(raw));
-        assert_eq!(path_to_bytes(&path), raw);
+        assert_eq!(path_to_bytes(&path).as_ref(), raw);
         assert_eq!(path_from_bytes(path_to_bytes(&path).to_vec()), path);
         assert!(
             path.to_str().is_none(),
