@@ -70,6 +70,12 @@ pub struct Stamp {
 /// The staged file is renamed into place last, so the published name is either the
 /// previous snapshot or the new one and never a partial write.
 ///
+/// `SQLite` builds the export on the local disk, and only the finished file is copied to
+/// the destination. On FAT32 under macOS, a new empty file gets a new inode number when
+/// its first data is written. `SQLite` reads that as the database file being moved and
+/// refuses every later write (`SQLITE_READONLY_DBMOVED`), so an export built on such a
+/// drive never finished.
+///
 /// # Errors
 ///
 /// Returns [`NodhError::Destination`] if the destination cannot be written or the paths
@@ -80,8 +86,12 @@ pub fn publish(conn: &Connection, dst_id: i64, stamp: &Stamp, dest_root: &Path) 
     let dir = dest_root.join(location_file::NODH_DIR);
     std::fs::create_dir_all(&dir).map_err(|e| NodhError::destination_io(&dir, e))?;
 
+    let local = local_build_path(stamp);
+    let rows = export(conn, dst_id, stamp, &local)?;
     let staged = dir.join(SNAPSHOT_STAGED);
-    let rows = export(conn, dst_id, stamp, &staged)?;
+    let copied = copy_durably(&local, &staged);
+    discard(&local);
+    copied.inspect_err(|_| discard(&staged))?;
 
     let published = location_file::snapshot_path(dest_root);
     let backup = location_file::snapshot_backup_path(dest_root);
@@ -130,7 +140,7 @@ pub fn export(conn: &Connection, dst_id: i64, stamp: &Stamp, out: &Path) -> Resu
     })?;
 
     discard(out);
-    create_schema(out)?;
+    create_schema(out).inspect_err(|_| discard(out))?;
 
     conn.execute("ATTACH DATABASE ?1 AS snap", [out_str])
         .map_err(|e| NodhError::catalog("snapshot_attach", e))?;
@@ -151,6 +161,27 @@ pub fn export(conn: &Connection, dst_id: i64, stamp: &Stamp, out: &Path) -> Resu
             Err(e)
         }
     }
+}
+
+/// Where `publish` builds the export before it copies it to the drive. The process id
+/// and the stamp id keep two runs, or two flows of one run, from sharing a file.
+fn local_build_path(stamp: &Stamp) -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "nodh-snapshot-{}-{}.sqlite",
+        std::process::id(),
+        stamp.id
+    ))
+}
+
+/// Copies the finished export at `from` to `to` and waits until it is on the drive, so
+/// the rename that publishes it never names a file whose bytes are still in memory.
+fn copy_durably(from: &Path, to: &Path) -> Result<()> {
+    let mut reader = std::fs::File::open(from).map_err(|e| NodhError::destination_io(from, e))?;
+    let mut writer = std::fs::File::create(to).map_err(|e| NodhError::destination_io(to, e))?;
+    std::io::copy(&mut reader, &mut writer).map_err(|e| NodhError::destination_io(to, e))?;
+    writer
+        .sync_all()
+        .map_err(|e| NodhError::destination_io(to, e))
 }
 
 /// Creates the snapshot's tables by running the same migrations the index runs.
@@ -828,6 +859,23 @@ mod tests {
             meta(&backup, META_GENERATION).unwrap().as_deref(),
             Some("2")
         );
+    }
+
+    #[test]
+    fn publishing_leaves_nothing_behind_on_the_local_disk_or_the_drive() {
+        // The export is built in the temp folder and copied over, so both the local
+        // build and the staged name on the drive have to be gone afterwards.
+        let fx = seeded();
+        let dir = TempDir::new("local");
+        let stamp = stamp(7);
+
+        publish(&fx.conn, fx.dst, &stamp, &dir.0).unwrap();
+
+        assert!(!local_build_path(&stamp).exists());
+        let nodh_dir = dir.0.join(location_file::NODH_DIR);
+        assert!(!nodh_dir.join(SNAPSHOT_STAGED).exists());
+        let snap = open(&location_file::snapshot_path(&dir.0)).unwrap();
+        assert_eq!(meta(&snap, META_GENERATION).unwrap().as_deref(), Some("7"));
     }
 
     #[test]

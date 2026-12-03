@@ -538,7 +538,8 @@ fn perform(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summary
             // reporting the run as failed would send someone looking for lost files.
             Err(e) => {
                 observer.on(&Event::Warn(&format!(
-                    "could not leave a copy of the index there: {e}"
+                    "could not leave a copy of the index there: {}",
+                    with_causes(&e)
                 )));
             }
         }
@@ -1668,6 +1669,20 @@ fn copy_file_inline(
             Ok(())
         }),
     }
+}
+
+/// `e` followed by each error that caused it, joined with ": ". A warning has no `-vv`
+/// detail level to put the cause in, and without it "index operation failed:
+/// `snapshot_create`" does not say what went wrong.
+fn with_causes(e: &NodhError) -> String {
+    let mut text = e.to_string();
+    let mut cause = std::error::Error::source(e);
+    while let Some(c) = cause {
+        text.push_str(": ");
+        text.push_str(&c.to_string());
+        cause = c.source();
+    }
+    text
 }
 
 /// Deletes a staging slot the index names but nothing will ever resume.
