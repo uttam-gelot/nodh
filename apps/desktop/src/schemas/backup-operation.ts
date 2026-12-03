@@ -197,6 +197,7 @@ export const advancedBackupSettingsSchema = z.object({
   files_cache: advancedSettingValueSchema,
   ignore_inode: advancedSettingValueSchema,
   clone_files: advancedSettingValueSchema,
+  durability: advancedSettingValueSchema,
 });
 
 export type AdvancedBackupSettings = z.infer<typeof advancedBackupSettingsSchema>;
@@ -206,6 +207,7 @@ export const advancedBackupOverridesSchema = z.object({
   files_cache: z.string().nullable(),
   ignore_inode: z.string().nullable(),
   clone_files: z.string().nullable(),
+  durability: z.string().nullable(),
 });
 
 export type AdvancedBackupOverrides = z.infer<typeof advancedBackupOverridesSchema>;

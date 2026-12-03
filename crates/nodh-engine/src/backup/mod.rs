@@ -43,6 +43,7 @@ pub mod sidecar;
 
 use crate::{backend, flows, host, reconcile, runlock, snapshot};
 use nodh_core::meta::{Entry, EntryKind, FileState, Meta};
+pub use nodh_core::settings::Durability;
 use nodh_core::traits::{ScanCfg, Sink, Source};
 use nodh_core::{Cancel, NodhError, Result, time};
 use nodh_index::store::files::FileWrite;
@@ -92,6 +93,11 @@ pub struct Options {
     /// means seek thrashing, more on a disk where they overlap each other's `fsync`.
     /// `--writers N` is the escape hatch for a guess that lands wrong.
     pub writers: Option<usize>,
+
+    /// Whether each file waits for the drive before it takes its final name. See
+    /// [`Durability`]. A run asked for `Fast` on a destination that cannot flush a
+    /// whole volume runs `Safe` and warns.
+    pub durability: Durability,
 }
 
 impl Default for Options {
@@ -103,6 +109,7 @@ impl Default for Options {
             clone_files: true,
             checkpoint_bytes: None,
             writers: None,
+            durability: Durability::Safe,
         }
     }
 }
@@ -189,6 +196,9 @@ pub struct Summary {
     /// established nothing about the entries it never reached, which is what the
     /// end-of-run sweep keys on. Only the message and the exit code differ.
     pub destination_gone: bool,
+    /// The mode the run used, which is `Safe` when `Fast` was asked for but the
+    /// destination cannot do it.
+    pub durability: Durability,
 }
 
 impl Summary {
@@ -473,6 +483,18 @@ fn perform(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summary
     let run_id = runs::start(conn, detail.id, &host::name(), &time::now_rfc3339())?;
     summary.run_id = Some(run_id);
 
+    let durability = match opts.durability {
+        Durability::Fast if !sink.can_skip_file_waits() => {
+            observer.on(&Event::Warn(
+                "fast mode is not available for this destination, because this system \
+                 cannot flush the whole drive at once. Each file waits for the drive.",
+            ));
+            Durability::Safe
+        }
+        mode => mode,
+    };
+    summary.durability = durability;
+
     let ctx = Ctx {
         conn,
         detail,
@@ -484,6 +506,7 @@ fn perform(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summary
         dst_dev,
         tally,
         writers,
+        durability,
     };
     let result = execute(&ctx, cfg, observer, summary);
 
@@ -538,7 +561,8 @@ fn perform(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summary
             // reporting the run as failed would send someone looking for lost files.
             Err(e) => {
                 observer.on(&Event::Warn(&format!(
-                    "could not leave a copy of the index there: {e}"
+                    "could not leave a copy of the index there: {}",
+                    with_causes(&e)
                 )));
             }
         }
@@ -589,6 +613,8 @@ struct Ctx<'a> {
     tally: &'a Tally,
     /// The copier pool size resolved before the run lock was taken.
     writers: usize,
+    /// The mode the copies use: [`Options::durability`], unless the sink cannot do it.
+    durability: Durability,
 }
 
 impl Ctx<'_> {
@@ -628,6 +654,10 @@ impl Ctx<'_> {
     }
 }
 
+/// Staged files the publisher queue holds at most. Each is an open file, so this, plus
+/// one per copy worker and per publisher, bounds the descriptors a run keeps open.
+const PUBLISH_QUEUE: usize = 64;
+
 /// The write path: walk, act, record.
 ///
 /// The walk and the index stay on this one thread, exactly as before the copier pool
@@ -651,6 +681,7 @@ fn execute(
         cancel,
         tally,
         writers,
+        durability,
         ..
     } = *ctx;
     // Before each index commit, make the copies it records durable. The sink may have
@@ -672,11 +703,28 @@ fn execute(
     let (result_tx, result_rx) = crossbeam_channel::unbounded::<pool::JobResult>();
     let (ckpt_tx, ckpt_rx) = crossbeam_channel::unbounded::<pool::CheckpointMsg>();
 
+    // Publisher threads wait on and rename what the copy workers staged, where the sink
+    // says that helps. Fast mode has no wait to move off the copy threads.
+    let publishers = match durability {
+        Durability::Safe => sink.background_waits(),
+        Durability::Fast => 0,
+    };
+    let (pub_tx, pub_rx) = crossbeam_channel::bounded::<pool::ToPublish>(PUBLISH_QUEUE);
+
     std::thread::scope(|scope| -> Result<()> {
+        for _ in 0..publishers {
+            let pub_rx = pub_rx.clone();
+            let result_tx = result_tx.clone();
+            scope.spawn(move || {
+                pool::publisher(source, sink, &detail.src.path, cancel, &pub_rx, &result_tx);
+            });
+        }
+        drop(pub_rx);
         for worker_id in 0..pool_size {
             let job_rx = job_rx.clone();
             let result_tx = result_tx.clone();
             let ckpt_tx = ckpt_tx.clone();
+            let pub_tx = (publishers > 0).then(|| pub_tx.clone());
             scope.spawn(move || {
                 pool::worker(
                     worker_id,
@@ -688,9 +736,12 @@ fn execute(
                     &job_rx,
                     &result_tx,
                     &ckpt_tx,
+                    pub_tx.as_ref(),
                 );
             });
         }
+        // The publishers exit once every worker has dropped its clone of this.
+        drop(pub_tx);
         // Only the clones each worker holds should keep these open — dropping the run
         // thread's own is what lets the channels actually close once every worker has
         // exited, which the final drain below blocks on.
@@ -1621,6 +1672,7 @@ fn process_file(
         first: None,
         checkpoint_bytes: ctx.opts.checkpoint_bytes(),
         clone_files: ctx.opts.clone_files,
+        durability: ctx.durability,
     }))
 }
 
@@ -1643,6 +1695,7 @@ fn copy_file_inline(
         cancel: ctx.cancel,
         resume,
         checkpoint_bytes: ctx.opts.checkpoint_bytes(),
+        durability: ctx.durability,
     };
     // The fast path first, and `None` is the ordinary answer: it only fires when the
     // destination sits on the same volume as the source, which a backup onto an
@@ -1668,6 +1721,20 @@ fn copy_file_inline(
             Ok(())
         }),
     }
+}
+
+/// `e` followed by each error that caused it, joined with ": ". A warning has no `-vv`
+/// detail level to put the cause in, and without it "index operation failed:
+/// `snapshot_create`" does not say what went wrong.
+fn with_causes(e: &NodhError) -> String {
+    let mut text = e.to_string();
+    let mut cause = std::error::Error::source(e);
+    while let Some(c) = cause {
+        text.push_str(": ");
+        text.push_str(&c.to_string());
+        cause = c.source();
+    }
+    text
 }
 
 /// Deletes a staging slot the index names but nothing will ever resume.

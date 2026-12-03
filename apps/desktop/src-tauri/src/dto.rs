@@ -770,7 +770,7 @@ pub struct GetLocationAdvancedBackupOverridesRequest {
 /// run would actually use. `writers` has no compiled default (an unset writers count
 /// means "let the engine auto-tune," not a fixed number), so its `effective` is `None`
 /// with source `"none"` when nothing is set anywhere; `files_cache`/`ignore_inode`/
-/// `clone_files` fall to a real default value with source `"default"` instead.
+/// `clone_files`/`durability` fall to a real default value with source `"default"` instead.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AdvancedSettingValue {
     pub flow_override: Option<String>,
@@ -781,7 +781,7 @@ pub struct AdvancedSettingValue {
     pub effective_source: String,
 }
 
-/// All four advanced backup flags, each resolved at every scope reachable from one
+/// All five advanced backup flags, each resolved at every scope reachable from one
 /// Flow.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AdvancedBackupSettings {
@@ -789,9 +789,10 @@ pub struct AdvancedBackupSettings {
     pub files_cache: AdvancedSettingValue,
     pub ignore_inode: AdvancedSettingValue,
     pub clone_files: AdvancedSettingValue,
+    pub durability: AdvancedSettingValue,
 }
 
-/// The four advanced backup flags' raw values at one scope only, with no effective-value
+/// The five advanced backup flags' raw values at one scope only, with no effective-value
 /// computation — used by the Locations and Settings pages, which only show what is set
 /// at that one scope.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -800,6 +801,7 @@ pub struct AdvancedBackupOverrides {
     pub files_cache: Option<String>,
     pub ignore_inode: Option<String>,
     pub clone_files: Option<String>,
+    pub durability: Option<String>,
 }
 
 /// Request payload for setting one advanced backup flag at one scope.
@@ -810,7 +812,7 @@ pub struct SetAdvancedBackupSettingRequest {
     /// The Flow or Location id the scope refers to. Ignored (and may be omitted) when
     /// `scope` is "global".
     pub id: Option<i64>,
-    /// "writers" | "`files_cache`" | "`ignore_inode`" | "`clone_files`".
+    /// "writers" | "`files_cache`" | "`ignore_inode`" | "`clone_files`" | "`durability`".
     pub key: String,
     pub value: String,
 }
@@ -823,7 +825,7 @@ pub struct UnsetAdvancedBackupSettingRequest {
     /// The Flow or Location id the scope refers to. Ignored (and may be omitted) when
     /// `scope` is "global".
     pub id: Option<i64>,
-    /// "writers" | "`files_cache`" | "`ignore_inode`" | "`clone_files`".
+    /// "writers" | "`files_cache`" | "`ignore_inode`" | "`clone_files`" | "`durability`".
     pub key: String,
 }
 

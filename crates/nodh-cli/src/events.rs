@@ -257,7 +257,7 @@ fn run_end_body(summary: &Summary) -> String {
         "\"ev\":\"run_end\",\"status\":{},\"flow\":{},\"dry_run\":{},\"files_copied\":{},\
          \"bytes_copied\":{},\"cloned\":{},\"resumed\":{},\"dirs\":{},\"symlinks\":{},\
          \"hardlinks\":{},\"meta_only\":{},\"skipped\":{},\"special\":{},\"failed\":{},\
-         \"deleted\":{}",
+         \"deleted\":{},\"durability\":{}",
         json_string(status),
         json_string(&summary.flow),
         summary.dry_run,
@@ -272,7 +272,8 @@ fn run_end_body(summary: &Summary) -> String {
         summary.skipped,
         summary.special,
         summary.failed,
-        summary.deleted
+        summary.deleted,
+        json_string(summary.durability.as_str())
     )
 }
 

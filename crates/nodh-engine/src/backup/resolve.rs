@@ -1,15 +1,15 @@
 //! Builds a run's [`Options`] from per-run overrides and the settings store.
 //!
 //! The CLI, the desktop app and the MCP server all start backups. Each one used to
-//! resolve `writers`, `files_cache`, `ignore_inode` and `clone_files` itself, so the
+//! resolve `writers`, `files_cache`, `ignore_inode`, `clone_files` and `durability` itself, so the
 //! three could disagree about what a stored setting means. This is the one place that
 //! answers that question.
 
 use super::{CacheKey, DiffOpts, Options};
 use nodh_core::Result;
 use nodh_core::settings::{
-    KEY_CLONE_FILES, KEY_FILES_CACHE, KEY_IGNORE_INODE, KEY_WRITERS, parse_clone_files,
-    parse_files_cache, parse_ignore_inode, parse_writers,
+    Durability, KEY_CLONE_FILES, KEY_DURABILITY, KEY_FILES_CACHE, KEY_IGNORE_INODE, KEY_WRITERS,
+    parse_clone_files, parse_durability, parse_files_cache, parse_ignore_inode, parse_writers,
 };
 use nodh_index::Connection;
 use nodh_index::store::settings;
@@ -34,6 +34,8 @@ pub struct Overrides {
     /// Forces a byte copy instead of a copy-on-write clone. `false` defers to the
     /// settings store.
     pub no_clone: bool,
+    /// Whether each file waits for the drive. `None` defers to the settings store.
+    pub durability: Option<Durability>,
 }
 
 /// Resolves the options for one run of the flow `flow_id`.
@@ -81,6 +83,14 @@ pub fn resolve_options(
             .unwrap_or(true)
     };
 
+    let durability = match overrides.durability {
+        Some(mode) => mode,
+        None => read(KEY_DURABILITY)?
+            .map(|raw| parse_durability(&raw))
+            .transpose()?
+            .unwrap_or_default(),
+    };
+
     Ok(Options {
         dry_run: overrides.dry_run,
         excludes: overrides.excludes.clone(),
@@ -93,6 +103,7 @@ pub fn resolve_options(
         // cost, and only tests override it.
         checkpoint_bytes: None,
         writers: writers.map(usize::from),
+        durability,
     })
 }
 

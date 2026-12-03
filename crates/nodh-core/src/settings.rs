@@ -183,6 +183,54 @@ pub fn parse_clone_files(raw: &str) -> Result<bool> {
     parse_bool_setting(KEY_CLONE_FILES, raw)
 }
 
+/// When a copied file's bytes must be on the drive: see [`Durability`].
+pub const KEY_DURABILITY: &str = "durability";
+
+/// When a copied file's bytes must be on the drive.
+///
+/// Either way, the index records a file as copied only after its bytes are on the
+/// drive: before each index commit, the run flushes the destination. The two modes
+/// differ in what a power cut or an unplugged drive can leave at the destination
+/// itself, in the middle of a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Durability {
+    /// Waits until each file's bytes are on the drive before it takes the file's final
+    /// name. A file with its final name is complete, even after a power cut.
+    #[default]
+    Safe,
+    /// Gives each file its final name without that wait. A power cut or an unplugged
+    /// drive during a run can leave files at the destination that have their final
+    /// name but are empty or incomplete. The index does not record those files, so the
+    /// next run copies them again from the source, and `nodh verify` reports them.
+    Fast,
+}
+
+impl Durability {
+    /// The stored and printed form.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Safe => "safe",
+            Self::Fast => "fast",
+        }
+    }
+}
+
+/// Parses and validates a `durability` value.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] if `raw` is not `"safe"` or `"fast"`.
+pub fn parse_durability(raw: &str) -> Result<Durability> {
+    match raw {
+        "safe" => Ok(Durability::Safe),
+        "fast" => Ok(Durability::Fast),
+        _ => Err(NodhError::Validation {
+            message: format!("{KEY_DURABILITY} must be \"safe\" or \"fast\", got {raw:?}"),
+        }),
+    }
+}
+
 /// How many days may pass between full verifies (`nodh verify --all`) of a flow.
 ///
 /// A backup trusts the index for what is at the destination: a copy deleted or damaged
@@ -270,6 +318,17 @@ pub fn join_excludes(patterns: &[String]) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durability_round_trips_and_rejects_other_spellings() {
+        for mode in [Durability::Safe, Durability::Fast] {
+            assert_eq!(parse_durability(mode.as_str()).unwrap(), mode);
+        }
+        for bad in ["", "Safe", "FAST", "none", "true"] {
+            assert_eq!(parse_durability(bad).unwrap_err().exit_code(), 2, "{bad:?}");
+        }
+        assert_eq!(Durability::default(), Durability::Safe);
+    }
 
     #[test]
     fn excludes_round_trip_without_blank_lines() {

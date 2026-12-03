@@ -25,6 +25,8 @@ import { ChoiceSetting, NumberSetting, formatDays } from "@/features/settings/in
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   BOOLEAN_OPTIONS,
+  DURABILITY_HINT,
+  DURABILITY_OPTIONS,
   FILES_CACHE_OPTIONS,
   STOP_BEHAVIOR_OPTIONS,
   formatWriters,
@@ -164,10 +166,16 @@ function GlobalAdvancedBackupControls() {
   const unset = (key: AdvancedBackupKey) =>
     unsetSetting.mutateAsync({ scope: "global", id: null, key });
 
-  const choices: { key: AdvancedBackupKey; label: string; options: typeof BOOLEAN_OPTIONS }[] = [
+  const choices: {
+    key: AdvancedBackupKey;
+    label: string;
+    options: typeof BOOLEAN_OPTIONS;
+    hint?: string;
+  }[] = [
     { key: "files_cache", label: "Change-detection cache", options: FILES_CACHE_OPTIONS },
     { key: "ignore_inode", label: "Ignore inode on change checks", options: BOOLEAN_OPTIONS },
     { key: "clone_files", label: "Clone files on destination", options: BOOLEAN_OPTIONS },
+    { key: "durability", label: "Durability", options: DURABILITY_OPTIONS, hint: DURABILITY_HINT },
   ];
 
   return (
@@ -198,6 +206,7 @@ function GlobalAdvancedBackupControls() {
             isPending={isPending}
             onSelect={(value) => set(choice.key, value)}
             onReset={() => unset(choice.key)}
+            hint={choice.hint}
           />
         );
       })}

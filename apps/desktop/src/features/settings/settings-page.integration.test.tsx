@@ -84,6 +84,7 @@ vi.mock("@/app/queries", () => ({
       files_cache: null,
       ignore_inode: null,
       clone_files: null,
+      durability: null,
     },
     isPending: false,
   }),

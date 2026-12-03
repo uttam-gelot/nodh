@@ -8,13 +8,14 @@
 
 use nodh_core::meta::{EntryKind, Meta};
 use nodh_core::sidecar::{self, SIDECAR_FILE, SidecarEntry};
-use nodh_core::traits::{CommitOutcome, ReadSeek, Sink, StagedHandle, StagedWrite};
+use nodh_core::traits::{CommitOutcome, ReadSeek, Sink, StagedHandle, StagedWrite, UnsyncedStage};
 use nodh_core::{LocationCaps, MetaLoss, NodhError, Result};
 use nodh_os::{Current, Platform as _};
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The staging directory inside `.nodh/`, and the prefix of every staged name.
 ///
@@ -92,6 +93,9 @@ pub struct LocalSink {
     /// makes two sinks' counters overlap only if they were built at the same instant,
     /// which two runs of one process never are.
     next_stage: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    /// The staged files that skipped their wait ([`UnsyncedStage::skip_wait`]) since
+    /// the last [`Sink::flush_durable`], which has to put them on the drive.
+    unwaited: Arc<Mutex<Unwaited>>,
     /// Skips the `data/<dest_prefix>` nesting in [`LocalSink::data_path`], writing
     /// straight into `root` instead.
     ///
@@ -148,6 +152,7 @@ impl LocalSink {
             dest_prefix: dest_prefix.into(),
             stage_tag: stage_tag.into(),
             next_stage: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(stage_seed())),
+            unwaited: Arc::new(Mutex::new(Unwaited::default())),
             flat: false,
         }
     }
@@ -268,6 +273,8 @@ pub struct LocalStagedWrite {
     file: File,
     staged_name: String,
     bytes_written: u64,
+    /// The sink's [`LocalSink::unwaited`].
+    unwaited: Arc<Mutex<Unwaited>>,
 }
 
 impl Write for LocalStagedWrite {
@@ -279,6 +286,71 @@ impl Write for LocalStagedWrite {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.file.flush()
+    }
+}
+
+/// A staged file that is written and flushed but maybe not yet on the drive. Holds the
+/// file open until the wait, so a write error the drive reports late still reaches it.
+struct LocalUnsynced {
+    file: File,
+    handle: StagedHandle,
+    unwaited: Arc<Mutex<Unwaited>>,
+}
+
+/// How many files that skipped their wait the sink holds open until the next
+/// [`Sink::flush_durable`]. Below this, waiting on each one at commit time costs less
+/// than a flush of the whole volume: about 0.1 ms a file against 45 ms or more for the
+/// volume on an Apple SSD. A batch commits every 1,000 rows, unchanged files included,
+/// so a run that changes 1% of its files has about 10 to wait on per commit. A first
+/// copy goes past the limit, and there the one volume flush covers 1,000 files.
+const HELD_FILES: usize = 64;
+
+/// The files that skipped their wait since the last flush.
+#[derive(Debug, Default)]
+struct Unwaited {
+    /// Still open, so the flush can wait on each one. Never more than [`HELD_FILES`].
+    held: Vec<File>,
+    /// More files skipped their wait than [`HELD_FILES`], or a flush failed after it
+    /// took the held files. Only a flush of the whole volume covers them now.
+    whole_volume: bool,
+}
+
+impl Unwaited {
+    fn add(&mut self, file: File) {
+        if self.whole_volume {
+            return;
+        }
+        if self.held.len() < HELD_FILES {
+            self.held.push(file);
+        } else {
+            self.held.clear();
+            self.whole_volume = true;
+        }
+    }
+}
+
+impl UnsyncedStage for LocalUnsynced {
+    fn handle(&self) -> &StagedHandle {
+        &self.handle
+    }
+
+    fn make_durable(self: Box<Self>) -> Result<StagedHandle> {
+        // The same barrier as `finish`, on the descriptor the bytes went through.
+        Current::barrier_sync(&self.file)
+            .map_err(|e| NodhError::destination_io(Path::new(&self.handle.staged_name), e))?;
+        // `self.file` closes here, before the caller renames the path.
+        Ok(self.handle)
+    }
+
+    fn skip_wait(self: Box<Self>) -> StagedHandle {
+        // Recorded before the caller can commit, so the next `flush_durable` covers
+        // this file. A panic elsewhere cannot leave the list half-changed, so a
+        // poisoned lock is still safe to use.
+        self.unwaited
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .add(self.file);
+        self.handle
     }
 }
 
@@ -330,6 +402,25 @@ impl StagedWrite for LocalStagedWrite {
             bytes_written: self.bytes_written,
         })
     }
+
+    fn finish_deferred(mut self: Box<Self>) -> Result<Box<dyn UnsyncedStage>> {
+        let name = Path::new(&self.staged_name);
+        self.file
+            .flush()
+            .map_err(|e| NodhError::destination_io(name, e))?;
+        // Start the write now, so a later wait finds most of it done. Only a hint: a
+        // filesystem that refuses it still gets the full wait.
+        Current::start_writeback(&self.file).ok();
+        let handle = StagedHandle {
+            staged_name: self.staged_name.clone(),
+            bytes_written: self.bytes_written,
+        };
+        Ok(Box::new(LocalUnsynced {
+            file: self.file,
+            handle,
+            unwaited: self.unwaited,
+        }))
+    }
 }
 
 impl Sink for LocalSink {
@@ -348,6 +439,7 @@ impl Sink for LocalSink {
             file,
             staged_name,
             bytes_written: 0,
+            unwaited: Arc::clone(&self.unwaited),
         }))
     }
 
@@ -384,6 +476,7 @@ impl Sink for LocalSink {
             // Counted from the offset, so the handle this finishes with describes the
             // whole file rather than the tail this process happened to write.
             bytes_written: offset,
+            unwaited: Arc::clone(&self.unwaited),
         })))
     }
 
@@ -620,7 +713,35 @@ impl Sink for LocalSink {
     }
 
     fn flush_durable(&self) -> Result<()> {
-        Current::full_sync(&self.root)
+        // Taken out before the flush, so a file that skips its wait while the flush
+        // runs goes into the next one.
+        let Unwaited { held, whole_volume } =
+            std::mem::take(&mut *self.unwaited.lock().unwrap_or_else(PoisonError::into_inner));
+        let flushed = if whole_volume {
+            Current::flush_volume(&self.root)
+        } else {
+            // The same wait as safe mode, then the same flush, only later.
+            held.iter()
+                .try_for_each(Current::barrier_sync)
+                .map_err(|e| NodhError::destination_io(&self.root, e))
+                .and_then(|()| Current::full_sync(&self.root))
+        };
+        flushed.inspect_err(|_| {
+            // The files are not known to be on the drive, and the held ones are gone
+            // from the list, so the next call must flush the whole volume.
+            self.unwaited
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .whole_volume = true;
+        })
+    }
+
+    fn can_skip_file_waits(&self) -> bool {
+        Current::FLUSHES_VOLUME
+    }
+
+    fn background_waits(&self) -> usize {
+        Current::BACKGROUND_WAITS
     }
 
     fn open_for_read(&self, rel_path: &Path) -> Result<Box<dyn ReadSeek>> {
@@ -859,6 +980,26 @@ mod tests {
     use crate::caps;
     #[cfg(all(test, unix))]
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    #[test]
+    fn past_the_held_limit_only_a_whole_volume_flush_is_left() {
+        // Each held file is an open descriptor, so the list must stop growing. Past the
+        // limit the open files are closed and the flush covers the whole volume.
+        let dest = TempDest::new("held");
+        let open = || File::open(&dest.0).unwrap();
+        let mut unwaited = Unwaited::default();
+        for _ in 0..HELD_FILES {
+            unwaited.add(open());
+        }
+        assert_eq!(unwaited.held.len(), HELD_FILES);
+        assert!(!unwaited.whole_volume);
+
+        unwaited.add(open());
+        assert!(unwaited.held.is_empty());
+        assert!(unwaited.whole_volume);
+        unwaited.add(open());
+        assert!(unwaited.held.is_empty());
+    }
 
     struct TempDest(PathBuf);
 

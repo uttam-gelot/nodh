@@ -5,7 +5,8 @@
 //! unchanged.
 
 use nodh_core::meta::{Entry, Meta};
-use nodh_core::traits::{Sink, Source, StagedHandle, StagedWrite};
+use nodh_core::settings::Durability;
+use nodh_core::traits::{Sink, Source, StagedHandle, StagedWrite, UnsyncedStage};
 use nodh_core::{Cancel, NodhError, Result};
 use std::io::Read;
 use std::path::Path;
@@ -75,6 +76,8 @@ pub struct Job<'a> {
     pub resume: Option<Resume<'a>>,
     /// How much to copy between checkpoints.
     pub checkpoint_bytes: u64,
+    /// Whether [`publish`] waits for the drive before it renames the file.
+    pub durability: Durability,
 }
 
 /// Copies one regular file, hashing it as it goes.
@@ -102,6 +105,28 @@ pub fn copy_file(
     job: &Job<'_>,
     checkpoint: &mut dyn FnMut(&str, u64) -> Result<()>,
 ) -> Result<Copied> {
+    let staged = stage_file(job, checkpoint)?;
+    publish(job, staged)
+}
+
+/// A file whose bytes are all staged, not yet durable or published. Holds the staged
+/// file open: see [`UnsyncedStage`].
+pub struct StagedCopy {
+    unsynced: Box<dyn UnsyncedStage>,
+    hash: [u8; 32],
+    resumed: bool,
+}
+
+/// The first half of [`copy_file`]: copy and hash into staging, without the wait for
+/// the drive. [`publish`] does that wait, maybe on another thread.
+///
+/// # Errors
+///
+/// As [`copy_file`].
+pub fn stage_file(
+    job: &Job<'_>,
+    checkpoint: &mut dyn FnMut(&str, u64) -> Result<()>,
+) -> Result<StagedCopy> {
     let abs = job.src_root.join(&job.entry.rel_path);
     let mut reader = job.source.open(&abs)?;
     let mut staged = open(job)?;
@@ -137,8 +162,33 @@ pub fn copy_file(
         return Err(e);
     }
 
-    let handle = staged.finish()?;
+    let unsynced = staged.finish_deferred()?;
+    Ok(StagedCopy {
+        unsynced,
+        hash: *hasher.finalize().as_bytes(),
+        resumed,
+    })
+}
 
+/// The second half of [`copy_file`]: make sure the staged bytes will be durable, then
+/// rename the file into place.
+///
+/// In [`Durability::Safe`] mode it waits for the drive first, and the rename never
+/// happens before the wait succeeds. In [`Durability::Fast`] mode it renames at once,
+/// and the sink's next [`Sink::flush_durable`] writes the bytes before the index
+/// commits the file. The caller must use `Fast` only where
+/// [`Sink::can_skip_file_waits`] is `true`.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Destination`] if the drive reports an error or the file cannot
+/// be published. A failed wait leaves the staged file in place for the resume path to
+/// reconcile, as a failed `finish` does.
+pub fn publish(job: &Job<'_>, staged: StagedCopy) -> Result<Copied> {
+    let handle = match job.durability {
+        Durability::Safe => staged.unsynced.make_durable()?,
+        Durability::Fast => staged.unsynced.skip_wait(),
+    };
     let outcome = match job
         .sink
         .commit(handle.clone(), &job.entry.rel_path, &job.entry.meta)
@@ -152,9 +202,9 @@ pub fn copy_file(
 
     Ok(Copied {
         bytes: outcome.bytes_written,
-        hash: *hasher.finalize().as_bytes(),
+        hash: staged.hash,
         meta_offloaded: outcome.meta_offloaded(),
-        resumed,
+        resumed: staged.resumed,
         cloned: false,
     })
 }
@@ -449,6 +499,7 @@ mod tests {
                 cancel,
                 resume: None,
                 checkpoint_bytes: CHECKPOINT_BYTES,
+                durability: Durability::Safe,
             },
             &mut |_, _| Ok(()),
         )
@@ -498,6 +549,133 @@ mod tests {
             *blake3::hash(&body).as_bytes(),
             "the hash is of the source stream, not of whatever landed"
         );
+    }
+
+    /// Wraps a real [`UnsyncedStage`] to check, at the moment of the wait, that the file
+    /// is not yet at its destination, and optionally to fail the wait.
+    struct Probe {
+        inner: Box<dyn UnsyncedStage>,
+        dest: PathBuf,
+        fail: bool,
+        waited: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl UnsyncedStage for Probe {
+        fn handle(&self) -> &StagedHandle {
+            self.inner.handle()
+        }
+
+        fn make_durable(self: Box<Self>) -> Result<StagedHandle> {
+            assert!(!self.dest.exists(), "renamed before the wait");
+            self.waited.store(true, std::sync::atomic::Ordering::SeqCst);
+            if self.fail {
+                return Err(NodhError::destination_io(
+                    Path::new(&self.inner.handle().staged_name),
+                    std::io::Error::other("injected write error"),
+                ));
+            }
+            self.inner.make_durable()
+        }
+
+        fn skip_wait(self: Box<Self>) -> StagedHandle {
+            self.inner.skip_wait()
+        }
+    }
+
+    /// Stages `rel`, then publishes it through a [`Probe`].
+    fn publish_through_probe(
+        fx: &Fixture,
+        sink: &LocalSink,
+        rel: &str,
+        fail: bool,
+        durability: Durability,
+    ) -> (Result<Copied>, bool) {
+        let source = LocalSource::new();
+        let src_root = fx.src();
+        let entry = fx.entry(rel);
+        let job = Job {
+            source: &source,
+            sink,
+            src_root: &src_root,
+            entry: &entry,
+            cancel: &Cancel::new(),
+            resume: None,
+            checkpoint_bytes: CHECKPOINT_BYTES,
+            durability,
+        };
+        let staged = stage_file(&job, &mut |_, _| Ok(())).unwrap();
+        let waited = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let staged = StagedCopy {
+            unsynced: Box::new(Probe {
+                inner: staged.unsynced,
+                dest: sink.data_path(Path::new(rel)),
+                fail,
+                waited: waited.clone(),
+            }),
+            ..staged
+        };
+        let outcome = publish(&job, staged);
+        (outcome, waited.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    #[test]
+    fn publish_renames_only_after_the_wait_succeeds() {
+        let fx = Fixture::new("order");
+        std::fs::write(fx.src().join("a.txt"), b"hello").unwrap();
+        let sink = fx.sink();
+
+        let (outcome, waited) = publish_through_probe(&fx, &sink, "a.txt", false, Durability::Safe);
+
+        outcome.unwrap();
+        assert!(waited);
+        assert_eq!(
+            std::fs::read(sink.data_path(Path::new("a.txt"))).unwrap(),
+            b"hello"
+        );
+        assert!(staged(&sink).is_empty());
+    }
+
+    #[test]
+    fn a_failed_wait_publishes_nothing_and_names_the_file() {
+        let fx = Fixture::new("failwait");
+        std::fs::write(fx.src().join("a.txt"), b"hello").unwrap();
+        let sink = fx.sink();
+
+        let (outcome, waited) = publish_through_probe(&fx, &sink, "a.txt", true, Durability::Safe);
+
+        assert!(waited);
+        let err = outcome.unwrap_err();
+        assert!(matches!(err, NodhError::Destination { .. }), "{err}");
+        assert!(
+            err.to_string().contains("tmp/"),
+            "names the staged file: {err}"
+        );
+        assert!(!sink.data_path(Path::new("a.txt")).exists());
+        // Left for the resume path to reconcile, as a failed `finish` leaves it.
+        assert_eq!(staged(&sink).len(), 1);
+    }
+
+    #[test]
+    fn fast_mode_publishes_without_the_wait_and_the_flush_still_succeeds() {
+        let fx = Fixture::new("fast");
+        std::fs::write(fx.src().join("a.txt"), b"hello").unwrap();
+        let sink = fx.sink();
+
+        let (outcome, waited) = publish_through_probe(&fx, &sink, "a.txt", true, Durability::Fast);
+
+        // `fail` is set, but fast mode never calls the wait, so nothing fails.
+        outcome.unwrap();
+        assert!(!waited, "fast mode waited on the file");
+        assert_eq!(
+            std::fs::read(sink.data_path(Path::new("a.txt"))).unwrap(),
+            b"hello"
+        );
+        assert!(staged(&sink).is_empty());
+        // The batch flush that now has to cover the file. Only where the OS can flush a
+        // whole volume: elsewhere the engine never picks fast mode.
+        if sink.can_skip_file_waits() {
+            sink.flush_durable().unwrap();
+        }
     }
 
     #[test]
@@ -577,6 +755,7 @@ mod tests {
                 cancel: &cancel,
                 resume: None,
                 checkpoint_bytes: interval,
+                durability: Durability::Safe,
             },
             &mut |_, bytes| {
                 seen.push(bytes);
@@ -625,6 +804,7 @@ mod tests {
                     bytes_done: offset as u64,
                 }),
                 checkpoint_bytes: CHECKPOINT_BYTES,
+                durability: Durability::Safe,
             },
             &mut |_, _| Ok(()),
         )
@@ -667,6 +847,7 @@ mod tests {
                     bytes_done: 2048,
                 }),
                 checkpoint_bytes: CHECKPOINT_BYTES,
+                durability: Durability::Safe,
             },
             &mut |_, _| Ok(()),
         )
@@ -705,6 +886,7 @@ mod tests {
                 cancel: &cancel,
                 resume: None,
                 checkpoint_bytes: BUFFER_BYTES as u64,
+                durability: Durability::Safe,
             },
             &mut |slot, bytes| {
                 recorded.push((slot.to_owned(), bytes));
