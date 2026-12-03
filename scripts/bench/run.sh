@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Copy benchmark: nodh against rsync, rclone, ditto, cp, restic and kopia.
+# Copy benchmark: nodh against rsync and rclone. Both are sync tools that keep a mirror
+# tree up to date, as nodh does. One-shot copiers (cp, ditto) and tools that write a
+# packed repository (restic, kopia) are not compared: they do a different job.
 #
 # Usage:
 #   scripts/bench/run.sh           full run (50,000 small files, 4 x 1 GiB, 2 reps)
@@ -10,7 +12,7 @@
 #              source, the destination, a scratch HOME and results.csv.
 #   WORKLOADS  "small large" by default
 #   REPS       "1 2" by default
-#   TOOLS      "rsync rsyncf rclone ditto cp restic kopia nodh" by default.
+#   TOOLS      "rsync rsyncf rclone nodh" by default.
 #              A tool that is not installed is skipped.
 #   FILES      number of small files (default 50000)
 #   NODH         nodh binary (default: target/release/nodh, built if missing)
@@ -24,7 +26,6 @@
 #   - Every tool runs with HOME (and on Windows LOCALAPPDATA and APPDATA) set inside
 #     $BENCH_DIR/home, so no tool reads or writes your real configuration, catalog,
 #     keychain or caches.
-#   - kopia runs with --no-persist-credentials. restic and kopia use the password "bench".
 #   - The run stops before it starts when the disk has less free space than it needs.
 #   - Only paths inside $BENCH_DIR are deleted. The results stay in $BENCH_DIR.
 set -euo pipefail
@@ -41,7 +42,7 @@ if [ "${1:-}" = "--smoke" ]; then
   : "${WORKLOADS:=small}" "${REPS:=1}" "${TOOLS:=nodh rsync}" "${FILES:=500}"
 fi
 : "${WORKLOADS:=small large}" "${REPS:=1 2}" "${FILES:=50000}"
-: "${TOOLS:=rsync rsyncf rclone ditto cp restic kopia nodh}"
+: "${TOOLS:=rsync rsyncf rclone nodh}"
 
 B=${BENCH_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/nodh-bench.XXXXXX")}
 mkdir -p "$B"
@@ -73,7 +74,7 @@ if [ "$free_mb" -lt "$need_mb" ]; then
   exit 1
 fi
 
-export HOME=$B/home RESTIC_PASSWORD=bench KOPIA_PASSWORD=bench
+export HOME=$B/home
 unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
 if [ "$WINDOWS" = 1 ]; then
   # Windows programs find their data through these, not HOME.
@@ -155,18 +156,6 @@ run_tool() { # workload tool rep
       measure "$w" rclone first "$r" -- rclone sync --local-no-check-updated "$s" "$d"
       measure "$w" rclone nochange "$r" -- rclone sync "$s" "$d"
       if [ "$r" = 1 ]; then mutate "$w"; measure "$w" rclone change1pct "$r" -- rclone sync "$s" "$d"; fi ;;
-    ditto) measure "$w" ditto first "$r" -- ditto --noclone "$s" "$d/x" ;;
-    cp) measure "$w" cp first "$r" -- cp -Rp "$s" "$d/x" ;;
-    restic)
-      restic init -r "$d/repo" >/dev/null 2>&1
-      measure "$w" restic first "$r" -- restic -r "$d/repo" backup -q "$s"
-      measure "$w" restic nochange "$r" -- restic -r "$d/repo" backup -q "$s"
-      if [ "$r" = 1 ]; then mutate "$w"; measure "$w" restic change1pct "$r" -- restic -r "$d/repo" backup -q "$s"; fi ;;
-    kopia)
-      kopia repository create filesystem --no-persist-credentials --path "$d/repo" >/dev/null 2>&1
-      measure "$w" kopia first "$r" -- kopia snapshot create "$s"
-      measure "$w" kopia nochange "$r" -- kopia snapshot create "$s"
-      if [ "$r" = 1 ]; then mutate "$w"; measure "$w" kopia change1pct "$r" -- kopia snapshot create "$s"; fi ;;
     *) echo "unknown tool: $t" >&2; exit 2 ;;
   esac
   if [ "$SMOKE" = 1 ]; then check_copy "$w" "$t"; fi
