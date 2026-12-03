@@ -12,6 +12,12 @@
 //! common choice, fullwidth look-alikes (`：`), collides with real Chinese and Japanese
 //! punctuation, so a restore could not tell the two apart.
 //!
+//! Windows also refuses the device names `CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9` and
+//! `LPT1`–`LPT9`, with any extension. Such a name gets an underscore after its base
+//! (`nul.txt` becomes `nul_.txt`), the choice that keeps the data and leaves a file
+//! Explorer can open. That step is one way: the catalog and the sidecar keep the real
+//! name, and a restore to macOS or Linux uses it.
+//!
 //! Only valid UTF-8 names are mapped. A name that is not UTF-8 cannot be written to
 //! NTFS or exFAT in any form, and leaving it alone keeps its bytes for the error report.
 
@@ -51,14 +57,35 @@ fn from_sfm(c: char) -> Option<char> {
     }
 }
 
-/// `name` with every character NTFS and exFAT refuse replaced by its SFM code point.
+/// The device names Windows reserves, matched against the part before the first `.`.
+const RESERVED: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// The length of `name`'s base if that base is a reserved device name.
+fn reserved_base_len(name: &str) -> Option<usize> {
+    let base = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
+    RESERVED
+        .iter()
+        .any(|r| r.eq_ignore_ascii_case(base))
+        .then_some(base.len())
+}
+
+/// `name` with every character NTFS and exFAT refuse replaced by its SFM code point, and
+/// a reserved device name given an underscore after its base.
 #[must_use]
 pub fn encode_name(name: &str) -> Cow<'_, str> {
     let needs_trailing = name.ends_with(' ') || name.ends_with('.');
-    if !needs_trailing && !name.chars().any(|c| to_sfm(c).is_some()) {
+    let reserved = reserved_base_len(name);
+    if !needs_trailing && reserved.is_none() && !name.chars().any(|c| to_sfm(c).is_some()) {
         return Cow::Borrowed(name);
     }
     let mut out: String = name.chars().map(|c| to_sfm(c).unwrap_or(c)).collect();
+    if let Some(len) = reserved {
+        // The base is ASCII, so `len` is a char boundary in `out` too.
+        out.insert(len, '_');
+    }
     if needs_trailing {
         let last = out.pop();
         out.push(match last {
@@ -166,5 +193,15 @@ mod tests {
                 .join("x\u{F029}")
         );
         assert_eq!(decode_path(&encoded), Path::new("q: one/two?/x."));
+    }
+
+    #[test]
+    fn a_reserved_device_name_gets_an_underscore_after_its_base() {
+        assert_eq!(encode_name("CON"), "CON_");
+        assert_eq!(encode_name("nul.txt"), "nul_.txt");
+        assert_eq!(encode_name("Com1.tar.gz"), "Com1_.tar.gz");
+        assert_eq!(encode_name("CONSOLE.txt"), "CONSOLE.txt");
+        assert_eq!(encode_name("COM10"), "COM10");
+        assert_eq!(encode_name("aux:1"), "aux:1".replace(':', "\u{F022}"));
     }
 }
