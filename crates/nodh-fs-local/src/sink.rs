@@ -1466,8 +1466,15 @@ mod tests {
                 staged.staged_name().to_owned()
             })
             .collect();
-        let shards: HashSet<_> = names.iter().map(|n| n.rsplit_once('/').unwrap().0).collect();
-        assert_eq!(shards.len(), 3, "three files went into one folder: {names:?}");
+        let shards: HashSet<_> = names
+            .iter()
+            .map(|n| n.rsplit_once('/').unwrap().0)
+            .collect();
+        assert_eq!(
+            shards.len(),
+            3,
+            "three files went into one folder: {names:?}"
+        );
         for name in &names {
             assert!(sink.staged_path(name).is_file(), "{name} is not staged");
         }
@@ -1475,7 +1482,10 @@ mod tests {
         let keep: HashSet<String> = [names[1].clone()].into_iter().collect();
         assert_eq!(sink.prune_staging(&keep).unwrap(), 2);
         assert!(!sink.staged_path(&names[0]).exists());
-        assert!(sink.staged_path(&names[1]).exists(), "the kept partial was deleted");
+        assert!(
+            sink.staged_path(&names[1]).exists(),
+            "the kept partial was deleted"
+        );
         assert!(!sink.staged_path(&names[2]).exists());
     }
 
@@ -1579,8 +1589,16 @@ mod tests {
         let staged = sink.begin(Path::new("a.txt")).unwrap();
         let (shard, file) = staged.staged_name().rsplit_once('/').unwrap();
         assert!(shard.starts_with("tmp/"), "got {}", staged.staged_name());
-        assert!(is_shard(&shard["tmp/".len()..]), "got {}", staged.staged_name());
-        assert!(file.starts_with("uuid-nightly-"), "got {}", staged.staged_name());
+        assert!(
+            is_shard(&shard["tmp/".len()..]),
+            "got {}",
+            staged.staged_name()
+        );
+        assert!(
+            file.starts_with("uuid-nightly-"),
+            "got {}",
+            staged.staged_name()
+        );
     }
 
     #[test]
