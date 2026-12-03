@@ -29,6 +29,7 @@ use crate::location_file;
 use crate::migrations::migrate;
 use crate::store::{files, flows};
 use nodh_core::{NodhError, Result, time};
+use nodh_os::{Current, Platform as _};
 use rusqlite::Connection;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -89,7 +90,7 @@ pub fn publish(conn: &Connection, dst_id: i64, stamp: &Stamp, dest_root: &Path) 
     // newest one turns out to be unreadable — but a second history level is a retention
     // policy, and this tool does not have one.
     if published.exists() {
-        std::fs::rename(&published, &backup).map_err(|e| {
+        Current::rename_replace(&published, &backup).map_err(|e| {
             // The export is already written by this point. Failing without clearing it
             // would leave `index.sqlite.new` on the drive for good — nothing else knows
             // that name, so nothing else would ever tidy it up.
@@ -98,7 +99,7 @@ pub fn publish(conn: &Connection, dst_id: i64, stamp: &Stamp, dest_root: &Path) 
         })?;
     }
 
-    std::fs::rename(&staged, &published).map_err(|e| {
+    Current::rename_replace(&staged, &published).map_err(|e| {
         discard(&staged);
         NodhError::destination_io(&published, e)
     })?;

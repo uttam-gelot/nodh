@@ -7,7 +7,9 @@ use std::fs::{File, OpenOptions};
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use windows_sys::Wdk::Storage::FileSystem::NtFlushBuffersFileEx;
-use windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION;
+use windows_sys::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION,
+};
 use windows_sys::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetVolumeInformationByHandleW, GetVolumeInformationW,
     LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
@@ -189,4 +191,41 @@ pub fn full_sync(path: &Path) -> Result<()> {
         .map_err(|e| NodhError::destination_io(&marker, e))?;
     file.sync_all()
         .map_err(|e| NodhError::destination_io(path, e))
+}
+
+/// The first wait between attempts; each later wait doubles.
+const FIRST_RETRY: std::time::Duration = std::time::Duration::from_millis(10);
+/// The total wait after which a busy file counts as failed.
+const RETRY_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Whether `err` is Windows refusing because another process holds the file open.
+fn is_busy(err: &std::io::Error) -> bool {
+    let code = err.raw_os_error();
+    code == i32::try_from(ERROR_ACCESS_DENIED).ok()
+        || code == i32::try_from(ERROR_SHARING_VIOLATION).ok()
+}
+
+/// Runs `op` until it succeeds, fails for a reason other than a busy file, or about two
+/// seconds of waits (10, 20, 40 ms and so on) have passed.
+///
+/// `ERROR_ACCESS_DENIED` is retried too, because that is what a rename over a file
+/// pending deletion returns. A file the user truly cannot change costs the full wait
+/// once, then fails with the real error.
+///
+/// # Errors
+///
+/// Returns the error of the last attempt.
+pub fn retry_while_busy<T>(mut op: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let mut delay = FIRST_RETRY;
+    let mut waited = std::time::Duration::ZERO;
+    loop {
+        match op() {
+            Err(err) if is_busy(&err) && waited < RETRY_BUDGET => {
+                std::thread::sleep(delay);
+                waited += delay;
+                delay = delay.saturating_mul(2);
+            }
+            other => return other,
+        }
+    }
 }

@@ -396,7 +396,7 @@ impl Sink for LocalSink {
             }
         }
 
-        fs::rename(&staged_path, &final_path)
+        Current::rename_replace(&staged_path, &final_path)
             .map_err(|e| NodhError::destination_io(&final_path, e))?;
 
         // Only now, on the published path — see `apply_after_publish` for why an ACL
@@ -494,7 +494,7 @@ impl Sink for LocalSink {
         let tmp = dir.join(format!("{SIDECAR_FILE}.tmp"));
         fs::write(&tmp, sidecar::encode(entries))
             .map_err(|e| NodhError::destination_io(&tmp, e))?;
-        fs::rename(&tmp, &path).map_err(|e| NodhError::destination_io(&path, e))
+        Current::rename_replace(&tmp, &path).map_err(|e| NodhError::destination_io(&path, e))
     }
 
     fn abort(&self, staged: StagedHandle) -> Result<()> {
