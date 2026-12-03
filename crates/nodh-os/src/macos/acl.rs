@@ -128,6 +128,13 @@ pub fn write_acl(path: &Path, text: &str) -> Result<()> {
 /// ACLs at all accepts this as a no-op.
 pub fn clear_acl(path: &Path) -> Result<()> {
     let c = c_path(path)?;
+    // Read before write, as rsync's `set_acl` does: most entries have no ACL, and
+    // reading one is cheaper than writing the empty one. Not skipped on the grounds
+    // that nodh just created the file: a new file inherits entries from a folder
+    // whose ACL says so, and clearing those is this function's job.
+    if has_no_acl(path, &c) {
+        return Ok(());
+    }
 
     // SAFETY: `acl_init` allocates a zero-entry ACL this function owns and frees below,
     // or returns NULL if it cannot.
@@ -151,6 +158,23 @@ pub fn clear_acl(path: &Path) -> Result<()> {
         return Err(NodhError::destination_io(path, err));
     }
     Ok(())
+}
+
+/// Whether the entry at `path` certainly has no extended ACL. Only the answer the
+/// system gives for exactly that, `ENOENT` on an entry that exists, counts. Any other
+/// failure is `false`, so the caller writes the empty ACL as it would without the check.
+fn has_no_acl(path: &Path, c: &std::ffi::CStr) -> bool {
+    // SAFETY: as in `read_acl`.
+    let acl = unsafe { acl_get_link_np(c.as_ptr(), ACL_TYPE_EXTENDED) };
+    if acl.is_null() {
+        let errno = std::io::Error::last_os_error().raw_os_error();
+        // `ENOENT` also means a missing entry. Then the write below fails and reports
+        // it, as it did before this check existed.
+        return errno == Some(libc::ENOENT) && std::fs::symlink_metadata(path).is_ok();
+    }
+    // SAFETY: `acl` is the live, non-NULL handle from the call above; its only free.
+    unsafe { acl_free(acl) };
+    false
 }
 
 #[cfg(test)]
@@ -214,5 +238,46 @@ mod tests {
         // A filesystem with no ACL support and a file that has none are both NULL from
         // `acl_get_link_np`, and neither is a reason to fail a backup.
         assert_eq!(read_acl(Path::new("/definitely/not/here")).unwrap(), None);
+    }
+
+    #[test]
+    fn clear_acl_removes_an_inherited_acl_from_a_new_file() {
+        // The case the read-before-write must not skip: nodh just created the file, and
+        // it still has an ACL, inherited from its folder.
+        let dir = std::env::temp_dir().join(format!("nodh-sys-inherit-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let ok = std::process::Command::new("chmod")
+            .arg("+a")
+            .arg("everyone allow read,file_inherit")
+            .arg(&dir)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        assert!(ok, "chmod +a failed");
+        let path = dir.join("new.txt");
+        fs::write(&path, b"x").unwrap();
+        assert!(
+            read_acl(&path).unwrap().is_some(),
+            "the file inherited no ACL"
+        );
+
+        clear_acl(&path).unwrap();
+        assert_eq!(read_acl(&path).unwrap(), None);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn only_an_existing_entry_without_an_acl_skips_the_clear() {
+        let path = std::env::temp_dir().join(format!("nodh-sys-noacl-{}.txt", std::process::id()));
+        fs::write(&path, b"x").unwrap();
+        assert!(has_no_acl(&path, &c_path(&path).unwrap()));
+        clear_acl(&path).unwrap();
+
+        // A missing entry also reads as `ENOENT`, but it is not skipped: the write
+        // reports it, as it did before the check.
+        let missing = Path::new("/definitely/not/here");
+        assert!(!has_no_acl(missing, &c_path(missing).unwrap()));
+        assert!(clear_acl(missing).is_err());
+        fs::remove_file(&path).ok();
     }
 }

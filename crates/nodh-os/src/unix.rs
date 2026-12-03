@@ -228,6 +228,15 @@ pub fn try_lock_exclusive(file: &std::fs::File, path: &Path) -> Result<bool> {
 /// ordinary outcome on exFAT, and is handled by offloading rather than by failing the
 /// file.
 pub fn set_owner(path: &Path, uid: u32, gid: u32) -> Result<()> {
+    // Read before write, as rsync's `set_file_attrs` does. A file nodh just created
+    // already belongs to the user running it, which is the usual source owner too, and
+    // `lstat` is a read where `lchown` is a journaled write.
+    if let Ok(md) = std::fs::symlink_metadata(path)
+        && md.uid() == uid
+        && md.gid() == gid
+    {
+        return Ok(());
+    }
     let c = c_path(path)?;
     // SAFETY: `c` is a valid NUL-terminated string that outlives the call, and `lchown`
     // writes nothing through it.
