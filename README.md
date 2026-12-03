@@ -274,6 +274,8 @@ that Finder can read.
   and copies no bytes.
 - The results come from one machine, with source and destination on one SSD. A USB
   drive gives different numbers.
+- For Linux and Windows, the manual **Bench** workflow in GitHub Actions runs the same
+  script. It runs every tool in one VM, so compare tools within one run only.
 
 The raw results, with CPU time and peak memory for each run, are in
 [docs/benchmarks/](docs/benchmarks/).

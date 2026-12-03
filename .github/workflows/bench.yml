@@ -1,0 +1,112 @@
+name: Bench
+
+# Copy benchmark of nodh against rsync, rclone, cp, restic and kopia, run by hand.
+# One run uses one OS, and every tool runs in that same VM one after the other, so the
+# numbers in one run compare fairly. Numbers from different runs or OSes do not: hosted
+# runners share hardware. macOS numbers come from a local run of scripts/bench/run.sh.
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: OS to run on
+        type: choice
+        options: [linux, windows]
+        default: linux
+      mode:
+        description: smoke (500 files, checks the setup) or full (50,000 small files + 4 x 1 GiB, 2 reps)
+        type: choice
+        options: [smoke, full]
+        default: smoke
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  bench:
+    name: bench (${{ inputs.os }}, ${{ inputs.mode }})
+    runs-on: ${{ inputs.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      BENCH_KEEP: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The full run needs about 12 GB. The Linux runner starts with less free space
+      # than that, and these preinstalled SDKs are not used here.
+      - if: runner.os == 'Linux' && inputs.mode == 'full'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      # Bash on Windows needs /d/a/... paths, so convert RUNNER_TEMP once here.
+      - name: Set paths
+        run: |
+          tmp=$RUNNER_TEMP exe=
+          if [ "$RUNNER_OS" = Windows ]; then tmp=$(cygpath -u "$tmp") exe=.exe; fi
+          {
+            echo "BENCH_DIR=$tmp/bench"
+            echo "BENCH_BIN=$tmp/bench-bin"
+            echo "NODH=$PWD/target/release/nodh$exe"
+          } >> "$GITHUB_ENV"
+
+      - run: cargo build --release -p nodh-cli
+
+      - run: |
+          scripts/bench/install-tools.sh ${{ inputs.os }} "$BENCH_BIN"
+          if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$BENCH_BIN"; else echo "$BENCH_BIN"; fi >> "$GITHUB_PATH"
+
+      - name: Record versions
+        run: |
+          mkdir -p "$BENCH_DIR"
+          {
+            echo "runner: $ImageOS $ImageVersion, $(uname -sm)"
+            "$NODH" --version
+            if command -v rsync >/dev/null; then rsync --version | head -n 1; fi
+            rclone version | head -n 1
+            restic version
+            kopia --version
+          } | tee "$BENCH_DIR/versions.txt"
+
+      - name: Run
+        run: |
+          if [ "${{ inputs.mode }}" = smoke ]; then
+            TOOLS="nodh rsync rclone cp restic kopia" scripts/bench/run.sh --smoke
+          else
+            scripts/bench/run.sh
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          [ -f "$BENCH_DIR/results.csv" ] || exit 0
+          {
+            echo "## Bench: ${{ inputs.os }}, ${{ inputs.mode }}"
+            echo
+            echo "Median wall-clock seconds, lower is better. Compare tools within this run only."
+            echo
+            python -I scripts/bench/summary.py "$BENCH_DIR/results.csv"
+            echo '```'
+            cat "$BENCH_DIR/versions.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ inputs.os }}-${{ inputs.mode }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/bench/results.csv
+            ${{ runner.temp }}/bench/versions.txt
+            ${{ runner.temp }}/bench/logs/
+          if-no-files-found: ignore
