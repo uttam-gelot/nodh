@@ -454,10 +454,25 @@ mod tests {
         )
     }
 
-    /// Whatever is sitting in the staging directory.
+    /// The files sitting in the staging directory, inside its subfolders or directly
+    /// in it.
     fn staged(sink: &LocalSink) -> Vec<PathBuf> {
-        std::fs::read_dir(sink.tmp_dir())
-            .map(|d| d.flatten().map(|e| e.path()).collect())
+        files_under(&sink.tmp_dir())
+    }
+
+    fn files_under(dir: &Path) -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .map(|d| {
+                d.flatten()
+                    .flat_map(|e| {
+                        if e.path().is_dir() {
+                            files_under(&e.path())
+                        } else {
+                            vec![e.path()]
+                        }
+                    })
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -512,9 +527,7 @@ mod tests {
         assert_eq!(err.exit_code(), 3, "{err}");
 
         assert!(!sink.data_path(Path::new("a.txt")).exists());
-        let staged: Vec<_> = std::fs::read_dir(sink.tmp_dir())
-            .map(|d| d.flatten().collect())
-            .unwrap_or_default();
+        let staged = staged(&sink);
         assert!(staged.is_empty(), "left {staged:?} behind");
     }
 
