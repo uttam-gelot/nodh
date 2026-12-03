@@ -16,7 +16,7 @@ it against the original. Use the desktop app, the command line, or ask your AI t
 All three use the same engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform: macOS | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](#requirements)
+[![Platform: macOS | Linux | Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#requirements)
 [![Rust 1.88+](https://img.shields.io/badge/Rust-1.88%2B-orange?logo=rust)](https://www.rust-lang.org/)
 [![Desktop: Tauri v2](https://img.shields.io/badge/desktop-Tauri%20v2-24c8db?logo=tauri)](apps/desktop)
 
@@ -47,7 +47,7 @@ All three use the same engine.
 
 ## What is nodh?
 
-nodh is a backup tool for macOS and Linux. It makes a mirror of one place in a different place.
+nodh is a backup tool for macOS, Linux and Windows. It makes a mirror of one place in a different place.
 The mirror holds **plain files** with their permissions, timestamps, extended attributes
 and ACLs. nodh records what it copied, so the next run copies only what changed.
 
@@ -64,7 +64,7 @@ metadata, and the restore is to open the folder.
 - **On a Mac:** open the drive in Finder.
 - **On a Windows PC, Linux, an iPad or a phone:** format the drive as exFAT, and any
   device that reads exFAT can open the backup. nodh keeps what exFAT cannot store (such
-  as ACLs) in a sidecar, so a restore to a Mac puts it back.
+  as ACLs) in a sidecar, so a restore to the original system puts it back.
 - **In an S3 bucket:** open it with the provider's web console or any S3 client.
 
 A mirror has a cost. It cannot pack small files together, so the first copy of many
@@ -85,30 +85,66 @@ exchange, you can read the backup without nodh.
 - **Script authors.** Each read command can write JSON. Each run can write a stream of
   JSON events. Each type of failure has its own exit code.
 
-nodh is not the correct tool if you need encryption, earlier versions of a file,
-deduplication across machines, or a tool that runs on Windows. Keep a second
-backup with history next to nodh.
+nodh is not the correct tool if you need encryption, earlier versions of a file, or
+deduplication across machines. nodh is also not protection against ransomware: a
+mirror has no history, so the next backup copies encrypted files over the good ones.
+Keep a second backup with history next to nodh.
 
 ## Quick Start
 
-**Command line:**
+This is an early release. Expect some issues, and please
+[report them](https://github.com/uttam-gelot/nodh/issues).
+
+**Install the command-line tool.** On macOS or Linux:
 
 ```bash
-git clone git@github.com:uttam-gelot/nodh.git && cd nodh
-cargo build --release
-./target/release/nodh location add ~/Documents --name docs
-./target/release/nodh location add /Volumes/MyHDD --name hdd
-./target/release/nodh flow add --from docs --to hdd --name nightly
-./target/release/nodh backup nightly
+curl -fsSL https://github.com/uttam-gelot/nodh/releases/latest/download/install.sh | sh
 ```
 
-**Desktop app** (needs [Bun](https://bun.sh) and the
+The script puts `nodh` in `~/.local/bin` and checks the download against the
+release's `SHA256SUMS`. Add `-s -- --app` after `sh` to install the desktop app on a
+Mac as well. On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/uttam-gelot/nodh/releases/latest/download/install.ps1 | iex
+```
+
+**Back up a folder:**
+
+```bash
+nodh location add ~/Documents --name docs
+nodh location add /Volumes/MyHDD --name hdd
+nodh flow add --from docs --to hdd --name nightly
+nodh backup nightly
+```
+
+**Desktop app.** Download it from the
+[latest release](https://github.com/uttam-gelot/nodh/releases/latest):
+
+| System | File |
+|---|---|
+| macOS (Apple silicon and Intel) | `Nodh-universal.dmg` |
+| Linux | `Nodh-linux-<arch>.AppImage` or `Nodh-linux-<arch>.deb` |
+| Windows x64 | `Nodh-windows-x86_64-setup.exe` |
+
+The app is not signed with a paid certificate yet, so your system asks before it
+opens it the first time:
+
+- **macOS:** drag Nodh to Applications and open it. When macOS blocks it, go to
+  **System Settings › Privacy & Security** and click **Open Anyway**. Or run
+  `xattr -dr com.apple.quarantine /Applications/Nodh.app`. The `install.sh --app`
+  line above needs neither step.
+- **Windows:** when SmartScreen shows "Windows protected your PC", click
+  **More info**, then **Run anyway**.
+
+**Build from source** (needs Rust 1.88 or newer; the app also needs
+[Bun](https://bun.sh) and the
 [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)):
 
 ```bash
-cd apps/desktop
-bun install
-bun run tauri:dev      # or: bun run tauri:build for a .app bundle
+git clone https://github.com/uttam-gelot/nodh.git && cd nodh
+cargo build --release -p nodh-cli      # the CLI is target/release/nodh
+cd apps/desktop && bun install && bun run tauri:build
 ```
 
 The CLI and the app use the same catalog. A flow that you make in one also appears in
@@ -158,8 +194,7 @@ you to the guide.
 | **Browse** | Search all files that nodh tracks in all flows, with tags and notes. |
 | **Settings** | Theme, backup defaults, retention, S3 credential prefixes, and the command-line tool. |
 
-The app does not run the scheduled full verify by itself yet. The app is not signed or
-notarized, so build it on your Mac with `bun run tauri:build`.
+The app does not run the scheduled full verify by itself yet.
 
 ## Feature comparison
 
@@ -180,7 +215,7 @@ notarized, so build it on your Mac with `bun run tauri:build`.
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
 | Desktop app | Yes | No | No | No | Yes |
 | MCP server for AI tools | [Yes](#use-with-ai-tools) | No | Partial, third-party | Partial, third-party | No |
-| Platforms | macOS, Linux | Most | Most | Most | Most |
+| Platforms | macOS, Linux, Windows | Most | Most | Most | Most |
 
 The nodh column comes from the code in this repository. The other columns come from
 the documentation of each tool. If a cell is wrong, please open an issue.
@@ -284,10 +319,10 @@ The server opens no network port. It uses the same catalog as the `nodh` command
 
 The `nodh` binary must be on your `PATH`, or you must give its full path below. If you
 installed only the desktop app, open **Settings › General › Command-line tool** and click
-**Install**. The app links its own copy of `nodh` at `~/.local/bin/nodh`. The macOS
-app and the Linux `.deb` package offer this. The Linux AppImage does not, so build or
-install `nodh` on its own. Add
-`~/.local/bin` to your `PATH` if your shell does not find `nodh`.
+**Install**. On macOS and with the Linux `.deb` package, the app links its own copy of
+`nodh` at `~/.local/bin/nodh`. Add `~/.local/bin` to your `PATH` if your shell does not
+find `nodh`. On Windows, the app adds its own folder to your user `PATH`. Open a new
+terminal after you install. The Linux AppImage cannot do this, so use `install.sh`.
 
 **Claude Code:**
 
@@ -295,8 +330,9 @@ install `nodh` on its own. Add
 claude mcp add nodh -- nodh mcp
 ```
 
-**Claude Desktop:** add this to
-`~/Library/Application Support/Claude/claude_desktop_config.json`, then restart the app.
+**Claude Desktop:** add this to `claude_desktop_config.json`, then restart the app.
+The file is in `~/Library/Application Support/Claude/` on macOS and in
+`%APPDATA%\Claude\` on Windows.
 
 ```json
 {
@@ -355,15 +391,36 @@ To check the copies right after a backup, run `nodh verify <flow>`. The
 
 ## Requirements
 
-- macOS or Linux.
-  - On macOS, nodh keeps BSD flags, the creation time and ACLs, and makes APFS clones.
+- macOS, Linux (x86_64 or ARM64) or Windows (x64).
+  - On macOS, nodh makes APFS clones. It keeps the catalog in
+    `~/Library/Application Support/nodh`.
   - On Linux, nodh makes reflink clones on Btrfs and XFS and copies on other
-    filesystems. Linux has no BSD flags and no settable creation time, so nodh records
-    neither. It keeps the catalog in `$XDG_DATA_HOME/nodh` (default
+    filesystems. It keeps the catalog in `$XDG_DATA_HOME/nodh` (default
     `~/.local/share/nodh`) and finds drives under `/media`, `/run/media` and `/mnt`.
-- Rust 1.88 or newer. Install it with `rustup`.
-- For the desktop app: [Bun](https://bun.sh) and the
+  - On Windows, nodh keeps the catalog in `%LOCALAPPDATA%\nodh`. To back up
+    symlinks, turn on Developer Mode or run as administrator. nodh skips OneDrive
+    files that are online-only and not on the disk.
+- To build from source: Rust 1.88 or newer. For the desktop app, also
+  [Bun](https://bun.sh) and the
   [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+### What each system keeps
+
+nodh records all of this metadata in its catalog. A restore puts back what the target
+system and filesystem can hold, and warns about the rest. The catalog keeps the rest,
+so a later restore to a system that can hold it puts it back.
+
+| Metadata | macOS | Linux | Windows |
+|---|---|---|---|
+| Modification time | Yes | Yes | Yes |
+| Creation time | Yes | No, Linux cannot set it | Yes |
+| Permissions | Yes | Yes | Read-only flag only |
+| Owner and group | As root only | As root only | No |
+| Extended attributes | Yes | Yes, with POSIX ACLs | No |
+| macOS ACLs | Yes | No | No |
+| BSD file flags | Yes | No | No |
+| Windows attributes | No | No | Yes |
+| Symlinks | Yes | Yes | With Developer Mode |
 
 All environment variables are optional. See `.env.example`.
 
@@ -384,7 +441,7 @@ The roadmap lists the work that is not done yet. The list is not in a fixed orde
   destination. Finder opens the files as usual. exFAT drives and S3 do not support this.
 - [ ] **Scheduled full verify in the app.** The app runs the full verify by itself.
 - [ ] **Signed builds.** Signed and notarized desktop builds.
-- [ ] **Easy install.** A Homebrew formula and prebuilt binaries for each release.
+- [ ] **Homebrew.** A Homebrew formula and cask.
 
 ## Contributing
 
