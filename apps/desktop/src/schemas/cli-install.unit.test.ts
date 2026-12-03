@@ -6,6 +6,7 @@ describe("cliInstallStatusSchema", () => {
   it("accepts a native status", () => {
     const status = {
       state: "installed",
+      method: "symlink",
       link_path: "/Users/me/.local/bin/nodh",
       bin_dir: "/Users/me/.local/bin",
     };

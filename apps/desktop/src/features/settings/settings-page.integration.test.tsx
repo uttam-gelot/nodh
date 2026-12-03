@@ -96,7 +96,12 @@ vi.mock("@/app/queries", () => ({
     isPending: false,
   }),
   useCliInstallStatus: () => ({
-    data: { state: "unavailable", link_path: "/Users/me/.local/bin/nodh", bin_dir: "" },
+    data: {
+      state: "unavailable",
+      method: "symlink",
+      link_path: "/Users/me/.local/bin/nodh",
+      bin_dir: "",
+    },
     isPending: false,
     isError: false,
   }),

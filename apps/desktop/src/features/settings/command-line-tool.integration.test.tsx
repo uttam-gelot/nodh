@@ -16,7 +16,12 @@ vi.mock("@/app/queries", () => ({
 }));
 
 function cliStatus(state: CliState): CliInstallStatus {
-  return { state, link_path: "/Users/me/.local/bin/nodh", bin_dir: "/Users/me/.local/bin" };
+  return {
+    state,
+    method: "symlink",
+    link_path: "/Users/me/.local/bin/nodh",
+    bin_dir: "/Users/me/.local/bin",
+  };
 }
 
 afterEach(() => {
@@ -68,6 +73,21 @@ describe("CommandLineToolSetting", () => {
 
     expect(within(r).getByText(/cannot link the command-line tool/)).toBeTruthy();
     expect(within(r).queryByRole("button")).toBeNull();
+  });
+
+  it("describes adding the app folder to PATH on Windows", () => {
+    status = queryResult<CliInstallStatus | undefined>({
+      state: "not_installed",
+      method: "user_path",
+      link_path: "C:\\Users\\me\\AppData\\Local\\Nodh\\nodh.exe",
+      bin_dir: "C:\\Users\\me\\AppData\\Local\\Nodh",
+    });
+    const r = row();
+
+    expect(
+      within(r).getByText(/Adds C:\\Users\\me\\AppData\\Local\\Nodh, which holds the nodh tool/),
+    ).toBeTruthy();
+    expect(within(r).getByRole("button", { name: "Install" })).toBeTruthy();
   });
 
   it("shows the native message when the install fails", () => {
