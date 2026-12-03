@@ -29,7 +29,10 @@ use crate::{
     state::AppState,
 };
 use nodh_core::NodhError;
+// Relative paths go to the UI with `/` on every OS: the UI splits on it to build
+// folders and breadcrumbs, and a path it sends back parses the same on Windows.
 use nodh_core::meta::{EntryKind, FileState};
+use nodh_core::slash_path::to_slash_lossy;
 use nodh_engine::backup::{Action, Event, Observer, Progress, Summary};
 use nodh_engine::delete_source as delete_source_engine;
 use nodh_engine::devices::Marker;
@@ -523,7 +526,7 @@ fn folder_total_sizes(
     let mut sizes = HashMap::new();
 
     for folder in rows.iter().filter(|row| row.kind == EntryKind::Dir) {
-        let folder_path = folder.rel_path.display().to_string();
+        let folder_path = to_slash_lossy(&folder.rel_path).into_owned();
         let descendants = nodh_index::store::files::list(
             connection,
             folder.flow_id,
@@ -550,7 +553,7 @@ fn browse_file_entry(
     notes_by_file: &HashMap<i64, String>,
     row: nodh_index::FileRow,
 ) -> BrowseFileEntry {
-    let path = row.rel_path.display().to_string();
+    let path = to_slash_lossy(&row.rel_path).into_owned();
     let name = row
         .rel_path
         .file_name()
@@ -561,7 +564,7 @@ fn browse_file_entry(
         .rel_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
-        .map(|parent| parent.display().to_string())
+        .map(|parent| to_slash_lossy(parent).into_owned())
         .unwrap_or_default();
     let flow_name = flow_names
         .get(&row.flow_id)
@@ -658,7 +661,7 @@ impl Observer for PreviewObserver {
         match event {
             Event::Entry { action, entry } => {
                 let preview = CheckChangesEntry {
-                    path: entry.rel_path.display().to_string(),
+                    path: to_slash_lossy(&entry.rel_path).into_owned(),
                     kind: Some(entry_kind_label(entry.kind).to_owned()),
                     bytes: (entry.kind == EntryKind::File).then_some(entry.meta.size),
                 };
@@ -673,14 +676,14 @@ impl Observer for PreviewObserver {
             }
             Event::Deleted { rel_path } => {
                 self.gone_from_source.push(CheckChangesEntry {
-                    path: rel_path.display().to_string(),
+                    path: to_slash_lossy(rel_path).into_owned(),
                     kind: None,
                     bytes: None,
                 });
             }
             Event::Failed { rel_path, error } => {
                 self.failed += 1;
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 if path.is_empty() {
                     self.warnings.push(desktop_message(error));
                 } else {
@@ -774,7 +777,7 @@ impl Observer for BackupObserver {
                 self.emit_phase("Preparing", Progress::default(), true);
             }
             Event::Entry { entry, .. } => {
-                self.current_path = Some(entry.rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(&entry.rel_path).into_owned());
             }
             Event::Progress(progress) => {
                 let phase = if progress.total_known {
@@ -790,10 +793,10 @@ impl Observer for BackupObserver {
                 rel_path,
                 bytes_done: _,
             } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
             }
             Event::Failed { rel_path, error } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 if !path.is_empty() {
                     self.failed_paths.push(path);
                 }
@@ -914,10 +917,10 @@ impl verify_engine::Observer for VerifyObserver {
                 self.emit_progress("Preparing", 0, 0, 0, 0, true);
             }
             verify_engine::Event::Verified { rel_path } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
             }
             verify_engine::Event::Mismatched { rel_path } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 self.current_path = Some(path.clone());
                 self.issues.push(VerifyIssue {
                     path,
@@ -926,7 +929,7 @@ impl verify_engine::Observer for VerifyObserver {
                 });
             }
             verify_engine::Event::Missing { rel_path } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 self.current_path = Some(path.clone());
                 self.issues.push(VerifyIssue {
                     path,
@@ -1062,20 +1065,20 @@ impl prune_engine::Observer for PruneObserver {
                 self.emit_progress("Preparing cleanup", true);
             }
             prune_engine::Event::Pruned { rel_path, bytes } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
                 self.pruned += 1;
                 self.bytes_freed = self.bytes_freed.saturating_add(*bytes);
                 self.emit_progress("Removing destination copies", false);
             }
             prune_engine::Event::SkippedStale { rel_path } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
                 self.warnings.push(format!(
                     "{} was skipped because it is no longer eligible.",
                     rel_path.display()
                 ));
             }
             prune_engine::Event::Failed { rel_path, reason } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 self.current_path = Some(path.clone());
                 if !path.is_empty() {
                     self.failed_paths.push(path);
@@ -1193,13 +1196,13 @@ impl delete_source_engine::Observer for DeleteSourceObserver {
                 self.emit_progress("Preparing source cleanup", true);
             }
             delete_source_engine::Event::Deleted { rel_path, bytes } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
                 self.deleted += 1;
                 self.bytes_freed = self.bytes_freed.saturating_add(*bytes);
                 self.emit_progress("Removing source files", false);
             }
             delete_source_engine::Event::SkippedStale { rel_path } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 self.current_path = Some(path.clone());
                 self.kept.push(KeptFile {
                     path,
@@ -1207,7 +1210,7 @@ impl delete_source_engine::Observer for DeleteSourceObserver {
                 });
             }
             delete_source_engine::Event::DestinationNotSafe { rel_path, reason } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 self.current_path = Some(path.clone());
                 self.kept.push(KeptFile {
                     path,
@@ -1215,7 +1218,7 @@ impl delete_source_engine::Observer for DeleteSourceObserver {
                 });
             }
             delete_source_engine::Event::Failed { rel_path, reason } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 self.current_path = Some(path.clone());
                 if !path.is_empty() {
                     self.failed_paths.push(path);
@@ -1304,24 +1307,24 @@ impl reindex_engine::Observer for ReindexObserver {
                 self.emit_progress("Reading the destination", false);
             }
             reindex_engine::Event::SeededFromSnapshot { rel_path } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
                 self.processed += 1;
                 self.emit_progress("Rebuilding from the drive's snapshot", false);
             }
             reindex_engine::Event::Reconstructed { rel_path, .. } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
                 self.processed += 1;
                 self.emit_progress("Reconstructing from the destination", false);
             }
             reindex_engine::Event::SkippedForeign { rel_path } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
                 self.warnings.push(format!(
                     "{} was skipped: not a file, directory, or symlink.",
                     rel_path.display()
                 ));
             }
             reindex_engine::Event::Failed { rel_path, reason } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 self.current_path = Some(path.clone());
                 if !path.is_empty() {
                     self.failed_paths.push(path);
@@ -1409,23 +1412,23 @@ impl restore_engine::Observer for RestoreObserver {
             restore_engine::Event::Restored {
                 rel_path, bytes, ..
             } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
                 self.restored += 1;
                 self.bytes_restored = self.bytes_restored.saturating_add(*bytes);
                 self.emit_progress("Restoring", false);
             }
             restore_engine::Event::Skipped { rel_path, reason } => {
-                self.current_path = Some(rel_path.display().to_string());
+                self.current_path = Some(to_slash_lossy(rel_path).into_owned());
                 self.warnings
                     .push(format!("{}: {reason}", rel_path.display()));
             }
             restore_engine::Event::Mismatched { rel_path } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 self.current_path = Some(path.clone());
                 self.failed_paths.push(path);
             }
             restore_engine::Event::Failed { rel_path, reason } => {
-                let path = rel_path.display().to_string();
+                let path = to_slash_lossy(rel_path).into_owned();
                 self.current_path = Some(path.clone());
                 if !path.is_empty() {
                     self.failed_paths.push(path);
@@ -2042,7 +2045,7 @@ pub fn preview_prune(input: PreviewPruneRequest) -> Result<PrunePreview, AppErro
         .iter()
         .take(PRUNE_PREVIEW_LIMIT)
         .map(|candidate| PruneCandidate {
-            path: candidate.rel_path.display().to_string(),
+            path: to_slash_lossy(&candidate.rel_path).into_owned(),
             bytes: candidate.size,
         })
         .collect();
@@ -2345,7 +2348,7 @@ pub fn preview_delete_source(
         .iter()
         .take(DELETE_SOURCE_PREVIEW_LIMIT)
         .map(|candidate| DeleteSourceCandidate {
-            path: candidate.rel_path.display().to_string(),
+            path: to_slash_lossy(&candidate.rel_path).into_owned(),
             bytes: candidate.size,
         })
         .collect();
