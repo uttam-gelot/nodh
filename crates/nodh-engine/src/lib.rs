@@ -25,6 +25,7 @@ pub mod flows;
 pub mod host;
 pub mod locations;
 pub mod ls;
+pub mod meta_report;
 pub mod notes;
 pub mod prune;
 pub mod reconcile;
