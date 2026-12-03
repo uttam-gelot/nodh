@@ -35,6 +35,10 @@
     "targets": "all",
     "category": "Utility",
     "shortDescription": "Backups that open anywhere",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser" }
+    },
     "linux": {
       "deb": {
         "section": "utils"
