@@ -1,6 +1,9 @@
 :root {
   font-family:
     ui-sans-serif,
+    /* Windows 11's UI face. Listed before system-ui, which WebView2 maps to the older
+       Segoe UI. macOS and Linux do not have it and skip it. */
+    "Segoe UI Variable Text",
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
