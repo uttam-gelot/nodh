@@ -88,14 +88,19 @@ import { Skeleton, SkeletonList } from "@/components/ui/skeleton";
 type FlowDetailTab = "overview" | "files" | "changes" | "runs" | "settings";
 
 /** Restore is the reason a backup exists, so it sits beside Back Up rather than in More. */
-/** The header badge. A live run wins over the stored status of the last run. */
+/**
+ * The header badge. A live run wins over the stored status of the last run. An
+ * unreachable Location reads "Cannot back up": the Location card already names the
+ * drive state, and the Next action panel says how to fix it.
+ */
 function FlowHeaderStatus({ flow }: { flow: FlowSummary }) {
   const running = Boolean(useBackupOperation(flow.id).active);
   const status = getFlowStatus(flow);
-  return running ? (
-    <StatusBadge tone="running">Running</StatusBadge>
-  ) : (
-    <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+  if (running) return <StatusBadge tone="running">Running</StatusBadge>;
+  return (
+    <StatusBadge tone={status.tone}>
+      {status.tone === "missing" ? "Cannot back up" : status.label}
+    </StatusBadge>
   );
 }
 
@@ -250,6 +255,21 @@ function runSummary(run: FlowRunSummary) {
   return `${run.files.toLocaleString()} entries processed, ${formatBytes(run.bytes)} touched.`;
 }
 
+/**
+ * Why a failed run failed, for the run history. Backups record the error that stopped
+ * them, or how many files could not be copied. Runs recorded before that have neither.
+ */
+function runFailureReason(run: FlowRunSummary) {
+  const error = textSummary(run, "error");
+  if (error) return error;
+  const failed = numericSummary(run, "failed");
+  if (run.kind === "backup" && failed > 0) {
+    const files = failed === 1 ? "1 file" : `${failed.toLocaleString()} files`;
+    return `${files} could not be copied. Filter the Files tab by Failed to see why.`;
+  }
+  return "nodh did not record why this run failed. Run it again to see the error.";
+}
+
 function LocationBlock({ title, location }: { title: string; location: LocationSummary }) {
   const reachable = location.reachability === "reachable";
 
@@ -328,7 +348,7 @@ function OverviewTab({
               {running
                 ? "You can leave this page. The backup keeps running."
                 : status.tone === "missing"
-                  ? "Fix the Location below before the next backup."
+                  ? "Fix the Location above before the next backup."
                   : "Run this Flow manually after reviewing its source and destination."}
             </p>
           </div>
@@ -523,6 +543,9 @@ function RunsTab({ flow, active }: { flow: FlowSummary; active: boolean }) {
                   <div>
                     <strong>{runKindLabel(run.kind)}</strong>
                     <p>{runSummary(run)}</p>
+                    {run.status === "failed" ? (
+                      <p className="flow-runs__failure">{runFailureReason(run)}</p>
+                    ) : null}
                   </div>
                   <StatusBadge tone={runStatusTone(run.status)}>
                     {runStatusLabel(run.status)}
