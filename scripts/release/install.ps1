@@ -35,14 +35,39 @@ function Get-Archive {
     }
     $name = "nodh-$(Get-Target).zip"
     if ($Version -eq "") {
-        $url = "https://github.com/$Repo/releases/latest/download/$name"
+        $base = "https://github.com/$Repo/releases/latest/download"
     } else {
-        $url = "https://github.com/$Repo/releases/download/v$Version/$name"
+        $base = "https://github.com/$Repo/releases/download/v$Version"
     }
     $dest = Join-Path ([System.IO.Path]::GetTempPath()) $name
-    Write-Host "Downloading $url"
-    Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing
+    Write-Host "Downloading $base/$name"
+    Invoke-WebRequest -Uri "$base/$name" -OutFile $dest -UseBasicParsing
+    Assert-Checksum $dest $name "$base/SHA256SUMS"
     return $dest
+}
+
+# Stops unless the SHA-256 of $file matches the line for $name in the release's
+# SHA256SUMS. A damaged or replaced download is never installed.
+function Assert-Checksum([string]$file, [string]$name, [string]$sumsUrl) {
+    $sums = (Invoke-WebRequest -Uri $sumsUrl -UseBasicParsing).Content
+    if ($sums -is [byte[]]) {
+        $sums = [System.Text.Encoding]::UTF8.GetString($sums)
+    }
+    $want = $null
+    foreach ($line in $sums -split "`n") {
+        $parts = $line.Trim() -split "\s+"
+        if ($parts.Count -eq 2 -and $parts[1].TrimStart("*") -eq $name) {
+            $want = $parts[0]
+        }
+    }
+    if ($null -eq $want) {
+        throw "SHA256SUMS has no line for $name."
+    }
+    $got = (Get-FileHash -Algorithm SHA256 -Path $file).Hash
+    if ($got -ne $want) {
+        Remove-Item -Force $file
+        throw "$name does not match its SHA-256. Try again."
+    }
 }
 
 function Add-ToUserPath([string]$dir) {
