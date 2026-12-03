@@ -544,7 +544,7 @@ fn folder_total_sizes(
 
 fn browse_file_entry(
     flow_names: &HashMap<i64, String>,
-    flow_destinations: &HashMap<i64, PathBuf>,
+    flow_destinations: &HashMap<i64, &nodh_engine::flows::FlowDetail>,
     folder_sizes: &HashMap<(i64, String), u64>,
     tags_by_file: &HashMap<i64, Vec<String>>,
     notes_by_file: &HashMap<i64, String>,
@@ -573,7 +573,7 @@ fn browse_file_entry(
         .unwrap_or(row.meta.size);
     let destination_path = flow_destinations
         .get(&row.flow_id)
-        .map(|root| root.join(&row.rel_path));
+        .map(|detail| detail.dest_path(&row.rel_path));
     let destination_reachable = destination_path
         .as_ref()
         .is_some_and(|candidate| candidate.exists());
@@ -4257,10 +4257,10 @@ pub fn browse_files(
         .iter()
         .map(|detail| (detail.id, detail.flow.name.clone()))
         .collect();
-    let flow_destinations: HashMap<i64, PathBuf> = flows
+    let flow_destinations: HashMap<i64, &nodh_engine::flows::FlowDetail> = flows
         .iter()
         .filter(|detail| matches!(detail.dst.kind, nodh_core::LocationKind::Local))
-        .map(|detail| (detail.id, detail.dest_root()))
+        .map(|detail| (detail.id, detail))
         .collect();
     if let Some(flow_id) = input.flow_id
         && !flow_names.contains_key(&flow_id)
@@ -4448,7 +4448,7 @@ pub fn reveal_file_in_destination(input: RevealFileRequest) -> Result<(), AppErr
         });
     }
 
-    let destination_path = detail.dest_root().join(&row.rel_path);
+    let destination_path = detail.dest_path(&row.rel_path);
     if !destination_path.exists() {
         return Err(AppError::Catalog {
             message: format!(
