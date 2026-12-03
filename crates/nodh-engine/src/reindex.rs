@@ -197,7 +197,7 @@ pub fn run(
     let dest_source = LocalSource::new();
     let mut walked: HashMap<PathBuf, nodh_core::Entry> = HashMap::new();
     for walked_entry in dest_source.walk(&dest_root, &nodh_core::ScanCfg::default()) {
-        let entry = match walked_entry {
+        let mut entry = match walked_entry {
             Ok(entry) => entry,
             Err(e) => {
                 summary.failed += 1;
@@ -218,6 +218,9 @@ pub fn run(
             });
             continue;
         }
+        // The catalog holds the original names. On a drive that needed the SFM mapping,
+        // the walk sees the mapped ones.
+        entry.rel_path = detail.dst.caps.from_disk(&entry.rel_path).into_owned();
         walked.insert(entry.rel_path.clone(), entry);
     }
 
@@ -323,7 +326,7 @@ fn resolve_meta(
     source: &dyn Source,
     src_root: &Path,
     dest_root: &Path,
-    native: bool,
+    dest_caps: &LocationCaps,
     allow_unreachable_source: bool,
     rel_path: &Path,
     entry: &nodh_core::Entry,
@@ -345,10 +348,10 @@ fn resolve_meta(
         }
         Err(_) => {
             let base = entry.meta.clone();
-            let augmented = if native {
+            let augmented = if destination_is_native(dest_caps) {
                 base
             } else {
-                match sidecar_entry_for(dest_root, rel_path, sidecar_cache) {
+                match sidecar_entry_for(dest_root, dest_caps, rel_path, sidecar_cache) {
                     Ok(Some(sc)) => apply_sidecar(base, &sc)?,
                     Ok(None) => base,
                     Err(e) => {
@@ -382,7 +385,6 @@ fn reconstruct_remaining(
     let source = backend::open_source(&detail.src)?;
     let dest_source = LocalSource::new();
     let dest_root = detail.dest_root();
-    let native = destination_is_native(&detail.dst.caps);
     let mut sidecar_cache: HashMap<PathBuf, Option<Sidecar>> = HashMap::new();
 
     let mut batch = Batch::new(conn);
@@ -399,7 +401,7 @@ fn reconstruct_remaining(
             source.as_ref(),
             &detail.src.path,
             &dest_root,
-            native,
+            &detail.dst.caps,
             opts.allow_unreachable_source,
             rel_path,
             entry,
@@ -412,7 +414,8 @@ fn reconstruct_remaining(
         };
 
         let content_hash = if entry.kind == EntryKind::File {
-            match hash_dest_file(dest_source, &dest_root, rel_path, cancel) {
+            let abs = dest_root.join(detail.dst.caps.to_disk(rel_path));
+            match hash_dest_file(dest_source, &abs, cancel) {
                 Ok((hash, bytes)) => {
                     summary.bytes_hashed += bytes;
                     Some(hash)
@@ -451,7 +454,7 @@ fn reconstruct_remaining(
                 run_id: None,
                 link_target: entry.link_target.as_deref(),
                 hardlink_of: None,
-                meta_offloaded: !native,
+                meta_offloaded: !destination_is_native(&detail.dst.caps),
                 content_hash: content_hash.as_ref().map(<[u8; 32]>::as_slice),
                 error: None,
                 bytes_done: 0,
@@ -510,6 +513,7 @@ fn apply_sidecar(mut base: Meta, entry: &SidecarEntry) -> Result<Meta> {
 /// with many offloaded entries would otherwise be re-read and re-parsed once per file.
 fn sidecar_entry_for(
     dest_root: &Path,
+    dest_caps: &LocationCaps,
     rel_path: &Path,
     cache: &mut HashMap<PathBuf, Option<Sidecar>>,
 ) -> Result<Option<SidecarEntry>> {
@@ -519,7 +523,9 @@ fn sidecar_entry_for(
         .to_path_buf();
 
     if !cache.contains_key(&dir_rel) {
-        let sidecar_path = dest_root.join(&dir_rel).join(sidecar::SIDECAR_FILE);
+        let sidecar_path = dest_root
+            .join(dest_caps.to_disk(&dir_rel))
+            .join(sidecar::SIDECAR_FILE);
         let loaded = match std::fs::read(&sidecar_path) {
             Ok(bytes) => Some(sidecar::decode(&bytes)?),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -556,15 +562,9 @@ fn degrade_identity(mut meta: Meta) -> Meta {
     meta
 }
 
-/// Reads `rel_path`'s bytes off the destination, hashing as they go.
-fn hash_dest_file(
-    source: LocalSource,
-    dest_root: &Path,
-    rel_path: &Path,
-    cancel: &Cancel,
-) -> Result<([u8; 32], u64)> {
-    let abs = dest_root.join(rel_path);
-    let mut reader = source.open(&abs)?;
+/// Reads the destination file at `abs`, hashing its bytes as they go.
+fn hash_dest_file(source: LocalSource, abs: &Path, cancel: &Cancel) -> Result<([u8; 32], u64)> {
+    let mut reader = source.open(abs)?;
     let mut hasher = blake3::Hasher::new();
     let mut buffer = vec![0u8; BUFFER_BYTES];
     let mut total = 0u64;
@@ -577,7 +577,7 @@ fn hash_dest_file(
         }
         let read = reader
             .read(&mut buffer)
-            .map_err(|e| NodhError::destination_io(&abs, e))?;
+            .map_err(|e| NodhError::destination_io(abs, e))?;
         if read == 0 {
             return Ok((*hasher.finalize().as_bytes(), total));
         }
@@ -772,6 +772,37 @@ mod tests {
         let row = fx.row("a.txt").unwrap();
         assert_eq!(row.state, FileState::Verified);
         assert!(row.content_hash.is_some());
+    }
+
+    #[test]
+    fn names_mapped_on_the_destination_are_cataloged_as_the_originals() {
+        let mut fx = Fixture::new("mapped-names");
+        let mut caps = fx.detail.dst.caps.clone();
+        caps.needs_name_mapping = true;
+        locations::update_caps(
+            &fx.conn,
+            fx.detail.flow.dst_id,
+            &caps,
+            "2026-12-03T00:00:00Z",
+        )
+        .unwrap();
+        fx.detail = flows::get(&fx.conn, &fx.detail.flow.name).unwrap();
+
+        fx.seed_real("q: why?/a.txt", b"hello");
+        assert!(
+            fx.detail
+                .dest_root()
+                .join("q\u{F022} why\u{F025}/a.txt")
+                .is_file()
+        );
+        files::delete_for_flow(&fx.conn, fx.detail.id).unwrap();
+
+        let summary = fx.reindex(Options::default());
+        // The folder and the file.
+        assert_eq!(summary.reconstructed, 2, "{summary:?}");
+        assert_eq!(summary.source_confirmed, 2);
+        assert!(fx.row("q: why?").is_some());
+        assert_eq!(fx.row("q: why?/a.txt").unwrap().state, FileState::Verified);
     }
 
     #[test]

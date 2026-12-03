@@ -44,6 +44,15 @@ impl FlowDetail {
             .join(location_file::DATA_DIR)
             .join(&self.flow.dest_prefix)
     }
+
+    /// Absolute path of the catalog entry `rel_path` on the destination, with its names
+    /// mapped when the destination needs it
+    /// ([`nodh_core::LocationCaps::needs_name_mapping`]). Use this, not
+    /// `dest_root().join(..)`, to reach a backed-up file.
+    #[must_use]
+    pub fn dest_path(&self, rel_path: &Path) -> PathBuf {
+        self.dest_root().join(self.dst.caps.to_disk(rel_path))
+    }
 }
 
 /// Pairs two registered locations and prepares the destination.
