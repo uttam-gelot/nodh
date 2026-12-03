@@ -7047,7 +7047,7 @@ textarea {
     minmax(104px, 0.76fr)
     minmax(76px, 0.48fr)
     minmax(80px, 0.48fr)
-    minmax(134px, auto);
+    var(--file-state-column);
   align-items: center;
   gap: 12px;
 }
@@ -7062,7 +7062,7 @@ textarea {
     minmax(104px, 0.68fr)
     minmax(76px, 0.45fr)
     minmax(80px, 0.45fr)
-    minmax(134px, auto);
+    var(--file-state-column);
 }
 
 .file-list__header {
@@ -7295,7 +7295,11 @@ textarea {
   display: grid;
   /* Name keeps its room. The Flow and kind column gives way first, so the size and
      the state badge never get cut off when the inspector is open. */
-  grid-template-columns: minmax(140px, 1fr) minmax(0, 172px) max-content max-content;
+  grid-template-columns:
+    minmax(140px, 1fr)
+    minmax(0, 172px)
+    var(--file-size-column)
+    var(--file-state-column);
   min-width: 0;
   align-items: center;
   gap: var(--space-3);
@@ -7396,6 +7400,11 @@ textarea {
 }
 
 .file-browser__content {
+  /* Fixed, not sized to content: every row is its own grid, so a column sized to its own
+     badge or number would start at a different x in each row. Wide enough for the
+     longest state badge, "Deleted from source". */
+  --file-size-column: 80px;
+  --file-state-column: 168px;
   flex: 1 1 0;
   container-type: inline-size;
 }
@@ -7408,7 +7417,11 @@ textarea {
    Tags and notes stay. */
 @container (max-width: 620px) {
   .file-row__select {
-    grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+    grid-template-columns:
+      minmax(0, 1fr)
+      max-content
+      var(--file-size-column)
+      var(--file-state-column);
   }
 
   .file-row__meta-line {
