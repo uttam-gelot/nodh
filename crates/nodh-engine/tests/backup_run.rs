@@ -351,6 +351,14 @@ fn one_unreadable_file_costs_one_file_and_exits_six() {
     assert_eq!(fx.row("locked.txt").state, FileState::Failed);
     assert!(fx.row("locked.txt").error.is_some());
 
+    // Run history reads the count from here to say why the run failed.
+    let run =
+        nodh_index::store::runs::latest(&fx.conn, flows::get(&fx.conn, "nightly").unwrap().id)
+            .unwrap()
+            .unwrap();
+    assert_eq!(run.status, "failed");
+    assert_eq!(run.summary_json.as_deref(), Some(r#"{"failed":1}"#));
+
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
 }
 
