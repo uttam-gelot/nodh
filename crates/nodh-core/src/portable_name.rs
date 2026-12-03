@@ -79,7 +79,7 @@ pub fn decode_name(name: &str) -> Cow<'_, str> {
 }
 
 /// Applies `map` to every normal component of `path` that is valid UTF-8.
-fn map_components<'a>(path: &'a Path, map: fn(&str) -> Cow<'_, str>) -> Cow<'a, Path> {
+fn map_components(path: &Path, map: fn(&str) -> Cow<'_, str>) -> Cow<'_, Path> {
     let changes = path.components().any(|c| match c {
         Component::Normal(part) => part
             .to_str()
