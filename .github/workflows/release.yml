@@ -1,0 +1,213 @@
+name: Release
+
+# A tag such as v0.1.0 tests the code, builds the CLI and the desktop app for macOS,
+# Linux and Windows, and puts every file on a draft GitHub Release. A person reads
+# the draft and publishes it. This workflow never publishes on its own.
+#
+# Nothing is signed with a paid certificate yet. The macOS app is ad-hoc signed, so
+# Apple silicon opens it after the steps in the release notes. Windows shows a
+# SmartScreen prompt for the installer.
+#
+# Asset names carry no version, so releases/latest/download/<name> always points at
+# the newest file. install.sh and install.ps1 depend on that.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - id: version
+        run: |
+          scripts/release/check-version.sh "$GITHUB_REF_NAME"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev
+      - run: mkdir -p apps/desktop/dist
+      - run: cargo test --workspace --locked
+
+  macos:
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: CLI
+        run: |
+          mkdir -p apps/desktop/dist dist
+          scripts/release/build-cli.sh build/cli
+          cp LICENSE README.md build/cli/
+          tar -czf dist/nodh-universal-apple-darwin.tar.gz -C build/cli nodh LICENSE README.md
+
+      # The app ships the universal CLI as its sidecar. Tauri looks for it under the
+      # name of the build target.
+      - name: App
+        run: |
+          mkdir -p apps/desktop/src-tauri/binaries
+          cp build/cli/nodh apps/desktop/src-tauri/binaries/nodh-universal-apple-darwin
+          cd apps/desktop
+          bun install --frozen-lockfile
+          bun run tauri build --target universal-apple-darwin --bundles app,dmg \
+            --config src-tauri/tauri.bundle.conf.json
+
+      # tauri.bundle.conf.json sets the ad-hoc identity "-". Without a valid
+      # signature, Apple silicon reports the app as damaged and will not open it.
+      - name: Check the signature and collect
+        run: |
+          bundle=target/universal-apple-darwin/release/bundle
+          codesign --verify --deep --strict --verbose=2 "$bundle/macos/Nodh.app"
+          cp "$bundle"/dmg/*.dmg dist/Nodh-universal.dmg
+          tar -czf dist/Nodh-universal-apple-darwin.app.tar.gz -C "$bundle/macos" Nodh.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/
+          if-no-files-found: error
+
+  linux:
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            triple: x86_64-unknown-linux-gnu
+            arch: x86_64
+          - runner: ubuntu-22.04-arm
+            triple: aarch64-unknown-linux-gnu
+            arch: aarch64
+    # The oldest supported Ubuntu, so the glibc the binaries need is old enough for
+    # most distributions still in use.
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev patchelf
+
+      # tauri:build builds the CLI first and puts it in place as the sidecar.
+      - name: App
+        working-directory: apps/desktop
+        run: |
+          bun install --frozen-lockfile
+          bun run tauri:build --bundles appimage,deb
+
+      - name: Collect
+        run: |
+          mkdir -p dist build/cli
+          cp target/release/nodh LICENSE README.md build/cli/
+          tar -czf "dist/nodh-${{ matrix.triple }}.tar.gz" -C build/cli nodh LICENSE README.md
+          bundle=target/release/bundle
+          cp "$bundle"/appimage/*.AppImage "dist/Nodh-linux-${{ matrix.arch }}.AppImage"
+          cp "$bundle"/deb/*.deb "dist/Nodh-linux-${{ matrix.arch }}.deb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+
+  windows:
+    needs: check
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      # tauri:build builds the CLI first and puts it in place as the sidecar.
+      - name: App
+        working-directory: apps/desktop
+        run: |
+          bun install --frozen-lockfile
+          bun run tauri:build --bundles nsis
+
+      - name: Collect
+        run: |
+          mkdir -p dist
+          7z a -tzip dist/nodh-x86_64-pc-windows-msvc.zip ./target/release/nodh.exe LICENSE README.md
+          cp target/release/bundle/nsis/*-setup.exe dist/Nodh-windows-x86_64-setup.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: [check, macos, linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - run: |
+          cp scripts/release/install.sh scripts/release/install.ps1 dist/
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Create draft release
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY"
+          --draft --verify-tag --generate-notes
+          --notes-file scripts/release/release-notes.md
+          --title "nodh $VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
