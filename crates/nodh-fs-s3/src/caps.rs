@@ -44,6 +44,8 @@ pub fn probe(config: &S3Config) -> Result<LocationCaps> {
         mtime_granularity_ns: NO_TIMESTAMPS,
         max_path_len: MAX_KEY_LEN,
         max_file_size: MAX_OBJECT_SIZE,
+        // An object key may hold any character, so names are stored as they are.
+        needs_name_mapping: false,
         fs_type: "s3".to_owned(),
     })
 }

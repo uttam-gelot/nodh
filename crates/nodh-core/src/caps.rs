@@ -49,6 +49,14 @@ pub struct LocationCaps {
     pub max_path_len: usize,
     /// Largest single file the filesystem accepts, in bytes.
     pub max_file_size: u64,
+    /// Names must go through [`crate::portable_name`] before they reach this
+    /// filesystem, because it refuses `: * ? " < > | \` or strips a trailing space or
+    /// period. True for NTFS and for exFAT on Linux. False on macOS exFAT, where the
+    /// driver applies the same table itself, so `nodh` writes the names unchanged.
+    ///
+    /// `false` when absent, so a location registered before this field existed keeps
+    /// writing names exactly as it did.
+    pub needs_name_mapping: bool,
     /// `f_fstypename` from `statfs(2)` — `"apfs"`, `"exfat"`, `"hfs"`, `"smbfs"`.
     pub fs_type: String,
 }
@@ -65,12 +73,40 @@ impl Default for LocationCaps {
             mtime_granularity_ns: 2_000_000_000,
             max_path_len: 255,
             max_file_size: u64::MAX,
+            needs_name_mapping: false,
             fs_type: String::new(),
         }
     }
 }
 
 impl LocationCaps {
+    /// `rel_path` as this filesystem stores it. See [`LocationCaps::needs_name_mapping`].
+    #[must_use]
+    pub fn to_disk<'a>(
+        &self,
+        rel_path: &'a std::path::Path,
+    ) -> std::borrow::Cow<'a, std::path::Path> {
+        if self.needs_name_mapping {
+            crate::portable_name::encode_path(rel_path)
+        } else {
+            std::borrow::Cow::Borrowed(rel_path)
+        }
+    }
+
+    /// The catalog path of `rel_path` as read from this filesystem. The reverse of
+    /// [`LocationCaps::to_disk`].
+    #[must_use]
+    pub fn from_disk<'a>(
+        &self,
+        rel_path: &'a std::path::Path,
+    ) -> std::borrow::Cow<'a, std::path::Path> {
+        if self.needs_name_mapping {
+            crate::portable_name::decode_path(rel_path)
+        } else {
+            std::borrow::Cow::Borrowed(rel_path)
+        }
+    }
+
     /// Whether metadata has to be stored in the index because the destination cannot
     /// hold it natively.
     ///
@@ -217,6 +253,7 @@ mod tests {
             mtime_granularity_ns: 1,
             max_path_len: 1024,
             max_file_size: u64::MAX,
+            needs_name_mapping: false,
             fs_type: "apfs".to_owned(),
         }
     }
