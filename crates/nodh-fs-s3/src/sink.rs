@@ -22,8 +22,8 @@ use crate::store::ObjectStore;
 use nodh_core::slash_path::to_slash_lossy;
 use nodh_core::traits::CommitOutcome;
 use nodh_core::{
-    Location, LocationCaps, Meta, NodhError, ReadSeek, Result, SIDECAR_FILE, SidecarEntry, Sink,
-    StagedHandle, StagedWrite, sidecar,
+    Location, LocationCaps, Meta, MetaLoss, NodhError, ReadSeek, Result, SIDECAR_FILE,
+    SidecarEntry, Sink, StagedHandle, StagedWrite, sidecar,
 };
 use s3::bucket::Bucket;
 use s3::serde_types::Part;
@@ -166,7 +166,7 @@ impl Sink for S3Sink {
             // S3 can hold none of `Meta`'s fields natively — everything is offloaded,
             // same as `probe()`'s `LocationCaps` already reporting `posix_mode`,
             // `ownership`, `xattrs`-equivalent, etc. as unsupported.
-            meta_offloaded: true,
+            meta_lost: MetaLoss::ALL,
         })
     }
 
@@ -189,7 +189,7 @@ impl Sink for S3Sink {
         // S3 has no directory objects — a key's "directory" is implicit in its name.
         Ok(CommitOutcome {
             bytes_written: 0,
-            meta_offloaded: true,
+            meta_lost: MetaLoss::ALL,
         })
     }
 
@@ -215,7 +215,7 @@ impl Sink for S3Sink {
         }
         Ok(CommitOutcome {
             bytes_written: 0,
-            meta_offloaded: true,
+            meta_lost: MetaLoss::ALL,
         })
     }
 
@@ -634,7 +634,7 @@ mod tests {
 
         let outcome = s3.commit(handle, Path::new("big.bin"), &meta()).unwrap();
         assert_eq!(outcome.bytes_written, 10);
-        assert!(outcome.meta_offloaded);
+        assert!(outcome.meta_offloaded());
         assert!(store.object(&key).is_some());
         assert!(
             !store.upload_exists(&upload_id),
@@ -768,7 +768,7 @@ mod tests {
         let s3 = sink(Arc::clone(&store));
         let outcome = s3.create_dir(Path::new("a/b"), &meta()).unwrap();
         assert_eq!(outcome.bytes_written, 0);
-        assert!(outcome.meta_offloaded);
+        assert!(outcome.meta_offloaded());
     }
 
     #[test]

@@ -9,7 +9,7 @@
 use nodh_core::meta::{EntryKind, Meta};
 use nodh_core::sidecar::{self, SIDECAR_FILE, SidecarEntry};
 use nodh_core::traits::{CommitOutcome, ReadSeek, Sink, StagedHandle, StagedWrite};
-use nodh_core::{LocationCaps, NodhError, Result};
+use nodh_core::{LocationCaps, MetaLoss, NodhError, Result};
 use nodh_os::{Current, Platform as _};
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -374,7 +374,7 @@ impl Sink for LocalSink {
         let staged_path = self.staged_path(&staged.staged_name);
         let bytes_written = staged.bytes_written;
 
-        let mut offloaded = apply_before_publish(&staged_path, meta, &self.caps);
+        let mut lost = apply_before_publish(&staged_path, meta, &self.caps);
 
         let final_path = self.data_path(rel_path);
         if let Some(parent) = final_path.parent() {
@@ -401,11 +401,11 @@ impl Sink for LocalSink {
 
         // Only now, on the published path — see `apply_after_publish` for why an ACL
         // or an immutable flag applied any earlier makes the rename above impossible.
-        offloaded |= apply_after_publish(&final_path, meta, &self.caps);
+        lost |= apply_after_publish(&final_path, meta, &self.caps);
 
         Ok(CommitOutcome {
             bytes_written,
-            meta_offloaded: offloaded,
+            meta_lost: lost,
         })
     }
 
@@ -428,7 +428,7 @@ impl Sink for LocalSink {
         // is where the rest of it lands.
         Ok(CommitOutcome {
             bytes_written: 0,
-            meta_offloaded: apply_before_publish(&path, meta, &self.caps),
+            meta_lost: apply_before_publish(&path, meta, &self.caps),
         })
     }
 
@@ -447,7 +447,7 @@ impl Sink for LocalSink {
 
         Ok(CommitOutcome {
             bytes_written: 0,
-            meta_offloaded: apply_published(&path, meta, &self.caps),
+            meta_lost: apply_published(&path, meta, &self.caps),
         })
     }
 
@@ -473,7 +473,7 @@ impl Sink for LocalSink {
 
         Ok(CommitOutcome {
             bytes_written: 0,
-            meta_offloaded: apply_published(&path, meta, &self.caps),
+            meta_lost: apply_published(&path, meta, &self.caps),
         })
     }
 
@@ -644,14 +644,14 @@ fn remove_any(path: &Path) -> Result<()> {
 /// permission change nothing reports and nobody notices until a restored binary stops
 /// working.
 ///
-/// Returns whether anything had to be left off, which is what the caller records in
+/// Returns what had to be left off. Any loss is what the caller records in
 /// `files.meta_offloaded` and what decides whether the entry needs a `.nodhmeta` sidecar.
 ///
 /// Nothing here fails the entry. A destination that cannot hold a field is the case the
 /// index and the sidecars exist for; returning an error would mean a single exFAT drive
 /// could not be backed up to at all.
-fn apply_before_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
-    let mut offloaded = false;
+fn apply_before_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> MetaLoss {
+    let mut lost = MetaLoss::NONE;
 
     if caps.xattrs {
         for (name, value) in &meta.xattrs {
@@ -659,19 +659,19 @@ fn apply_before_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
             // some filesystems that accept everything else, and losing one attribute
             // should not discard the rest.
             if Current::set_xattr(path, name, value).is_err() {
-                offloaded = true;
+                lost |= MetaLoss::XATTRS;
             }
         }
     } else if !meta.xattrs.is_empty() {
-        offloaded = true;
+        lost |= MetaLoss::XATTRS;
     }
 
     if caps.ownership {
         if Current::set_owner(path, meta.uid, meta.gid).is_err() {
-            offloaded = true;
+            lost |= MetaLoss::OWNER;
         }
     } else {
-        offloaded = true;
+        lost |= MetaLoss::OWNER;
     }
 
     // Skipped for symlinks, and this is not a nicety: `fs::set_permissions` follows the
@@ -682,14 +682,14 @@ fn apply_before_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
         if caps.posix_mode {
             let mode = meta.mode & 0o7777;
             if Current::set_mode(path, mode).is_err() {
-                offloaded = true;
+                lost |= MetaLoss::PERMISSIONS;
             }
         } else {
-            offloaded = true;
+            lost |= MetaLoss::PERMISSIONS;
         }
     }
 
-    offloaded
+    lost
 }
 
 /// Metadata that can only be applied *after* the entry is at its final path.
@@ -709,8 +709,8 @@ fn apply_before_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
 /// The cost is a brief moment where the published entry has its bytes and its
 /// permissions but not yet its ACL. That is unavoidable: there is no way to rename a
 /// file you have already made immutable.
-fn apply_after_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
-    let mut offloaded = false;
+fn apply_after_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> MetaLoss {
+    let mut lost = MetaLoss::NONE;
 
     // Symlinks are skipped: macOS cannot store an ACL on one at all — `acl_set_link_np`
     // answers `ENOTSUP` even for the empty ACL that clears it. Attempting it anyway
@@ -721,19 +721,19 @@ fn apply_after_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
             match &meta.acl {
                 Some(text) => {
                     if Current::write_acl(path, text).is_err() {
-                        offloaded = true;
+                        lost |= MetaLoss::ACL;
                     }
                 }
                 // Take an ACL away as well as put one on: a destination entry carrying
                 // an ACL its source no longer has is not a mirror.
                 None => {
                     if Current::clear_acl(path).is_err() {
-                        offloaded = true;
+                        lost |= MetaLoss::ACL;
                     }
                 }
             }
         } else if meta.acl.is_some() {
-            offloaded = true;
+            lost |= MetaLoss::ACL;
         }
     }
 
@@ -741,7 +741,7 @@ fn apply_after_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
     // filesystem with no flags would report a failure about a field the entry does not
     // have, and offload every entry on it for no reason.
     if meta.flags != 0 && Current::set_flags(path, meta.flags).is_err() {
-        offloaded = true;
+        lost |= MetaLoss::FLAGS;
     }
 
     // Before the times, which setting attributes would not disturb on Windows but
@@ -750,15 +750,22 @@ fn apply_after_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
         && !is_symlink(meta)
         && !matches!(Current::set_win_attrs(path, attrs), Ok(true))
     {
-        offloaded = true;
+        lost |= MetaLoss::WIN_ATTRS;
     }
 
     match Current::set_times(path, meta.mtime_ns, meta.atime_ns, meta.btime_ns) {
-        Ok(applied) if applied.is_complete() => {}
-        _ => offloaded = true,
+        Ok(applied) => {
+            if !applied.modified {
+                lost |= MetaLoss::MODIFIED_TIME;
+            }
+            if !applied.created {
+                lost |= MetaLoss::CREATED_TIME;
+            }
+        }
+        Err(_) => lost |= MetaLoss::MODIFIED_TIME | MetaLoss::CREATED_TIME,
     }
 
-    offloaded
+    lost
 }
 
 /// Applies every field to an entry that is already at its final path.
@@ -767,11 +774,9 @@ fn apply_after_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
 /// cannot be written to at all, so a reapply would fail on every field it tried. The
 /// unlock is best-effort — a destination with no flags and no ACLs has nothing to
 /// clear and says so, which is not an error.
-fn apply_published(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
+fn apply_published(path: &Path, meta: &Meta, caps: &LocationCaps) -> MetaLoss {
     unlock(path, caps);
-    let before = apply_before_publish(path, meta, caps);
-    let after = apply_after_publish(path, meta, caps);
-    before || after
+    apply_before_publish(path, meta, caps) | apply_after_publish(path, meta, caps)
 }
 
 /// Clears whatever would stop `path` being modified. Failures are expected and ignored.
@@ -959,7 +964,10 @@ mod tests {
         let outcome = sink
             .commit(staged.finish().unwrap(), Path::new("a.txt"), &meta())
             .unwrap();
-        assert!(!outcome.meta_offloaded, "APFS stores every field natively");
+        assert!(
+            !outcome.meta_offloaded(),
+            "APFS stores every field natively"
+        );
     }
 
     #[test]
@@ -1636,7 +1644,7 @@ mod tests {
         let outcome = sink.commit(staged.finish().unwrap(), rel, &meta).unwrap();
 
         assert!(
-            !outcome.meta_offloaded,
+            !outcome.meta_offloaded(),
             "APFS held every field, so nothing should have been offloaded"
         );
     }

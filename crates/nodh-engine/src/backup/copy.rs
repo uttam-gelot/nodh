@@ -153,7 +153,7 @@ pub fn copy_file(
     Ok(Copied {
         bytes: outcome.bytes_written,
         hash: *hasher.finalize().as_bytes(),
-        meta_offloaded: outcome.meta_offloaded,
+        meta_offloaded: outcome.meta_offloaded(),
         resumed,
         cloned: false,
     })
@@ -225,7 +225,7 @@ pub fn clone_file(job: &Job<'_>) -> Result<Option<Copied>> {
     Ok(Some(Copied {
         bytes: outcome.bytes_written,
         hash: hashed.1,
-        meta_offloaded: outcome.meta_offloaded,
+        meta_offloaded: outcome.meta_offloaded(),
         resumed: false,
         cloned: true,
     }))
@@ -360,7 +360,7 @@ fn take(
 ///
 /// Returns [`NodhError::Destination`] if the directory cannot be created.
 pub fn copy_dir(sink: &dyn Sink, rel_path: &Path, meta: &Meta) -> Result<bool> {
-    Ok(sink.create_dir(rel_path, meta)?.meta_offloaded)
+    Ok(sink.create_dir(rel_path, meta)?.meta_offloaded())
 }
 
 /// Publishes a symlink, or reports that the destination cannot hold one.
@@ -380,7 +380,7 @@ pub fn copy_symlink(sink: &dyn Sink, entry: &Entry) -> Result<Option<bool>> {
     let target = entry.link_target.as_deref().unwrap_or(Path::new(""));
     Ok(Some(
         sink.create_symlink(&entry.rel_path, target, &entry.meta)?
-            .meta_offloaded,
+            .meta_offloaded(),
     ))
 }
 
