@@ -6,6 +6,28 @@ All notable changes to nodh are in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A `durability` setting, `safe` (the default) or `fast`. Set it for all flows, for
+  one drive, or for one flow, with `nodh settings set` or in the desktop app, or for
+  one run with `--durability`. Safe waits until each file is on the drive before it
+  gets its final name. Fast skips that wait and writes the whole drive once before the
+  catalog records the batch. A power cut during a fast backup can leave files at the
+  destination that look complete but are empty or cut short. The catalog never lists
+  them, so the next backup copies them again. Fast is not available on Windows.
+
+### Changed
+
+- Faster copies of many small files. nodh skips the owner change when the owner is
+  already right and the ACL clear when the file has none. On Linux, two threads wait
+  for the drive while the copy threads go on to the next file.
+
+### Fixed
+
+- The copy of the catalog on a FAT32 drive under macOS was never written. A warning
+  said "could not leave a copy of the index there". nodh now builds that copy on the
+  local disk and then copies it to the drive. Warnings now also show the cause.
+
 ## [0.1.0]
 
 First public release. This is an early release, so expect some issues.

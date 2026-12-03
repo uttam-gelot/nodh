@@ -223,26 +223,56 @@ the documentation of each tool. If a cell is wrong, please open an issue.
 ### Speed
 
 The test copied 50,000 small files (1 to 16 KiB, about 435 MB of random data) on the
-internal SSD of an Apple M4 Pro with macOS 27.2.1. The table shows wall-clock seconds,
+internal SSD of an Apple M4 Pro with macOS 27.2.1. The tables show wall-clock seconds,
 so lower is better. Each value is the median of 3 runs, except "1% changed", which ran
 one time.
 
+nodh has two durability modes (see [Durability](#durability) below). The first table
+uses fast mode, the mode that compares fairly with rsync and rclone: none of these
+tools waits for the drive after each file.
+
 | Tool | First copy | No change | 1% changed | Output |
 |---|---:|---:|---:|---|
-| **`nodh`** | **11.66** | **1.20** | **1.66** | mirror tree, hashed and indexed |
-| `rsync -aX` 3.5.2 | 13.64 | 2.11 | 2.14 | mirror tree, no fsync |
-| `rclone sync` 1.76 | 12.54 | 0.37 | 0.34 | mirror tree, no fsync |
+| **`nodh --durability fast`** | **8.23** | **1.16** | **1.69** | mirror tree, hashed and indexed |
+| `rsync -aX` 3.5.2 | 13.55 | 2.10 | 2.19 | mirror tree |
+| `rclone sync` 1.76 | 12.74 | 0.35 | 0.35 | mirror tree |
 
-- **First copy.** Of the tools that write a mirror tree, nodh is the fastest. It is
-  about 15% faster than rsync and 7% faster than rclone. It also does the most work,
-  because it hashes each file and writes the catalog.
+- **First copy.** nodh is about 39% faster than rsync and 35% faster than rclone. It
+  also does the most work, because it hashes each file and writes the catalog.
 - **No change.** nodh is about 1.8× faster than rsync. nodh compares each file with its
   catalog and does not read the destination. rclone is faster than nodh, because it
-  compares only size and modification time and does not fsync.
+  compares only size and modification time.
 
-The table compares sync tools only. `cp` is not in it: it copies once and keeps no
-state, so it does less work than any of them. restic and kopia are not in it either:
+The second table compares the tools that wait for the drive after each file. Safe
+mode is the nodh default.
+
+| Tool | First copy | No change | 1% changed |
+|---|---:|---:|---:|
+| **`nodh`** (safe, the default) | **13.92** | **1.16** | **1.52** |
+| `rsync -aX --fsync` 3.5.2 | 13.97 | 2.08 | not run |
+
+On macOS, `rsync --fsync` calls `fsync`, which does not empty the drive's own cache.
+nodh asks for a write barrier on each file and empties the drive's cache once per
+batch, so it does more work for the same time.
+
+The tables compare sync tools only. `cp` is not in them: it copies once and keeps no
+state, so it does less work than any of them. restic and kopia are not in them either:
 they write a packed repository, not a copy of the files.
+
+#### Durability
+
+The `durability` setting is `safe` or `fast`. Set it for all flows, for one drive, or
+for one flow, with `nodh settings set` or in the desktop app. `--durability` sets it
+for one run.
+
+- **safe** (the default): each file waits until it is on the drive, then gets its
+  final name.
+- **fast**: files do not wait one by one. Before the catalog records a batch, nodh
+  writes the whole drive. A power cut or an unplugged drive during a backup can leave
+  files at the destination that look complete but are empty or cut short. The catalog
+  never lists them, so the next backup copies them again, and `nodh verify` reports
+  them. Fast mode is not available on Windows, which cannot write a whole drive at
+  once without administrator rights. There nodh uses safe mode and says so.
 
 **How we tested:**
 
@@ -251,7 +281,8 @@ they write a packed repository, not a copy of the files.
 - `scripts/bench/run.sh` runs each tool. Each tool runs with an empty scratch `HOME`,
   so no tool starts with a cache from an earlier run.
 - nodh runs with `--no-clone`. Without this flag, nodh makes APFS clones on one volume
-  and copies no bytes.
+  and copies no bytes. `run.sh` names the two nodh modes `nodh` (fast) and `nodhs`
+  (safe), and `rsync --fsync` `rsyncf`.
 - The results come from one machine, with source and destination on one SSD. A USB
   drive gives different numbers.
 - For Linux and Windows, the manual **Bench** workflow in GitHub Actions runs the same
@@ -273,6 +304,7 @@ nodh verify <flow>                        # re-read the destination and check ev
 nodh restore <flow> --to <dir>            # copy a flow's files back
 nodh prune <flow> --confirm               # remove copies gone from the source
 nodh find [QUERY]                         # search everything nodh tracks
+nodh settings set --global durability fast  # skip the wait per file, see Speed
 nodh mcp [--allow-destructive]            # serve MCP to an AI tool over stdio
 ```
 

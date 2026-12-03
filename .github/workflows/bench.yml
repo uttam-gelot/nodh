@@ -83,7 +83,7 @@ jobs:
       - name: Run
         run: |
           if [ "${{ inputs.mode }}" = smoke ]; then
-            TOOLS="nodh rsync rclone" scripts/bench/run.sh --smoke
+            TOOLS="nodh nodhs rsync rclone" scripts/bench/run.sh --smoke
           else
             scripts/bench/run.sh
           fi

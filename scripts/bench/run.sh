@@ -5,15 +5,21 @@
 #
 # Usage:
 #   scripts/bench/run.sh           full run (50,000 small files, 4 x 1 GiB, 2 reps)
-#   scripts/bench/run.sh --smoke   500 files, 1 rep, nodh and rsync only; checks results
+#   scripts/bench/run.sh --smoke   500 files, 1 rep, nodh (both modes) and rsync only;
+#                                  checks results
 #
 # Environment:
 #   BENCH_DIR  work directory (default: a new directory under $TMPDIR). It holds the
 #              source, the destination, a scratch HOME and results.csv.
 #   WORKLOADS  "small large" by default
 #   REPS       "1 2" by default
-#   TOOLS      "rsync rsyncf rclone nodh" by default.
-#              A tool that is not installed is skipped.
+#   TOOLS      "rsync rsyncf rclone nodh nodhs" by default.
+#              A tool that is not installed is skipped. The tools fall in two groups,
+#              and summary.py prints one table for each:
+#                no wait per file:  nodh (--durability fast), rsync, rclone
+#                wait per file:     nodhs (--durability safe, the default), rsyncf
+#              (rsync --fsync). On Windows nodh has no fast mode, so `nodh` runs safe
+#              and says so in its log.
 #   FILES      number of small files (default 50000)
 #   NODH         nodh binary (default: target/release/nodh, built if missing)
 #   BENCH_KEEP   1 keeps results.csv and logs/ after a smoke run (default: delete all)
@@ -39,10 +45,10 @@ case $(uname -s) in MINGW* | MSYS* | CYGWIN*) WINDOWS=1 EXE=.exe ;; *) WINDOWS=0
 SMOKE=0
 if [ "${1:-}" = "--smoke" ]; then
   SMOKE=1
-  : "${WORKLOADS:=small}" "${REPS:=1}" "${TOOLS:=nodh rsync}" "${FILES:=500}"
+  : "${WORKLOADS:=small}" "${REPS:=1}" "${TOOLS:=nodh nodhs rsync}" "${FILES:=500}"
 fi
 : "${WORKLOADS:=small large}" "${REPS:=1 2}" "${FILES:=50000}"
-: "${TOOLS:=rsync rsyncf rclone nodh}"
+: "${TOOLS:=rsync rsyncf rclone nodh nodhs}"
 
 B=${BENCH_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/nodh-bench.XXXXXX")}
 mkdir -p "$B"
@@ -123,7 +129,7 @@ mutate() { # small: append 1 byte to 1% of files. large: overwrite 1 MiB mid-fil
 
 have() {
   case $1 in
-    nodh) [ -x "$NODH" ] ;;
+    nodh | nodhs) [ -x "$NODH" ] ;;
     rsyncf) command -v rsync >/dev/null ;;
     *) command -v "$1" >/dev/null ;;
   esac
@@ -138,13 +144,18 @@ run_tool() { # workload tool rep
     cp -R "$SRC/small.pristine" "$SRC/small"
   fi
   case $t in
-    nodh)
+    nodh | nodhs)
+      local mode=fast
+      if [ "$t" = nodhs ]; then mode=safe; fi
       "$NODH" -q location add "$s" --name s >/dev/null
       "$NODH" -q location add "$d" --name d >/dev/null
       "$NODH" -q flow add --from s --to d --name f >/dev/null
-      measure "$w" nodh first "$r" -- "$NODH" -q backup f --no-clone
-      measure "$w" nodh nochange "$r" -- "$NODH" -q backup f --no-clone
-      if [ "$r" = 1 ]; then mutate "$w"; measure "$w" nodh change1pct "$r" -- "$NODH" -q backup f --no-clone; fi ;;
+      measure "$w" "$t" first "$r" -- "$NODH" -q backup f --no-clone --durability "$mode"
+      measure "$w" "$t" nochange "$r" -- "$NODH" -q backup f --no-clone --durability "$mode"
+      if [ "$r" = 1 ]; then
+        mutate "$w"
+        measure "$w" "$t" change1pct "$r" -- "$NODH" -q backup f --no-clone --durability "$mode"
+      fi ;;
     rsync)
       measure "$w" rsync first "$r" -- "$RSYNC" -aX "$s/" "$d/"
       measure "$w" rsync nochange "$r" -- "$RSYNC" -aX "$s/" "$d/"
@@ -167,7 +178,7 @@ run_tool() { # workload tool rep
 check_copy() {
   local copy
   case $2 in
-    nodh) copy=$DST/nodh/data/f ;;  # nodh keeps its catalog in .nodh and files under data/<flow>
+    nodh | nodhs) copy=$DST/$2/data/f ;;  # nodh keeps its catalog in .nodh and files under data/<flow>
     rsync | rsyncf) copy=$DST/$2 ;;
     *) return ;;
   esac
