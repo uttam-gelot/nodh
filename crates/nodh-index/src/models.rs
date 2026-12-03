@@ -162,7 +162,7 @@ impl FlowRow {
 pub const FILE_COLUMNS: &str = "id, flow_id, rel_path, kind, size, mtime_ns, ctime_ns, \
      btime_ns, atime_ns, mode, uid, gid, bsd_flags, src_dev, src_ino, nlink, \
      link_target, hardlink_of, xattrs, acl, meta_offloaded, content_hash, state, \
-     bytes_done, staged_name, last_run_id, error, state_changed_at";
+     bytes_done, staged_name, last_run_id, error, state_changed_at, win_attrs";
 
 /// One tracked file, directory, or special node.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,6 +259,7 @@ impl FileRow {
                     )
                 })?,
             acl: row.get(19)?,
+            win_attrs: row.get::<_, Option<i64>>(28)?.map(u32_from_i64),
         };
 
         Ok(Self {

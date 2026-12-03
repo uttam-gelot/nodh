@@ -694,7 +694,7 @@ fn apply_before_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
 
 /// Metadata that can only be applied *after* the entry is at its final path.
 ///
-/// The ACL, the BSD flags and the timestamps, in that order.
+/// The ACL, the BSD flags, the Windows attributes and the timestamps, in that order.
 ///
 /// These come last because each of them can make the entry impossible to move or to
 /// write again. An ACL of `everyone deny delete` applied to a staged file makes the
@@ -741,6 +741,15 @@ fn apply_after_publish(path: &Path, meta: &Meta, caps: &LocationCaps) -> bool {
     // filesystem with no flags would report a failure about a field the entry does not
     // have, and offload every entry on it for no reason.
     if meta.flags != 0 && Current::set_flags(path, meta.flags).is_err() {
+        offloaded = true;
+    }
+
+    // Before the times, which setting attributes would not disturb on Windows but
+    // which go last everywhere else too. Symlinks are skipped, as for the ACL.
+    if let Some(attrs) = meta.win_attrs
+        && !is_symlink(meta)
+        && !matches!(Current::set_win_attrs(path, attrs), Ok(true))
+    {
         offloaded = true;
     }
 
@@ -832,6 +841,7 @@ mod tests {
             nlink: 1,
             xattrs: Vec::new(),
             acl: None,
+            win_attrs: None,
         }
     }
 

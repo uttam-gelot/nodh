@@ -70,6 +70,7 @@ pub fn synthetic_dir(rel_path: PathBuf) -> Entry {
             nlink: 1,
             xattrs: Vec::new(),
             acl: None,
+            win_attrs: None,
         },
         link_target: None,
     }
@@ -94,6 +95,7 @@ pub(crate) fn meta_from_object(obj: &Object, mode: u32) -> Result<Meta> {
         nlink: 1,
         xattrs: Vec::new(),
         acl: None,
+        win_attrs: None,
     })
 }
 

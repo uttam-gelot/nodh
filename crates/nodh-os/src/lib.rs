@@ -202,6 +202,16 @@ pub trait Platform {
         false
     }
 
+    /// Sets the Windows attributes `nodh_core::Meta::win_attrs` carries. `Ok(false)` on an
+    /// OS that has no such attributes, so the caller records them as offloaded.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error if setting them fails.
+    fn set_win_attrs(_path: &Path, _attrs: u32) -> std::io::Result<bool> {
+        Ok(false)
+    }
+
     /// Renames `from` to `to`, replacing `to` if it exists.
     ///
     /// Windows refuses the rename while another process holds either file open, and

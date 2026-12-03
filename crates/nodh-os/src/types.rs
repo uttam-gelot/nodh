@@ -22,6 +22,9 @@ pub struct ExtraStat {
     pub bsd_flags: u32,
     /// `st_birthtime` in nanoseconds, when the filesystem records one.
     pub btime_ns: Option<i128>,
+    /// The Windows attributes `nodh` keeps (see `nodh_core::Meta::win_attrs`). `None`
+    /// on other OSes.
+    pub win_attrs: Option<u32>,
 }
 
 /// The per-entry metadata every OS can report, read from one `lstat` or its equivalent.

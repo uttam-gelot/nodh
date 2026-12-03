@@ -142,6 +142,10 @@ impl Platform for Os {
         md.file_attributes() & (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_OFFLINE) != 0
     }
 
+    fn set_win_attrs(path: &Path, attrs: u32) -> std::io::Result<bool> {
+        meta::set_win_attrs(path, attrs).map(|()| true)
+    }
+
     fn rename_replace(from: &Path, to: &Path) -> std::io::Result<()> {
         fs::retry_while_busy(|| std::fs::rename(from, to))
     }

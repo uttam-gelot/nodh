@@ -93,6 +93,9 @@ pub struct Record {
     /// Textual ACL, if the entry had one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acl: Option<String>,
+    /// Windows attributes, if the source was Windows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub win_attrs: Option<u32>,
     /// Raw symlink target, base64, for a symlink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_target: Option<String>,
@@ -170,6 +173,7 @@ impl Record {
                 .map(|(k, v)| (k.clone(), BASE64.encode(v)))
                 .collect(),
             acl: meta.acl.clone(),
+            win_attrs: meta.win_attrs,
             link_target: change.link_target.map(encode_path),
             hardlink_of: change.hardlink_of.map(encode_path),
             meta_offloaded: change.meta_offloaded,
@@ -207,6 +211,7 @@ impl Record {
                 .map(|(name, value)| Ok((name.clone(), decode(value, "xattr")?)))
                 .collect::<Result<Vec<_>>>()?,
             acl: self.acl.clone(),
+            win_attrs: self.win_attrs,
         })
     }
 }
@@ -557,6 +562,7 @@ mod tests {
             // Not valid UTF-8, and not valid UTF-8 on purpose.
             xattrs: vec![("com.apple.quarantine".to_owned(), vec![0xff, 0xfe, 0x00, 1])],
             acl: Some("!#acl 1\ngroup:everyone:deny:delete".to_owned()),
+            win_attrs: None,
         }
     }
 

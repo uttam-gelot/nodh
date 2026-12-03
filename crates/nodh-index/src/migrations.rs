@@ -46,6 +46,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0009_delete_source_operation_kind",
         include_str!("../migrations/0009_delete_source_operation_kind.sql"),
     ),
+    (
+        "0010_files_win_attrs",
+        include_str!("../migrations/0010_files_win_attrs.sql"),
+    ),
 ];
 
 /// The schema version this binary expects after a full migration.

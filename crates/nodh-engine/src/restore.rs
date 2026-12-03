@@ -789,6 +789,7 @@ fn synthetic_dir(flow_id: i64, rel_path: &Path) -> FileRow {
             nlink: 1,
             xattrs: Vec::new(),
             acl: None,
+            win_attrs: None,
         },
         link_target: None,
         hardlink_of: None,
@@ -905,6 +906,7 @@ mod tests {
                 nlink: 1,
                 xattrs: vec![("user.nodh.test".to_owned(), b"hello".to_vec())],
                 acl: None,
+                win_attrs: None,
             }
         }
 
