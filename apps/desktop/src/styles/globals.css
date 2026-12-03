@@ -2775,6 +2775,11 @@ a {
   line-height: 1.45;
 }
 
+.flow-runs__title .flow-runs__failure {
+  margin-top: var(--space-1);
+  color: color-mix(in srgb, var(--danger) 72%, var(--foreground));
+}
+
 .flow-runs__state,
 .flow-runs__empty {
   align-items: flex-start;

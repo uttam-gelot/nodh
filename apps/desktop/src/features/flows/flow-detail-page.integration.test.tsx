@@ -8,6 +8,7 @@ import { setPlatform } from "@/lib/platform";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 import type { BackupProgress, CheckChangesPreview } from "@/schemas/backup-operation";
 import type { BrowseFilesInput } from "@/app/api";
+import type { FlowRunSummary } from "@/schemas/flow-runs";
 import { settingRow } from "../../../test/fixtures/setting-row";
 
 const source = {
@@ -50,6 +51,7 @@ const flow: FlowSummary = {
 };
 
 let flows: FlowSummary[] = [flow];
+let runs: FlowRunSummary[] = [];
 const forgetFlow = vi.hoisted(() => vi.fn());
 const setVerifyAllDays = vi.hoisted(() => vi.fn());
 const updateFlow = vi.hoisted(() => vi.fn());
@@ -107,6 +109,13 @@ const changesPreview: CheckChangesPreview = {
 };
 
 vi.mock("@/app/queries", () => ({
+  useFlowRuns: () => ({
+    data: runs,
+    isPending: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
   useGlobalExcludes: () => ({ data: ["*.log"], isPending: false, error: null }),
   useSkippedGlobalExcludes: () => ({ data: [], isPending: false, error: null }),
   useSetSkippedGlobalExcludes: () => ({ mutate: vi.fn(), isPending: false, error: null }),
@@ -378,6 +387,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 afterEach(() => {
   cleanup();
   flows = [flow];
+  runs = [];
   runBackup.mockReset();
   runRestore.mockReset();
   runVerify.mockReset();
@@ -428,6 +438,52 @@ describe("FlowDetailPage", () => {
         .length,
     ).toBeGreaterThan(0);
     expect(screen.getByText("Complete")).toBeTruthy();
+  });
+
+  it("says Cannot back up in the header instead of repeating the drive state", () => {
+    flows = [
+      {
+        ...flow,
+        destination: { ...flow.destination, name: "Samsung T7", reachability: "missing_drive" },
+      },
+    ];
+    renderPage();
+
+    expect(screen.getByText("Cannot back up")).toBeTruthy();
+    // Only the destination card names the drive state.
+    expect(screen.getAllByText("Drive not connected")).toHaveLength(1);
+  });
+
+  it("shows why a failed run failed in the Runs tab", async () => {
+    const failedRun: FlowRunSummary = {
+      id: 1,
+      flow_id: 7,
+      kind: "backup",
+      status: "failed",
+      started_at: "2026-08-21T10:00:00Z",
+      finished_at: "2026-08-21T10:01:00Z",
+      host: "mac",
+      files: 3,
+      bytes: 2048,
+      summary: { failed: 0, error: "destination is full" },
+    };
+    runs = [
+      failedRun,
+      { ...failedRun, id: 2, summary: { failed: 2 } },
+      { ...failedRun, id: 3, summary: null },
+    ];
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Runs" }));
+
+    expect(screen.getByText("destination is full")).toBeTruthy();
+    expect(
+      screen.getByText("2 files could not be copied. Filter the Files tab by Failed to see why."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("nodh did not record why this run failed. Run it again to see the error."),
+    ).toBeTruthy();
   });
 
   it("opens the Run Backup preflight and starts the selected Flow", async () => {
