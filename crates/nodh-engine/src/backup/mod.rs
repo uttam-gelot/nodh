@@ -1393,6 +1393,11 @@ impl Default for Written {
 }
 
 /// What handling one entry produced.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one value per entry that lives for one call; PathBuf is larger on Windows, \
+              which tips the lint there, and boxing would add an allocation per file"
+)]
 enum Handled {
     /// The outcome is already decided — record it, or don't, exactly as before the
     /// copier pool existed.

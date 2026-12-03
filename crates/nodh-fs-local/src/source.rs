@@ -284,6 +284,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
+    #[cfg(all(test, unix))]
     use std::os::unix::ffi::OsStrExt;
 
     struct TempTree(PathBuf);
@@ -394,6 +395,7 @@ mod tests {
         assert_eq!(fs::read(tree.0.join("caf\u{e9}.txt")).unwrap(), b"nfc");
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn walking_is_byte_exact_not_string_exact() {
         // The walk hands paths through as `OsString` bytes end to end. APFS will not
@@ -416,6 +418,7 @@ mod tests {
         assert_eq!(entry.rel_path.as_os_str().as_bytes(), name.as_bytes());
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn symlinks_are_recorded_not_followed() {
         let tree = TempTree::new("symlink");
@@ -432,6 +435,7 @@ mod tests {
         assert_eq!(entry.link_target.as_deref(), Some(Path::new("target.txt")));
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_broken_symlink_does_not_fail_the_walk() {
         let tree = TempTree::new("broken");
@@ -545,6 +549,7 @@ mod tests {
         meta.xattrs.iter().map(|(n, _)| n.as_str()).collect()
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn read_meta_captures_extended_attributes_in_sorted_order() {
         // Sorted because `listxattr` promises no order, and an unsorted vector would
@@ -580,6 +585,7 @@ mod tests {
         assert!(xattr_names(&meta).is_sorted());
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_symlinks_own_xattrs_are_read_not_its_targets() {
         // Same no-follow rule as the rest of read_meta. Reading through the link would

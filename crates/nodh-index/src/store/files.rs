@@ -699,7 +699,9 @@ fn ns_to_i64(ns: i128) -> i64 {
 mod tests {
     use super::*;
     use crate::store::{flows, runs};
+    #[cfg(all(test, unix))]
     use std::ffi::OsStr;
+    #[cfg(all(test, unix))]
     use std::os::unix::ffi::OsStrExt;
     use std::path::PathBuf;
 
@@ -762,6 +764,7 @@ mod tests {
         .unwrap()
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_non_utf8_rel_path_round_trips_through_the_index() {
         // The regression test for the BLOB decision. A TEXT column loses this name
@@ -935,6 +938,7 @@ mod tests {
         assert!(transitioned.state_changed_at.is_some());
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_symlink_keeps_its_raw_target() {
         let (conn, flow_id) = seeded();
@@ -1188,6 +1192,7 @@ mod tests {
         assert_eq!(list(&conn, flow_id, None, Some(2)).unwrap().len(), 2);
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_prefix_of_high_bytes_still_lists_correctly() {
         // The `byte_range_end` edge: a prefix that is all 0xFF has no successor, so

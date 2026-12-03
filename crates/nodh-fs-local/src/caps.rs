@@ -304,6 +304,7 @@ fn survives(file: &Path, offset_ns: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(all(test, unix))]
     use std::os::unix::fs::MetadataExt;
 
     struct TempDir(PathBuf);
@@ -347,6 +348,7 @@ mod tests {
         assert!(!caps.requires_metadata_offload());
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn the_ownership_probe_actually_changes_the_group() {
         // Regression guard. The first version of this probe chown'd the file to its

@@ -782,6 +782,7 @@ fn is_symlink(meta: &Meta) -> bool {
 mod tests {
     use super::*;
     use crate::caps;
+    #[cfg(all(test, unix))]
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
     struct TempDest(PathBuf);
@@ -919,6 +920,7 @@ mod tests {
         assert_eq!(outcome.bytes_written, 5);
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn commit_applies_mode_and_mtime_on_a_capable_destination() {
         let dest = TempDest::new("meta");
@@ -1165,6 +1167,7 @@ mod tests {
         m
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_directory_is_created_with_its_own_mode() {
         // Before this, directories only came into existence as a side effect of
@@ -1208,6 +1211,7 @@ mod tests {
         assert_eq!(fs::read_link(&path).unwrap(), target);
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn applying_a_symlinks_metadata_does_not_chmod_its_target() {
         // `fs::set_permissions` follows the link. Applying a symlink's mode through it
@@ -1236,6 +1240,7 @@ mod tests {
         );
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_hardlink_shares_an_inode_rather_than_copying_bytes() {
         let dest = TempDest::new("hardlink");
@@ -1504,6 +1509,7 @@ mod tests {
         assert!(fs::symlink_metadata(sink.data_path(rel)).is_err());
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn reapplying_metadata_leaves_the_bytes_alone() {
         // The META-ONLY branch of the diff: permissions changed, contents did not.
@@ -1534,6 +1540,7 @@ mod tests {
         assert_eq!(err.exit_code(), 4, "{err}");
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn chmod_runs_after_chown_so_the_setuid_bit_survives() {
         // The reason the order in `apply_meta` is fixed. `chown` clears setuid and
@@ -1597,6 +1604,7 @@ mod tests {
         );
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn nothing_is_offloaded_on_a_lossless_destination() {
         // The claim `nodh location add` makes about APFS. If this fails, every file on
@@ -1689,6 +1697,7 @@ mod tests {
         );
     }
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_source_that_is_not_a_regular_file_is_not_cloned() {
         let dest = TempDest::new("clonedir");

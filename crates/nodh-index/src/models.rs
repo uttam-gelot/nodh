@@ -391,9 +391,12 @@ pub fn like_pattern(substr: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(all(test, unix))]
     use std::ffi::OsStr;
+    #[cfg(all(test, unix))]
     use std::os::unix::ffi::OsStrExt;
 
+    #[cfg(all(test, unix))]
     #[test]
     fn a_non_utf8_filename_round_trips_byte_for_byte() {
         // The reason rel_path is BLOB. `String` cannot hold this name.
