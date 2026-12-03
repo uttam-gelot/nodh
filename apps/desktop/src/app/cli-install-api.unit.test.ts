@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
 const installed = {
   state: "installed",
+  method: "symlink",
   link_path: "/Users/me/.local/bin/nodh",
   bin_dir: "/Users/me/.local/bin",
 };

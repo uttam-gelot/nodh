@@ -3,8 +3,22 @@ import { Button } from "@/components/ui/button";
 import { getUserFacingMessage } from "@/lib/errors";
 import type { CliInstallStatus } from "@/schemas/cli-install";
 
+/** The sentence under the label for each state, when Install adds a folder to PATH. */
+function describeUserPath(status: CliInstallStatus): string {
+  switch (status.state) {
+    case "installed":
+      return `Added ${status.bin_dir} to your PATH. Open a new terminal to run nodh, or add nodh mcp to an AI tool.`;
+    case "not_installed":
+      return `Adds ${status.bin_dir}, which holds the nodh tool, to your PATH. Use it in a terminal, scripts, and AI tools through nodh mcp. No administrator rights are needed.`;
+    case "conflict":
+    case "unavailable":
+      return "This build of the app has no command-line tool to install. The Windows installer includes it.";
+  }
+}
+
 /** The sentence under the label for each state. */
 function describe(status: CliInstallStatus): string {
+  if (status.method === "user_path") return describeUserPath(status);
   switch (status.state) {
     case "installed":
       return `Linked at ${status.link_path}. Run nodh in Terminal, or add nodh mcp to an AI tool. If Terminal cannot find nodh, add ${status.bin_dir} to your PATH.`;
