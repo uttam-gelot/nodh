@@ -19,6 +19,7 @@ use crate::client;
 use crate::entry::{self, meta_from_object};
 use crate::source::S3Reader;
 use crate::store::ObjectStore;
+use nodh_core::slash_path::to_slash_lossy;
 use nodh_core::traits::CommitOutcome;
 use nodh_core::{
     Location, LocationCaps, Meta, NodhError, ReadSeek, Result, SIDECAR_FILE, SidecarEntry, Sink,
@@ -84,11 +85,11 @@ impl S3Sink {
     }
 
     fn key_for(&self, rel_path: &Path) -> String {
-        let rel = rel_path.to_string_lossy();
+        let rel = to_slash_lossy(rel_path);
         if self.dest_prefix.as_os_str().is_empty() {
             rel.into_owned()
         } else {
-            format!("{}/{rel}", self.dest_prefix.to_string_lossy())
+            format!("{}/{rel}", to_slash_lossy(&self.dest_prefix))
         }
     }
 
@@ -239,7 +240,7 @@ impl Sink for S3Sink {
     }
 
     fn prune_staging(&self, keep: &HashSet<String>) -> Result<u64> {
-        let prefix = self.dest_prefix.to_string_lossy().into_owned();
+        let prefix = to_slash_lossy(&self.dest_prefix).into_owned();
         let uploads = self.store.list_multipart_uploads(&prefix).map_err(|e| {
             NodhError::destination_io(&self.dest_prefix, io::Error::other(e.to_string()))
         })?;

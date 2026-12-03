@@ -4,6 +4,7 @@
 use crate::entry;
 use crate::store::ObjectStore;
 use crate::{client, entry::meta_from_object};
+use nodh_core::slash_path::to_slash_lossy;
 use nodh_core::{Entry, Location, Meta, NodhError, ReadSeek, Result, ScanCfg, Source};
 use s3::bucket::Bucket;
 use s3::error::S3Error;
@@ -53,12 +54,12 @@ impl S3Source {
         Ok(if rel.as_os_str().is_empty() {
             String::new()
         } else {
-            format!("{}/", rel.to_string_lossy())
+            format!("{}/", to_slash_lossy(rel))
         })
     }
 
     fn key_for(&self, path: &Path) -> Result<String> {
-        Ok(self.strip_base(path)?.to_string_lossy().into_owned())
+        Ok(to_slash_lossy(self.strip_base(path)?).into_owned())
     }
 }
 

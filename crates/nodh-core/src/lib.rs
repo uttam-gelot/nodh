@@ -26,6 +26,7 @@ pub mod name;
 pub mod portable_name;
 pub mod settings;
 pub mod sidecar;
+pub mod slash_path;
 pub mod time;
 pub mod traits;
 pub mod xattr_codec;

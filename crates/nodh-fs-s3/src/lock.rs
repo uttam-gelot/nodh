@@ -19,6 +19,7 @@
 
 use crate::client;
 use crate::store::ObjectStore;
+use nodh_core::slash_path::to_slash_lossy;
 use nodh_core::{Flow, Location, NodhError, Result, time};
 use s3::bucket::Bucket;
 use s3::error::S3Error;
@@ -88,7 +89,7 @@ impl Drop for S3Lock {
 /// `nodh-index::location_file`'s path constants stay catalog-scoped, and this crate isn't
 /// a natural dependent of `nodh-index` just to reuse a handful of string literals.
 fn lock_key(flow: &Flow) -> String {
-    let prefix = flow.dest_prefix.to_string_lossy();
+    let prefix = to_slash_lossy(&flow.dest_prefix);
     if prefix.is_empty() {
         format!(".nodh/locks/{}.lock", flow.uuid)
     } else {
