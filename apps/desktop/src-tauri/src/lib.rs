@@ -9,6 +9,7 @@ mod errors;
 pub mod events;
 /// Lifecycle policy and native notification routing for desktop operations.
 pub mod lifecycle;
+mod platform;
 mod setup;
 mod stale_runs;
 mod state;

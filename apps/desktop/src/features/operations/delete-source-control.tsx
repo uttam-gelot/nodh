@@ -26,6 +26,7 @@ import type { FlowSummary } from "@/schemas/app-bootstrap";
 import type { DeleteSourceRunResult } from "@/schemas/backup-operation";
 import type { DeleteSourceMode } from "@/app/api";
 import { formatBytes } from "@/lib/format";
+import { trashName } from "@/lib/platform";
 
 /** Starting value for the days field when nothing has been configured anywhere yet. */
 const DELETE_SOURCE_DEFAULT_DAYS = 30;
@@ -149,6 +150,7 @@ export function DeleteSourceDialog({
   const [olderThanDays, setOlderThanDays] = useState(DELETE_SOURCE_DEFAULT_DAYS);
   const [daysTouched, setDaysTouched] = useState(false);
   const [mode, setMode] = useState<DeleteSourceMode>("trash");
+  const bin = trashName();
   const [trashAcknowledged, setTrashAcknowledged] = useState(false);
   const [confirmation, setConfirmation] = useState("");
 
@@ -272,8 +274,8 @@ export function DeleteSourceDialog({
                   }}
                 />
                 <div>
-                  <strong>Move to Trash</strong>
-                  <span>Files can usually be recovered from Trash.</span>
+                  <strong>Move to {bin.label}</strong>
+                  <span>Files can usually be recovered from {bin.inSentence}.</span>
                 </div>
               </label>
               <label className={mode === "permanent" ? "is-selected" : undefined}>
@@ -393,7 +395,7 @@ export function DeleteSourceDialog({
                         checked={trashAcknowledged}
                         onCheckedChange={(checked) => setTrashAcknowledged(checked === true)}
                       />
-                      <span>I understand these source files will move to Trash.</span>
+                      <span>I understand these source files will move to {bin.inSentence}.</span>
                     </label>
                   ) : (
                     <div className="delete-source-confirm__typed">
@@ -475,7 +477,7 @@ export function DeleteSourceDialog({
                 disabled={!canDelete}
                 aria-describedby={deleteDisabledReason ? deleteDisabledHintId : undefined}
               >
-                {mode === "trash" ? "Move to Trash" : "Permanently Delete"}
+                {mode === "trash" ? `Move to ${bin.label}` : "Permanently Delete"}
               </Button>
             </DisabledHint>
           )}

@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FlowDetailPage } from "@/features/flows/flow-detail-page";
+import { setPlatformForTest } from "@/lib/platform";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 import type { BackupProgress, CheckChangesPreview } from "@/schemas/backup-operation";
 import type { BrowseFilesInput } from "@/app/api";
@@ -623,6 +624,23 @@ describe("FlowDetailPage", () => {
     expect(screen.getByRole("heading", { name: "Delete Source After Backup" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: /Move to Trash/ })).toBeTruthy();
     expect(screen.getByRole("radio", { name: /Permanently Delete/ })).toBeTruthy();
+  });
+
+  it("names the Recycle Bin in Delete Source on Windows", async () => {
+    setPlatformForTest("windows");
+    try {
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(screen.getByRole("tab", { name: "Settings" }));
+      await user.click(screen.getByRole("button", { name: /Delete Source After Backup/ }));
+
+      expect(screen.getByRole("radio", { name: /Move to Recycle Bin/ })).toBeTruthy();
+      expect(screen.getByText("Files can usually be recovered from the Recycle Bin.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Move to Recycle Bin" })).toBeDisabled();
+    } finally {
+      setPlatformForTest("other");
+    }
   });
 
   it("shows a visible reason why Delete Source's confirm button is disabled", async () => {
