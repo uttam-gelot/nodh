@@ -212,6 +212,17 @@ pub trait Platform {
         Ok(false)
     }
 
+    /// `path` made absolute with every link resolved, in the form to show users and
+    /// store as a root. On Windows that drops the `\?\` prefix `std` adds wherever
+    /// the plain path means the same file.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error, `NotFound` for a missing path.
+    fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {
+        path.canonicalize()
+    }
+
     /// Renames `from` to `to`, replacing `to` if it exists.
     ///
     /// Windows refuses the rename while another process holds either file open, and

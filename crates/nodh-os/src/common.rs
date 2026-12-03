@@ -160,6 +160,43 @@ fn swap_separator(bytes: &[u8], from: u8, to: u8) -> std::borrow::Cow<'_, [u8]> 
     )
 }
 
+/// The longest path the classic Windows API (and so Explorer) accepts without `\?\`.
+const MAX_PATH: usize = 260;
+
+/// `path` without the `\?\` prefix Windows' `canonicalize` adds, when the plain form
+/// means the same file: `\?\C:\x` becomes `C:\x` and `\?\UNC\srv\share` becomes
+/// `\srv\share`. The rule the `dunce` crate uses.
+///
+/// Kept verbatim when the plain form would be read differently: longer than
+/// `MAX_PATH`, or a component the classic API would rewrite (a trailing space or
+/// period, a reserved device name) or reject.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn strip_verbatim(path: &str) -> Option<String> {
+    let (plain, rest) = if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        (format!(r"\\{rest}"), rest)
+    } else {
+        let rest = path.strip_prefix(r"\\?\")?;
+        let drive = rest.as_bytes();
+        if drive.len() < 2 || !drive[0].is_ascii_alphabetic() || drive[1] != b':' {
+            return None;
+        }
+        (rest.to_owned(), rest)
+    };
+    if plain.len() >= MAX_PATH {
+        return None;
+    }
+    let safe = rest.split('\\').skip(1).all(|part| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && !part.ends_with(' ')
+            && !part.ends_with('.')
+            && !part.contains('/')
+            && nodh_core::portable_name::encode_name(part) == part
+    });
+    safe.then_some(plain)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,5 +277,23 @@ mod tests {
             swap_separator(&stored, b'/', b'\\').as_ref(),
             b"photos\\2024\\a.jpg"
         );
+    }
+
+    #[test]
+    fn a_verbatim_path_is_stripped_only_when_the_plain_form_means_the_same() {
+        assert_eq!(
+            strip_verbatim(r"\\?\C:\Users\a").as_deref(),
+            Some(r"C:\Users\a")
+        );
+        assert_eq!(
+            strip_verbatim(r"\\?\UNC\srv\share\x").as_deref(),
+            Some(r"\\srv\share\x")
+        );
+        assert_eq!(strip_verbatim(r"\\?\C:\a\con.txt"), None);
+        assert_eq!(strip_verbatim(r"\\?\C:\a\b."), None);
+        assert_eq!(strip_verbatim(r"\\?\Volume{x}\a"), None);
+        assert_eq!(strip_verbatim(r"C:\a"), None);
+        let long = format!(r"\\?\C:\{}", "a".repeat(300));
+        assert_eq!(strip_verbatim(&long), None);
     }
 }
