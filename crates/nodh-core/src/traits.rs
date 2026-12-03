@@ -275,6 +275,62 @@ pub trait StagedWrite: Write {
     /// Returns [`crate::NodhError::Destination`] if the buffered bytes cannot be
     /// flushed. The staged file is left in place for the resume path to reconcile.
     fn finish(self: Box<Self>) -> Result<StagedHandle>;
+
+    /// The first half of [`StagedWrite::finish`]: flushes the write but does not wait
+    /// for the drive. The caller calls [`UnsyncedStage::make_durable`] before it commits
+    /// the file, possibly on another thread, so a copy thread can start the next file
+    /// while this one reaches the drive. The default is `finish`, with nothing left to
+    /// wait for.
+    ///
+    /// # Errors
+    ///
+    /// As [`StagedWrite::finish`].
+    fn finish_deferred(self: Box<Self>) -> Result<Box<dyn UnsyncedStage>> {
+        Ok(Box::new(AlreadyDurable(self.finish()?)))
+    }
+}
+
+/// A staged file whose bytes are written but maybe not yet on the drive, from
+/// [`StagedWrite::finish_deferred`].
+///
+/// It keeps the file open until [`Self::make_durable`]. On Linux a write error the
+/// drive reports later reaches only a descriptor that was open when it happened, so
+/// waiting through a descriptor opened again by path could miss it.
+pub trait UnsyncedStage: Send {
+    /// The handle [`Self::make_durable`] returns, for an `abort` if that fails.
+    fn handle(&self) -> &StagedHandle;
+
+    /// Waits until the bytes are as durable as [`StagedWrite::finish`] makes them, then
+    /// closes the file. Only then may the caller commit the handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::NodhError::Destination`] if the drive reports an error. The
+    /// caller must abort the file then, not commit it.
+    fn make_durable(self: Box<Self>) -> Result<StagedHandle>;
+
+    /// Closes the file without the wait, for a run in [`crate::settings::Durability::Fast`]
+    /// mode. The caller may commit the handle at once. Call it only where
+    /// [`Sink::can_skip_file_waits`] is `true`: the sink's next
+    /// [`Sink::flush_durable`] then writes these bytes before the index commits them.
+    fn skip_wait(self: Box<Self>) -> StagedHandle;
+}
+
+/// The [`UnsyncedStage`] of a sink whose `finish_deferred` is `finish`.
+struct AlreadyDurable(StagedHandle);
+
+impl UnsyncedStage for AlreadyDurable {
+    fn handle(&self) -> &StagedHandle {
+        &self.0
+    }
+
+    fn make_durable(self: Box<Self>) -> Result<StagedHandle> {
+        Ok(self.0)
+    }
+
+    fn skip_wait(self: Box<Self>) -> StagedHandle {
+        self.0
+    }
 }
 
 /// A place files are written to.
@@ -512,6 +568,21 @@ pub trait Sink: Send + Sync {
     /// Returns [`crate::NodhError::Destination`] if the flush fails.
     fn flush_durable(&self) -> Result<()> {
         Ok(())
+    }
+
+    /// Whether [`Sink::flush_durable`] also writes files whose wait was skipped with
+    /// [`UnsyncedStage::skip_wait`]. Where it does not, a run asked for
+    /// [`crate::settings::Durability::Fast`] waits on each file anyway. The default is
+    /// `false`.
+    fn can_skip_file_waits(&self) -> bool {
+        false
+    }
+
+    /// How many threads should run [`UnsyncedStage::make_durable`] while the copy
+    /// threads go on to the next file. 0, the default, means each copy thread waits for
+    /// its own file.
+    fn background_waits(&self) -> usize {
+        0
     }
 }
 

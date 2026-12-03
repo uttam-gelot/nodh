@@ -11,6 +11,7 @@ use super::copy::{self, Copied, Resume};
 use super::event::Tally;
 use crossbeam_channel::{Receiver, Sender};
 use nodh_core::meta::Entry;
+use nodh_core::settings::Durability;
 use nodh_core::traits::{Sink, Source};
 use nodh_core::{Cancel, Result};
 use std::path::{Path, PathBuf};
@@ -39,6 +40,8 @@ pub struct PendingCopy {
     pub first: Option<(PathBuf, i64)>,
     pub checkpoint_bytes: u64,
     pub clone_files: bool,
+    /// The run's effective mode, which decides whether [`copy::publish`] waits.
+    pub durability: Durability,
 }
 
 /// What a worker reports back for one [`PendingCopy`].
@@ -78,6 +81,9 @@ pub struct CheckpointMsg {
 /// pipeline that can deadlock with itself. A checkpoint's *reply* blocks by design (see
 /// [`CheckpointMsg`]), which is exactly why the run thread's own send to `jobs` must
 /// never be a plain blocking send either — see `execute`'s dispatch loop in `mod.rs`.
+///
+/// With `waits`, the worker stages each file and hands it to a [`publisher`], which
+/// waits for the drive and renames it, while the worker starts the next file.
 #[allow(clippy::too_many_arguments)]
 pub fn worker(
     worker_id: usize,
@@ -89,9 +95,10 @@ pub fn worker(
     jobs: &Receiver<PendingCopy>,
     results: &Sender<JobResult>,
     checkpoints: &Sender<CheckpointMsg>,
+    waits: Option<&Sender<ToPublish>>,
 ) {
     for pending in jobs {
-        let outcome = copy_one(
+        let done = copy_one(
             source,
             sink,
             src_root,
@@ -100,19 +107,131 @@ pub fn worker(
             tally,
             checkpoints,
             &pending,
+            waits.is_some(),
         );
+        match (done, waits) {
+            (Ok(Done::Staged(staged)), Some(tx)) => {
+                // Blocks while the queue is full: that caps how many staged files are
+                // open at once. Safe, because a publisher never waits on this thread or
+                // on the run thread.
+                if let Err(e) = tx.send(ToPublish {
+                    worker_id,
+                    pending,
+                    staged,
+                }) {
+                    // Every publisher is gone, which only a panic causes. Publish here
+                    // instead, so the file still gets its one result.
+                    let ToPublish {
+                        pending, staged, ..
+                    } = e.into_inner();
+                    publish(
+                        source, sink, src_root, cancel, results, worker_id, pending, staged,
+                    );
+                }
+            }
+            (Ok(Done::Staged(staged)), None) => {
+                publish(
+                    source, sink, src_root, cancel, results, worker_id, pending, staged,
+                );
+            }
+            (Ok(Done::Copied(copied)), _) => send_result(results, worker_id, pending, Ok(copied)),
+            (Err(e), _) => send_result(results, worker_id, pending, Err(e)),
+        }
+    }
+}
 
-        // `.ok()`: a disconnected `results` channel means the run thread is gone —
-        // panicked, or the enclosing `thread::scope` is already unwinding — and there is
-        // nothing left that would read a result anyway.
-        results
-            .send(JobResult {
-                worker_id,
-                entry: pending.entry,
-                first: pending.first,
-                outcome,
-            })
-            .ok();
+/// A staged file a copy worker hands to a [`publisher`]: still open, not yet durable.
+pub struct ToPublish {
+    worker_id: usize,
+    pending: PendingCopy,
+    staged: copy::StagedCopy,
+}
+
+/// Runs one publisher. For each staged file, in the order received: wait until its
+/// bytes are durable, rename it into place, report the result. Returns once every copy
+/// worker has exited and the queue is empty.
+///
+/// It never blocks on the run thread or on a copy worker: `results` is unbounded. So a
+/// copy worker blocked on a full `queue` always gets room again.
+pub fn publisher(
+    source: &dyn Source,
+    sink: &dyn Sink,
+    src_root: &Path,
+    cancel: &Cancel,
+    queue: &Receiver<ToPublish>,
+    results: &Sender<JobResult>,
+) {
+    for ToPublish {
+        worker_id,
+        pending,
+        staged,
+    } in queue
+    {
+        publish(
+            source, sink, src_root, cancel, results, worker_id, pending, staged,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn publish(
+    source: &dyn Source,
+    sink: &dyn Sink,
+    src_root: &Path,
+    cancel: &Cancel,
+    results: &Sender<JobResult>,
+    worker_id: usize,
+    pending: PendingCopy,
+    staged: copy::StagedCopy,
+) {
+    let outcome = copy::publish(&job_for(source, sink, src_root, cancel, &pending), staged);
+    send_result(results, worker_id, pending, outcome);
+}
+
+fn send_result(
+    results: &Sender<JobResult>,
+    worker_id: usize,
+    pending: PendingCopy,
+    outcome: Result<Copied>,
+) {
+    // `.ok()`: a disconnected `results` channel means the run thread is gone —
+    // panicked, or the enclosing `thread::scope` is already unwinding — and there is
+    // nothing left that would read a result anyway.
+    results
+        .send(JobResult {
+            worker_id,
+            entry: pending.entry,
+            first: pending.first,
+            outcome,
+        })
+        .ok();
+}
+
+/// What [`copy_one`] produced: a published copy, or a staged one to publish later.
+enum Done {
+    Copied(Copied),
+    Staged(copy::StagedCopy),
+}
+
+fn job_for<'a>(
+    source: &'a dyn Source,
+    sink: &'a dyn Sink,
+    src_root: &'a Path,
+    cancel: &'a Cancel,
+    pending: &'a PendingCopy,
+) -> copy::Job<'a> {
+    copy::Job {
+        source,
+        sink,
+        src_root,
+        entry: &pending.entry,
+        cancel,
+        resume: pending.resume.as_ref().map(|r| Resume {
+            staged_name: &r.staged_name,
+            bytes_done: r.bytes_done,
+        }),
+        checkpoint_bytes: pending.checkpoint_bytes,
+        durability: pending.durability,
     }
 }
 
@@ -127,20 +246,9 @@ fn copy_one(
     tally: &Tally,
     checkpoints: &Sender<CheckpointMsg>,
     pending: &PendingCopy,
-) -> Result<Copied> {
-    let resume = pending.resume.as_ref().map(|r| Resume {
-        staged_name: &r.staged_name,
-        bytes_done: r.bytes_done,
-    });
-    let job = copy::Job {
-        source,
-        sink,
-        src_root,
-        entry: &pending.entry,
-        cancel,
-        resume,
-        checkpoint_bytes: pending.checkpoint_bytes,
-    };
+    stage_only: bool,
+) -> Result<Done> {
+    let job = job_for(source, sink, src_root, cancel, pending);
 
     // The fast path first, and `None` is the ordinary answer: it only fires when the
     // destination sits on the same volume as the source, which a backup onto an
@@ -150,29 +258,34 @@ fn copy_one(
     } else {
         None
     };
+    if let Some(copied) = cloned {
+        return Ok(Done::Copied(copied));
+    }
 
-    match cloned {
-        Some(copied) => Ok(copied),
-        None => copy::copy_file(&job, &mut |slot: &str, bytes: u64| {
-            tally.staged(worker_id, bytes);
-            let (reply, reply_rx) = crossbeam_channel::bounded(1);
-            if checkpoints
-                .send(CheckpointMsg {
-                    entry: pending.entry.clone(),
-                    slot: slot.to_owned(),
-                    bytes,
-                    reply,
-                })
-                .is_err()
-            {
-                // The run thread is gone — nothing left to record for or abort on
-                // behalf of. Best-effort: let the copy continue rather than fail it for
-                // a reason that has nothing to do with the copy itself.
-                return Ok(());
-            }
-            // A disconnected reply (the run thread dropped `msg` without answering,
-            // which only happens on its own fatal error) is the same best-effort case.
-            reply_rx.recv().unwrap_or(Ok(()))
-        }),
+    let mut checkpoint = |slot: &str, bytes: u64| {
+        tally.staged(worker_id, bytes);
+        let (reply, reply_rx) = crossbeam_channel::bounded(1);
+        if checkpoints
+            .send(CheckpointMsg {
+                entry: pending.entry.clone(),
+                slot: slot.to_owned(),
+                bytes,
+                reply,
+            })
+            .is_err()
+        {
+            // The run thread is gone — nothing left to record for or abort on
+            // behalf of. Best-effort: let the copy continue rather than fail it for
+            // a reason that has nothing to do with the copy itself.
+            return Ok(());
+        }
+        // A disconnected reply (the run thread dropped `msg` without answering,
+        // which only happens on its own fatal error) is the same best-effort case.
+        reply_rx.recv().unwrap_or(Ok(()))
+    };
+    if stage_only {
+        copy::stage_file(&job, &mut checkpoint).map(Done::Staged)
+    } else {
+        copy::copy_file(&job, &mut checkpoint).map(Done::Copied)
     }
 }

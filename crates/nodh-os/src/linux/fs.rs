@@ -139,6 +139,20 @@ pub fn barrier_sync(file: &File) -> std::io::Result<()> {
     }
 }
 
+/// Starts writeback of `file`'s dirty pages without waiting:
+/// `sync_file_range(SYNC_FILE_RANGE_WRITE)`.
+///
+/// # Errors
+///
+/// Returns the OS error if the call fails.
+pub fn start_writeback(file: &File) -> std::io::Result<()> {
+    // SAFETY: as in `barrier_sync`.
+    if unsafe { libc::sync_file_range(file.as_raw_fd(), 0, 0, libc::SYNC_FILE_RANGE_WRITE) } == 0 {
+        return Ok(());
+    }
+    Err(std::io::Error::last_os_error())
+}
+
 /// Makes every earlier write to the filesystem that holds `path` durable, drive cache
 /// included: `syncfs` on an open descriptor for `path`.
 ///

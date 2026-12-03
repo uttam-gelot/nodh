@@ -144,6 +144,42 @@ pub fn barrier_sync(file: &std::fs::File) -> std::io::Result<()> {
     Ok(())
 }
 
+// `sync_volume_np` and its flags, from `<unistd.h>`. The `libc` crate has neither.
+unsafe extern "C" {
+    fn sync_volume_np(path: *const libc::c_char, flags: libc::c_int) -> libc::c_int;
+}
+/// Ask the drive to empty its cache too, as `F_FULLFSYNC` does.
+const SYNC_VOLUME_FULLSYNC: libc::c_int = 0x01;
+/// Return only once the writes are done.
+const SYNC_VOLUME_WAIT: libc::c_int = 0x02;
+
+/// Writes every file's cached data on the volume that holds `path` to the drive, then
+/// empties the drive cache, and waits for both: `sync_volume_np`.
+///
+/// [`full_sync`] covers only writes a [`barrier_sync`] already sent to the drive. This
+/// also covers files that never got one, which is what lets a run skip the per-file
+/// wait and still commit its index only for bytes on the drive. Measured on an M4 Pro
+/// SSD: 0.12 s for 5,000 small files, against 0.6 s for one barrier per file.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Destination`] if the call fails. There is no fallback: a caller
+/// that skipped the per-file waits has nothing else that covers those files.
+pub fn flush_volume(path: &Path) -> Result<()> {
+    let c = c_path(path)?;
+    // SAFETY: `c` is a valid NUL-terminated string that outlives the call, which only
+    // reads it.
+    let rc = unsafe { sync_volume_np(c.as_ptr(), SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT) };
+    if rc != 0 {
+        // The call returns the error number itself rather than setting `errno`.
+        return Err(NodhError::destination_io(
+            path,
+            std::io::Error::from_raw_os_error(rc),
+        ));
+    }
+    Ok(())
+}
+
 /// Empties the drive cache of the volume that holds `path`: `fcntl(F_FULLFSYNC)` on an
 /// open descriptor for `path`.
 ///
@@ -171,6 +207,12 @@ mod tests {
     use super::*;
     use std::fs;
     use std::os::unix::ffi::OsStrExt;
+
+    #[test]
+    fn flush_volume_works_on_the_temp_dir_and_fails_on_a_missing_path() {
+        flush_volume(&std::env::temp_dir()).unwrap();
+        assert!(flush_volume(Path::new("/definitely/not/here")).is_err());
+    }
 
     #[test]
     fn the_temp_dir_reports_a_filesystem_type() {

@@ -354,6 +354,47 @@ pub trait Platform {
     /// Returns the OS error if the call fails.
     fn barrier_sync(file: &File) -> std::io::Result<()>;
 
+    /// Starts writing `file`'s dirty data to the drive and returns at once. A later
+    /// [`Platform::barrier_sync`] then mostly finds the work done. Only a hint: the
+    /// caller ignores a failure. The default does nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error if the call fails.
+    fn start_writeback(_file: &File) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    /// How many threads should wait on [`Platform::barrier_sync`] while the copy
+    /// threads go on to the next file. 0 means each copy thread waits for its own file.
+    ///
+    /// Only Linux gains from it: there [`Platform::start_writeback`] starts the write
+    /// before the wait, so the wait is short. On macOS nothing starts the write before
+    /// the barrier, and the extra threads made a 30,000-file run slower.
+    const BACKGROUND_WAITS: usize = 0;
+
+    /// Whether [`Platform::flush_volume`] works here.
+    const FLUSHES_VOLUME: bool = false;
+
+    /// Writes every file's cached data on the volume holding `path` to the drive,
+    /// including files that never had a [`Platform::barrier_sync`], then empties the
+    /// drive cache. A run that skips the per-file waits calls this before each index
+    /// commit instead of [`Platform::full_sync`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`nodh_core::NodhError::Destination`] if the flush fails, and
+    /// [`nodh_core::NodhError::Validation`] where [`Platform::FLUSHES_VOLUME`] is
+    /// `false`.
+    fn flush_volume(path: &Path) -> Result<()> {
+        Err(nodh_core::NodhError::Validation {
+            message: format!(
+                "this system cannot flush the whole volume that holds {}",
+                path.display()
+            ),
+        })
+    }
+
     /// Makes every earlier write to the volume holding `path` durable, drive cache
     /// included. The index commits a batch only after this returns.
     ///

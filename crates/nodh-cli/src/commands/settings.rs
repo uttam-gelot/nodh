@@ -81,6 +81,8 @@ fn set(args: &SettingsSetArgs, config: &Config) -> Result<()> {
         nodh_core::settings::parse_ignore_inode(&args.value)?;
     } else if args.key == nodh_core::settings::KEY_CLONE_FILES {
         nodh_core::settings::parse_clone_files(&args.value)?;
+    } else if args.key == nodh_core::settings::KEY_DURABILITY {
+        nodh_core::settings::parse_durability(&args.value)?;
     } else if args.key == nodh_core::settings::KEY_VERIFY_ALL_DAYS {
         nodh_core::settings::parse_verify_all_days(&args.value)?;
     } else if args.key == nodh_core::settings::KEY_EXCLUDES

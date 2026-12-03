@@ -154,6 +154,22 @@ impl Platform for Os {
         fs::barrier_sync(file)
     }
 
+    fn start_writeback(file: &File) -> std::io::Result<()> {
+        fs::start_writeback(file)
+    }
+
+    /// Measured in Docker on 50,000 small files: 1.86 s with each copy thread waiting
+    /// for its own file, 1.54 s with 2 wait threads, 1.67 s with 4.
+    const BACKGROUND_WAITS: usize = 2;
+
+    const FLUSHES_VOLUME: bool = true;
+
+    /// `syncfs` already writes every dirty file on the filesystem, not only those that
+    /// had a barrier.
+    fn flush_volume(path: &Path) -> Result<()> {
+        fs::full_sync(path)
+    }
+
     fn full_sync(path: &Path) -> Result<()> {
         fs::full_sync(path)
     }

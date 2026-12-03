@@ -41,4 +41,4 @@ pub use location_manifest::{FORMAT_VERSION, LocationManifest};
 pub use meta::{Entry, EntryKind, FileState, Meta};
 pub use meta_loss::MetaLoss;
 pub use sidecar::{SIDECAR_FILE, Sidecar, SidecarEntry};
-pub use traits::{ReadSeek, ScanCfg, Sink, Source, StagedHandle, StagedWrite};
+pub use traits::{ReadSeek, ScanCfg, Sink, Source, StagedHandle, StagedWrite, UnsyncedStage};

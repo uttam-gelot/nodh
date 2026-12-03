@@ -99,6 +99,28 @@ pub struct GlobalArgs {
     /// disagree about. This turns that off and takes the one-pass copy for everything.
     #[arg(long, global = true)]
     pub no_clone: bool,
+
+    /// Whether each file waits for the drive before it gets its final name; falls back
+    /// to the `durability` setting, then to `safe`, when unset
+    ///
+    /// Either way, the catalog records a file as copied only after its bytes are on
+    /// the drive. `fast` skips the wait for each file and flushes the whole drive once
+    /// per batch instead. If the power fails or the drive is unplugged during a run,
+    /// files at the destination can have their final name but be empty or incomplete.
+    /// The next run copies those files again from the source, and `nodh verify` reports
+    /// them. Not available on Windows, where the run uses `safe` and says so.
+    #[arg(long, value_enum, global = true)]
+    pub durability: Option<DurabilityArg>,
+}
+
+/// The `--durability` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum DurabilityArg {
+    /// Wait until each file is on the drive before it gets its final name. The default.
+    Safe,
+    /// Skip that wait and flush the whole drive once per batch. Faster with many small
+    /// files.
+    Fast,
 }
 
 /// Which fields the change-detection cache compares.

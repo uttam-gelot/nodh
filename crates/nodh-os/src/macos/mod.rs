@@ -139,6 +139,12 @@ impl Platform for Os {
         fs::barrier_sync(file)
     }
 
+    const FLUSHES_VOLUME: bool = true;
+
+    fn flush_volume(path: &Path) -> Result<()> {
+        fs::flush_volume(path)
+    }
+
     fn full_sync(path: &Path) -> Result<()> {
         fs::full_sync(path)
     }

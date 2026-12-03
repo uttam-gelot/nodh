@@ -319,6 +319,13 @@ vi.mock("@/app/queries", () => ({
         effective: "true",
         effective_source: "default",
       },
+      durability: {
+        flow_override: null,
+        location_override: null,
+        global_value: null,
+        effective: "safe",
+        effective_source: "default",
+      },
     },
     isPending: false,
   }),

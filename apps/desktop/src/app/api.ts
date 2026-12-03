@@ -428,7 +428,8 @@ export function unsetStopBehavior(scope: StopBehaviorScope, id: number | null): 
   }).then(() => undefined);
 }
 
-export type AdvancedBackupKey = "writers" | "files_cache" | "ignore_inode" | "clone_files";
+export type AdvancedBackupKey =
+  "writers" | "files_cache" | "ignore_inode" | "clone_files" | "durability";
 export type AdvancedBackupScope = "global" | "location" | "flow";
 
 export function getAdvancedBackupSettings(flowId: number): Promise<AdvancedBackupSettings> {

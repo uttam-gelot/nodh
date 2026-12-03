@@ -3433,7 +3433,7 @@ pub fn unset_stop_behavior(input: UnsetStopBehaviorRequest) -> Result<(), AppErr
     .map_err(|error| AppError::failed("nodh could not clear the stop-behavior setting.", &error))
 }
 
-/// Validates a raw setting value for one of the four advanced backup flags, returning
+/// Validates a raw setting value for one of the five advanced backup flags, returning
 /// its canonical string form. Shared by every advanced-backup command so validation
 /// stays in one place rather than one `match` per command.
 fn parse_advanced_value(key: &str, raw: &str) -> Result<String, AppError> {
@@ -3450,6 +3450,9 @@ fn parse_advanced_value(key: &str, raw: &str) -> Result<String, AppError> {
         nodh_core::settings::KEY_CLONE_FILES => {
             nodh_core::settings::parse_clone_files(raw).map(|v| v.to_string())
         }
+        nodh_core::settings::KEY_DURABILITY => {
+            nodh_core::settings::parse_durability(raw).map(|v| v.as_str().to_owned())
+        }
         other => {
             return Err(AppError::Catalog {
                 message: format!("Unknown advanced backup setting {other:?}."),
@@ -3463,12 +3466,13 @@ fn parse_advanced_value(key: &str, raw: &str) -> Result<String, AppError> {
     })
 }
 
-/// The four advanced backup setting keys, in display order.
-const ADVANCED_BACKUP_KEYS: [&str; 4] = [
+/// The five advanced backup setting keys, in display order.
+const ADVANCED_BACKUP_KEYS: [&str; 5] = [
     nodh_core::settings::KEY_WRITERS,
     nodh_core::settings::KEY_FILES_CACHE,
     nodh_core::settings::KEY_IGNORE_INODE,
     nodh_core::settings::KEY_CLONE_FILES,
+    nodh_core::settings::KEY_DURABILITY,
 ];
 
 /// The compiled engine default for one advanced backup flag, as a canonical string —
@@ -3479,6 +3483,7 @@ fn advanced_key_default(key: &str) -> Option<&'static str> {
         nodh_core::settings::KEY_FILES_CACHE => Some("ctime,inode,size"),
         nodh_core::settings::KEY_IGNORE_INODE => Some("false"),
         nodh_core::settings::KEY_CLONE_FILES => Some("true"),
+        nodh_core::settings::KEY_DURABILITY => Some("safe"),
         _ => None,
     }
 }
@@ -3554,9 +3559,9 @@ fn read_advanced_setting(
     })
 }
 
-/// Reads all four advanced backup flags at Flow, destination-Location, and global
+/// Reads all five advanced backup flags at Flow, destination-Location, and global
 /// scope, plus each one's effective value — mirrors `get_prune_days_settings`, bundled
-/// across all four keys in one round trip.
+/// across all five keys in one round trip.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub fn get_advanced_backup_settings(
@@ -3591,6 +3596,12 @@ pub fn get_advanced_backup_settings(
             input.flow_id,
             destination_location_id,
         )?,
+        durability: read_advanced_setting(
+            &connection,
+            nodh_core::settings::KEY_DURABILITY,
+            input.flow_id,
+            destination_location_id,
+        )?,
     })
 }
 
@@ -3617,6 +3628,7 @@ pub fn get_location_advanced_backup_overrides(
         files_cache: read(nodh_core::settings::KEY_FILES_CACHE)?,
         ignore_inode: read(nodh_core::settings::KEY_IGNORE_INODE)?,
         clone_files: read(nodh_core::settings::KEY_CLONE_FILES)?,
+        durability: read(nodh_core::settings::KEY_DURABILITY)?,
     })
 }
 
@@ -3639,6 +3651,7 @@ pub fn get_global_advanced_backup_overrides() -> Result<AdvancedBackupOverrides,
         files_cache: read(nodh_core::settings::KEY_FILES_CACHE)?,
         ignore_inode: read(nodh_core::settings::KEY_IGNORE_INODE)?,
         clone_files: read(nodh_core::settings::KEY_CLONE_FILES)?,
+        durability: read(nodh_core::settings::KEY_DURABILITY)?,
     })
 }
 

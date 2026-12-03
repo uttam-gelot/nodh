@@ -4,14 +4,16 @@
 //! which is the only arrangement in which the two can be trusted to agree about what a
 //! real run would do.
 
-use crate::cli::{BackupArgs, DeleteMode, FilesCache, FlowRefArgs, GlobalArgs};
+use crate::cli::{BackupArgs, DeleteMode, DurabilityArg, FilesCache, FlowRefArgs, GlobalArgs};
 use crate::config::Config;
 use crate::events::JsonOut;
 use crate::logger;
 use crate::output::{confirm, human_bytes, json_path, json_string};
 use nodh_core::meta::Entry;
 use nodh_core::{Cancel, NodhError, Result};
-use nodh_engine::backup::{self, Action, CacheKey, Event, Observer, Options, Overrides, Summary};
+use nodh_engine::backup::{
+    self, Action, CacheKey, Durability, Event, Observer, Options, Overrides, Summary,
+};
 use nodh_engine::{delete_source, flows, reconcile};
 use nodh_index::Connection;
 use nodh_index::store::settings;
@@ -448,6 +450,10 @@ fn options(conn: &Connection, flow: &str, global: &GlobalArgs, dry_run: bool) ->
         }),
         ignore_inode: global.ignore_inode,
         no_clone: global.no_clone,
+        durability: global.durability.map(|mode| match mode {
+            DurabilityArg::Safe => Durability::Safe,
+            DurabilityArg::Fast => Durability::Fast,
+        }),
     };
     backup::resolve_options(conn, detail.id, detail.flow.dst_id, &overrides)
 }
@@ -477,6 +483,15 @@ fn report(summary: &Summary) {
         summary.skipped, summary.meta_only, summary.deleted
     )
     .ok();
+
+    if !summary.dry_run && summary.durability == Durability::Fast && summary.files_copied > 0 {
+        writeln!(
+            out,
+            "  Fast mode: files did not wait for the drive one by one. The catalog lists \
+             only files that are on the drive."
+        )
+        .ok();
+    }
 
     if summary.cloned > 0 {
         writeln!(

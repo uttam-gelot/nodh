@@ -64,6 +64,8 @@ import { FilterMenu, matchesAny, toggleValue } from "@/components/ui/filter-menu
 import type { LocationSummary } from "@/schemas/app-bootstrap";
 import {
   BOOLEAN_OPTIONS,
+  DURABILITY_HINT,
+  DURABILITY_OPTIONS,
   FILES_CACHE_OPTIONS,
   STOP_BEHAVIOR_OPTIONS,
   formatWriters,
@@ -294,6 +296,7 @@ function LocationDefaults({ location }: { location: LocationSummary }) {
             isPending={advancedPending}
             onSelect={(value) => setKey(choice.key, value)}
             onReset={() => unsetKey(choice.key)}
+            hint={choice.hint}
           />
         ))}
       </dl>
@@ -305,10 +308,12 @@ const LOCATION_ADVANCED_CHOICES: {
   key: Exclude<AdvancedBackupKey, "writers">;
   label: string;
   options: { value: string; label: string }[];
+  hint?: string;
 }[] = [
   { key: "files_cache", label: "Change-detection cache", options: FILES_CACHE_OPTIONS },
   { key: "ignore_inode", label: "Ignore inode on change checks", options: BOOLEAN_OPTIONS },
   { key: "clone_files", label: "Clone files on destination", options: BOOLEAN_OPTIONS },
+  { key: "durability", label: "Durability", options: DURABILITY_OPTIONS, hint: DURABILITY_HINT },
 ];
 
 export function LocationsPage() {
