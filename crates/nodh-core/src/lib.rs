@@ -23,6 +23,7 @@ pub mod location;
 pub mod location_manifest;
 pub mod meta;
 pub mod name;
+pub mod portable_name;
 pub mod settings;
 pub mod sidecar;
 pub mod time;
