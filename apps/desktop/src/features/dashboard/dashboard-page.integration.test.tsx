@@ -275,6 +275,12 @@ describe("DashboardPage", () => {
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Review Location" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Run Backup" }).length).toBeGreaterThan(0);
+    // The Flows come before the attention summary.
+    const flowList = screen.getByRole("region", { name: "Backup Flows" });
+    const attention = screen.getByRole("heading", { name: "Needs attention" });
+    expect(
+      flowList.compareDocumentPosition(attention) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("shows a cleanup suggestion linking to a Flow's Settings tab", () => {

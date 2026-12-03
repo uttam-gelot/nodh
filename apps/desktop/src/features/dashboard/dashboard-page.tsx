@@ -381,13 +381,15 @@ function DashboardNormalState({
         <span>{pluralize(flows.length, "Flow")}</span>
       </div>
       <AutoBackupControl variant="banner" />
-      <AttentionPanel flows={flows} />
       <RunningPanel flows={flows} />
+      {/* The Flows come first: they are what the user opens the app to check, and each
+          card already shows its own problem. The attention list follows as the summary. */}
       <section className="dashboard-flow-list" aria-label="Backup Flows">
         {sortedFlows.map((flow) => (
           <DashboardFlowCard key={flow.id} flow={flow} />
         ))}
       </section>
+      <AttentionPanel flows={flows} />
       {/* Cleanup is optional housekeeping, so it waits below the Flows. */}
       <CleanupSuggestionsPanel flows={flows} />
     </>
