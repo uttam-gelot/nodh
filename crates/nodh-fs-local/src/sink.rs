@@ -143,9 +143,12 @@ impl LocalSink {
         &self.root
     }
 
-    /// Absolute path of `rel_path` inside this flow's mirrored tree.
+    /// Absolute path of `rel_path` inside this flow's mirrored tree, with its names
+    /// mapped when the filesystem needs it ([`LocationCaps::needs_name_mapping`]).
+    /// Every read and write of the tree goes through here.
     #[must_use]
     pub fn data_path(&self, rel_path: &Path) -> PathBuf {
+        let rel_path = self.caps.to_disk(rel_path);
         if self.flat {
             self.root.join(rel_path)
         } else {
@@ -857,6 +860,31 @@ mod tests {
         );
 
         fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn names_are_mapped_only_when_the_destination_needs_it() {
+        let dest = TempDest::new("mapped");
+        let rel = Path::new("q: why?/a.txt");
+        let mapped = dest
+            .0
+            .join("data")
+            .join("q\u{F022} why\u{F025}")
+            .join("a.txt");
+
+        let mut caps = caps::probe(&dest.0).unwrap();
+        assert!(!caps.needs_name_mapping);
+        let plain = LocalSink::new(&dest.0, caps.clone());
+        assert_eq!(plain.data_path(rel), dest.0.join("data").join(rel));
+
+        caps.needs_name_mapping = true;
+        let sink = LocalSink::new(&dest.0, caps);
+        assert_eq!(sink.data_path(rel), mapped);
+        let mut staged = sink.begin(rel).unwrap();
+        staged.write_all(b"hello").unwrap();
+        sink.commit(staged.finish().unwrap(), rel, &meta()).unwrap();
+        assert_eq!(fs::read(&mapped).unwrap(), b"hello");
+        assert!(sink.stat(rel).unwrap().is_some());
     }
 
     #[test]
