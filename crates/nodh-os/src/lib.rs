@@ -38,8 +38,14 @@ pub use macos::Os as Current;
 #[cfg(target_os = "linux")]
 pub use linux::Os as Current;
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-compile_error!("nodh supports macOS and Linux so far. A Windows adapter is planned.");
+#[cfg(windows)]
+mod windows;
+
+#[cfg(windows)]
+pub use windows::Os as Current;
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+compile_error!("nodh supports macOS, Linux and Windows.");
 
 pub use common::subdirs;
 pub use types::{DiskSpace, EntryStat, ExtraStat, TimesApplied};

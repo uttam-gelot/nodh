@@ -1,0 +1,157 @@
+//! Filesystem identity, space, locking and durability on Windows.
+
+use super::ffi::{volume_root, wide};
+use crate::types::DiskSpace;
+use nodh_core::{NodhError, Result};
+use std::fs::{File, OpenOptions};
+use std::os::windows::io::AsRawHandle;
+use std::path::Path;
+use windows_sys::Wdk::Storage::FileSystem::NtFlushBuffersFileEx;
+use windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION;
+use windows_sys::Win32::Storage::FileSystem::{
+    GetDiskFreeSpaceExW, GetVolumeInformationW, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
+    LockFileEx,
+};
+use windows_sys::Win32::System::IO::{IO_STATUS_BLOCK, OVERLAPPED};
+use windows_sys::Win32::System::SystemServices::FLUSH_FLAGS_FILE_DATA_ONLY;
+
+/// The filesystem name of the volume holding `path`, lowercased to match the caps
+/// tables: `"ntfs"`, `"exfat"`, `"fat32"`, `"refs"`.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Destination`] if the volume cannot be found or read.
+pub fn fs_type_name(path: &Path) -> Result<String> {
+    let root = volume_root(path).map_err(|e| NodhError::destination_io(path, e))?;
+    let mut name = [0u16; 64];
+    let len = u32::try_from(name.len()).unwrap_or(u32::MAX);
+    // SAFETY: `root` is NUL-terminated; every out-pointer is null (not wanted) except
+    // `name`, a live buffer of `len` units.
+    let ok = unsafe {
+        GetVolumeInformationW(
+            root.as_ptr(),
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            name.as_mut_ptr(),
+            len,
+        )
+    };
+    if ok == 0 {
+        return Err(NodhError::destination_io(
+            path,
+            std::io::Error::last_os_error(),
+        ));
+    }
+    Ok(super::ffi::from_wide(&name)
+        .to_string_lossy()
+        .to_lowercase())
+}
+
+/// Capacity and the space this user may still use. `None` if the call fails.
+pub fn disk_space(path: &Path) -> Option<DiskSpace> {
+    let name = wide(path.as_os_str());
+    let (mut available, mut total) = (0u64, 0u64);
+    // SAFETY: `name` is NUL-terminated and both out-pointers are live `u64`s; the third
+    // is optional and passed as null.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            name.as_ptr(),
+            &raw mut available,
+            &raw mut total,
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0).then_some(DiskSpace {
+        capacity: total,
+        free: available,
+    })
+}
+
+/// Takes an exclusive lock on the whole file, without waiting. `Ok(false)` when another
+/// process holds it.
+///
+/// Like `flock`, the lock ends when the handle closes, which Windows does when the
+/// process exits for any reason, so a stale lock cannot outlive its owner.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Destination`] for any failure other than the lock being held.
+pub fn try_lock_exclusive(file: &File, path: &Path) -> Result<bool> {
+    // SAFETY: plain C struct, valid zeroed; offset 0 is what the lock range starts at.
+    let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+    // SAFETY: the handle is open while `file` lives, and `overlapped` outlives the call,
+    // which completes before returning for a synchronous handle.
+    let ok = unsafe {
+        LockFileEx(
+            file.as_raw_handle(),
+            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+            0,
+            u32::MAX,
+            u32::MAX,
+            &raw mut overlapped,
+        )
+    };
+    if ok != 0 {
+        return Ok(true);
+    }
+    let err = std::io::Error::last_os_error();
+    if err.raw_os_error() == i32::try_from(ERROR_LOCK_VIOLATION).ok() {
+        return Ok(false);
+    }
+    Err(NodhError::destination_io(path, err))
+}
+
+/// Writes `file`'s data to the drive without a drive-cache flush:
+/// `NtFlushBuffersFileEx(FLUSH_FLAGS_FILE_DATA_ONLY)`, Git for Windows' `batch` mode.
+///
+/// [`full_sync`] then flushes the cache once per index batch, the same split as
+/// `F_BARRIERFSYNC` and `F_FULLFSYNC` on macOS. Falls back to `FlushFileBuffers` if the
+/// call fails, as Git does.
+///
+/// # Errors
+///
+/// Returns the OS error if the fallback fails too.
+pub fn barrier_sync(file: &File) -> std::io::Result<()> {
+    // SAFETY: plain C struct, valid zeroed.
+    let mut status: IO_STATUS_BLOCK = unsafe { std::mem::zeroed() };
+    // SAFETY: the handle is open while `file` lives; no parameter block is passed, and
+    // `status` is a live struct the call fills.
+    let rc = unsafe {
+        NtFlushBuffersFileEx(
+            file.as_raw_handle(),
+            FLUSH_FLAGS_FILE_DATA_ONLY,
+            std::ptr::null(),
+            0,
+            &raw mut status,
+        )
+    };
+    if rc >= 0 {
+        return Ok(());
+    }
+    file.sync_all()
+}
+
+/// Flushes the drive cache of the volume holding `path` once: `FlushFileBuffers` on a
+/// marker file in `.nodh/`.
+///
+/// Flushing the volume handle would do the same, but needs administrator rights, and
+/// `nodh` runs as a normal user. Git's manual calls this "as safe as `fsync`" on NTFS
+/// and `ReFS`. It makes no such claim for exFAT and FAT32.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Destination`] if the marker cannot be written or flushed.
+pub fn full_sync(path: &Path) -> Result<()> {
+    let marker = path.join(".nodh").join("flush");
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&marker)
+        .map_err(|e| NodhError::destination_io(&marker, e))?;
+    file.sync_all()
+        .map_err(|e| NodhError::destination_io(path, e))
+}
