@@ -776,7 +776,10 @@ mod tests {
 
         let found = get_by_rel_path(&conn, flow_id, &weird).unwrap().unwrap();
         assert_eq!(found.rel_path, weird);
-        assert_eq!(path_to_bytes(&found.rel_path), b"photos/\xff\xfe.jpg");
+        assert_eq!(
+            path_to_bytes(&found.rel_path).as_ref(),
+            b"photos/\xff\xfe.jpg"
+        );
         assert_eq!(found.state, FileState::Copied);
     }
 
