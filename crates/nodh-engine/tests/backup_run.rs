@@ -1755,10 +1755,25 @@ fn resumable_opts() -> Options {
     }
 }
 
-/// Whatever is sitting in the destination's staging directory.
+/// The files sitting in the destination's staging directory, inside its subfolders
+/// or directly in it.
 fn staging(fx: &Fixture) -> Vec<PathBuf> {
-    fs::read_dir(fx.dst().join(".nodh").join("tmp"))
-        .map(|dir| dir.flatten().map(|e| e.path()).collect())
+    staged_files(&fx.dst().join(".nodh").join("tmp"))
+}
+
+fn staged_files(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .map(|d| {
+            d.flatten()
+                .flat_map(|e| {
+                    if e.path().is_dir() {
+                        staged_files(&e.path())
+                    } else {
+                        vec![e.path()]
+                    }
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
