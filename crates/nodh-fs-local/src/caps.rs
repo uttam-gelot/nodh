@@ -111,6 +111,7 @@ pub fn probe(dest: &Path) -> Result<LocationCaps> {
         mtime_granularity_ns: probe_mtime_granularity(&file),
         max_path_len: 1024,
         max_file_size: u64::MAX,
+        needs_name_mapping: probe_name_mapping(&area),
         fs_type: Current::fs_type_name(dest)?,
     };
 
@@ -220,6 +221,43 @@ fn probe_case_sensitivity(area: &ProbeArea) -> bool {
     }
     // On a case-insensitive filesystem the second write overwrote the first.
     matches!(fs::read(&lower), Ok(content) if content == b"lower")
+}
+
+/// Names the probe writes to find out whether the filesystem keeps them exactly.
+///
+/// The first holds every character NTFS and exFAT refuse and ends in a period. The
+/// second ends in a space. Windows strips both endings without an error, so a create
+/// that succeeds proves nothing on its own.
+const NAME_PROBES: [&str; 2] = ["names\u{1}\"*:<>?|\\.", "names "];
+
+/// Must names go through the SFM mapping before they reach this filesystem?
+///
+/// Each probe name is created, then looked for in the directory listing. A refused
+/// create, or a listing that shows a different name, means yes. macOS exFAT and SMB
+/// say no: their drivers apply the same mapping themselves and list the original
+/// name, so `nodh` must not map it a second time.
+fn probe_name_mapping(area: &ProbeArea) -> bool {
+    let dir = area.path("names");
+    if fs::create_dir(&dir).is_err() {
+        return true;
+    }
+    for name in NAME_PROBES {
+        if fs::write(dir.join(name), b"").is_err() {
+            return true;
+        }
+    }
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return true;
+    };
+    let listed: Vec<std::ffi::OsString> = entries
+        .filter_map(std::result::Result::ok)
+        .map(|entry| entry.file_name())
+        .collect();
+    !NAME_PROBES.iter().all(|name| {
+        listed
+            .iter()
+            .any(|l| l.as_os_str() == std::ffi::OsStr::new(name))
+    })
 }
 
 /// How precisely does the filesystem store an mtime?
