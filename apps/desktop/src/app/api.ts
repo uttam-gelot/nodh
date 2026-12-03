@@ -58,6 +58,7 @@ import {
   type StaleRunSweep,
 } from "@/schemas/flow-runs";
 import { cliInstallStatusSchema, type CliInstallStatus } from "@/schemas/cli-install";
+import { platformSchema, type Platform } from "@/schemas/platform";
 import { invokeCommand } from "@/lib/tauri/command";
 import { z } from "zod";
 
@@ -520,12 +521,20 @@ export function confirmClose(): Promise<void> {
   return invokeCommand("confirm_close", z.unknown()).then(() => undefined);
 }
 
+/** The OS the app runs on, for per-OS layout and wording. */
+export function getPlatform(): Promise<Platform> {
+  return invokeCommand("get_platform", platformSchema);
+}
+
 /** Where the bundled `nodh` command-line tool is: linked onto `PATH`, or not. */
 export function getCliInstallStatus(): Promise<CliInstallStatus> {
   return invokeCommand("get_cli_install_status", cliInstallStatusSchema);
 }
 
-/** Links the bundled tool at `~/.local/bin/nodh`. Never replaces a file it did not make. */
+/**
+ * Puts the bundled tool on `PATH`: a link at `~/.local/bin/nodh`, or on Windows the app
+ * folder in the user `PATH`. Never replaces a file it did not make.
+ */
 export function installCli(): Promise<CliInstallStatus> {
   return invokeCommand("install_cli", cliInstallStatusSchema);
 }

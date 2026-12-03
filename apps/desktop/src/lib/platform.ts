@@ -1,31 +1,21 @@
-import { invokeCommand } from "@/lib/tauri/command";
-import { platformSchema, type Platform } from "@/schemas/platform";
+import type { Platform } from "@/schemas/platform";
 
 /**
- * The OS this window runs on, read once from the native side before the first render.
- * `other` until then, and outside the Tauri shell (a plain browser or a test).
- * The user agent is not used: a web view can report whatever it likes.
+ * The OS this window runs on. The entry point sets it once from the native side before
+ * the first render, since the title bar depends on it and it never changes while the
+ * app runs. That is why it is a plain value and not a TanStack Query cache entry.
+ * `other` outside the Tauri shell (a plain browser or a test). The user agent is not
+ * used: a web view can report whatever it likes.
  */
 let current: Platform = "other";
 
-/** Asks the native side for the OS. Keeps `other` if it cannot answer. */
-export async function loadPlatform(): Promise<Platform> {
-  if (!("__TAURI_INTERNALS__" in window)) return current;
-  try {
-    current = await invokeCommand("get_platform", platformSchema);
-  } catch {
-    // invokeCommand has logged the failure. The app still works with neutral wording.
-  }
-  return current;
-}
-
-/** The OS read by {@link loadPlatform}. */
+/** The OS set by {@link setPlatform}. */
 export function currentPlatform(): Platform {
   return current;
 }
 
-/** Test hook: sets the OS without the native side. */
-export function setPlatformForTest(platform: Platform): void {
+/** Records the OS. Called once at start-up, and by tests. */
+export function setPlatform(platform: Platform): void {
   current = platform;
 }
 
