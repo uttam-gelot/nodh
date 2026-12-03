@@ -1,24 +1,24 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { hasOverlayTitleBar, setPlatformForTest, trashName } from "@/lib/platform";
+import { hasOverlayTitleBar, setPlatform, trashName } from "@/lib/platform";
 
-afterEach(() => setPlatformForTest("other"));
+afterEach(() => setPlatform("other"));
 
 describe("platform", () => {
   it("names the Recycle Bin on Windows", () => {
-    setPlatformForTest("windows");
+    setPlatform("windows");
     expect(trashName()).toEqual({ label: "Recycle Bin", inSentence: "the Recycle Bin" });
   });
 
   it("names the Trash elsewhere", () => {
-    setPlatformForTest("macos");
+    setPlatform("macos");
     expect(trashName()).toEqual({ label: "Trash", inSentence: "Trash" });
   });
 
   it("draws the overlay title bar only on macOS", () => {
-    setPlatformForTest("windows");
+    setPlatform("windows");
     expect(hasOverlayTitleBar()).toBe(false);
-    setPlatformForTest("macos");
+    setPlatform("macos");
     expect(hasOverlayTitleBar()).toBe(true);
   });
 
