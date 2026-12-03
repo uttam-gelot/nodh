@@ -1,4 +1,4 @@
-use crate::{cli_install, commands, events, stale_runs, state::AppState};
+use crate::{cli_install, commands, events, platform, stale_runs, state::AppState};
 use tauri::{Emitter, Manager};
 
 /// Builds the native application and registers shared state and commands.
@@ -100,6 +100,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             stale_runs::reclaim_stale_runs,
             cli_install::get_cli_install_status,
             cli_install::install_cli,
-            cli_install::uninstall_cli
+            cli_install::uninstall_cli,
+            platform::get_platform
         ])
 }
