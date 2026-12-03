@@ -1,0 +1,7 @@
+# Link the C runtime statically into Windows builds, so nodh.exe runs on a PC
+# without the Visual C++ redistributable. Only the MSVC target reads this.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
