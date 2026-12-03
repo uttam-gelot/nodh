@@ -5,9 +5,10 @@
 //! read-the-destination, write-to-`--to`, in that order. Actual restores still record
 //! operation history in `nodh.sqlite` so users can see when recovery work happened.
 
+use crate::meta_report::LostMeta;
 use crate::{backend, flows, host, runlock};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
-use nodh_core::{Cancel, EntryKind, FileState, Meta, NodhError, Result, Sink, time};
+use nodh_core::{Cancel, EntryKind, FileState, Meta, MetaLoss, NodhError, Result, Sink, time};
 use nodh_index::store::files;
 use nodh_index::store::runs;
 use nodh_index::{Connection, FileRow};
@@ -59,6 +60,8 @@ pub struct Summary {
     pub failed: u64,
     /// Whether the pass was stopped before it reached every selected entry.
     pub interrupted: bool,
+    /// Metadata the target could not keep, per kind.
+    pub lost_meta: LostMeta,
 }
 
 impl Summary {
@@ -232,6 +235,9 @@ pub fn run(
             observer,
             &mut summary,
         );
+        if let Some(warning) = summary.lost_meta.warning() {
+            observer.on(&Event::Warn(&warning));
+        }
 
         // A clean tree at `--to` is the contract; `.nodh/` is this module's own
         // implementation detail and restore has no resume path that would need it kept.
@@ -387,13 +393,16 @@ fn restore_selected(
     // reapply would immediately be undone by the children written after it.
     dirs.sort_by_key(|(rel_path, _)| Reverse(rel_path.components().count()));
     for (rel_path, meta) in &dirs {
-        if let Err(e) = out.apply_meta(rel_path, meta) {
-            summary.failed += 1;
-            let reason = e.to_string();
-            observer.on(&Event::Failed {
-                rel_path,
-                reason: &reason,
-            });
+        match out.apply_meta(rel_path, meta) {
+            Ok(outcome) => summary.lost_meta.record(outcome.meta_lost),
+            Err(e) => {
+                summary.failed += 1;
+                let reason = e.to_string();
+                observer.on(&Event::Failed {
+                    rel_path,
+                    reason: &reason,
+                });
+            }
         }
     }
 }
@@ -515,9 +524,10 @@ fn write_files(
             break;
         }
         match restore_file(dest, out, rel_path, row, cancel) {
-            Ok(FileOutcome::Restored(bytes)) => {
+            Ok(FileOutcome::Restored(bytes, lost)) => {
                 id_to_path.insert(row.id, rel_path.clone());
                 summary.restored += 1;
+                summary.lost_meta.record(lost);
                 summary.bytes_restored += bytes;
                 observer.on(&Event::Restored {
                     rel_path,
@@ -561,8 +571,9 @@ fn write_symlinks(
         }
         let target = row.link_target.as_deref().unwrap_or_else(|| Path::new(""));
         match out.create_symlink(rel_path, target, &row.meta) {
-            Ok(_) => {
+            Ok(outcome) => {
                 summary.restored += 1;
+                summary.lost_meta.record(outcome.meta_lost);
                 observer.on(&Event::Restored {
                     rel_path,
                     kind: EntryKind::Symlink,
@@ -630,8 +641,9 @@ fn write_hardlinks(
 
 /// What restoring one file's bytes turned up.
 enum FileOutcome {
-    /// The bytes matched the recorded hash and were published; this is how many.
-    Restored(u64),
+    /// The bytes matched the recorded hash and were published: this many bytes, and
+    /// the metadata the target could not keep.
+    Restored(u64, MetaLoss),
     /// The destination's bytes no longer matched the recorded hash.
     Mismatched,
 }
@@ -680,8 +692,8 @@ fn restore_file(
     let handle = staged.finish()?;
 
     if Some(hash.as_slice()) == row.content_hash.as_deref() {
-        out.commit(handle, rel_path, &row.meta)?;
-        Ok(FileOutcome::Restored(total))
+        let outcome = out.commit(handle, rel_path, &row.meta)?;
+        Ok(FileOutcome::Restored(total, outcome.meta_lost))
     } else {
         out.abort(handle)?;
         Ok(FileOutcome::Mismatched)
@@ -1081,6 +1093,22 @@ mod tests {
             xattr::get(&restored, "user.nodh.test").unwrap().as_deref(),
             Some(b"hello".as_slice())
         );
+    }
+
+    #[cfg(all(test, unix))]
+    #[test]
+    fn windows_attributes_restored_on_unix_are_counted_and_reported() {
+        let fx = Fixture::new("winattrs");
+        let mut meta = fx.meta(5);
+        meta.win_attrs = Some(0x2);
+        fx.seed_file("a.txt", b"hello", FileState::Verified, &meta);
+
+        let out = out_dir("winattrs-out");
+        let summary = fx.restore(&out.0, &Options::default());
+        assert_eq!(summary.restored, 1);
+        assert_eq!(summary.lost_meta.count(MetaLoss::WIN_ATTRS), 1);
+        let warning = summary.lost_meta.warning().unwrap();
+        assert!(warning.contains("Windows attributes (1)"), "{warning}");
     }
 
     #[test]
