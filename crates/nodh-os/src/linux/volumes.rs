@@ -50,13 +50,48 @@ fn read_flag(path: &Path) -> Option<bool> {
 
 /// Whether the disk holding `path` spins, from `queue/rotational` in `/sys`. `true`
 /// when it cannot tell, the lower-concurrency guess.
+///
+/// A virtual disk is the exception: it counts as solid state. Its `rotational` flag is
+/// set by the hypervisor, not measured, and virtio and Hyper-V disks report `1` by
+/// default, also on the SSD-backed disks of cloud VMs. Trusting it cost a VM about a
+/// third of its small-file copy speed. A VM whose disk really spins can set
+/// `--writers`.
 pub fn is_rotational(path: &Path) -> bool {
     mount_of(path)
         .as_ref()
         .and_then(block_device)
         .and_then(|(major, minor)| sysfs_disk(major, minor))
-        .and_then(|disk| read_flag(&disk.join("queue/rotational")))
+        .and_then(|disk| {
+            if is_virtual_disk(&disk) {
+                Some(false)
+            } else {
+                read_flag(&disk.join("queue/rotational"))
+            }
+        })
         .unwrap_or(true)
+}
+
+/// Whether the `/sys/block/<disk>` folder `disk` is a disk a hypervisor provides.
+fn is_virtual_disk(disk: &Path) -> bool {
+    let driver = std::fs::read_link(disk.join("device/driver"))
+        .ok()
+        .and_then(|link| link.file_name().map(|n| n.to_string_lossy().into_owned()));
+    let vendor = std::fs::read_to_string(disk.join("device/vendor")).ok();
+    virtual_disk(driver.as_deref(), vendor.as_deref())
+}
+
+/// The decision of [`is_virtual_disk`], from the disk's driver name and SCSI vendor.
+///
+/// - `virtio_blk`: KVM and QEMU, also Docker Desktop and most cloud VMs.
+/// - `vbd`: Xen.
+/// - `Msft`: Hyper-V and Azure, which includes the GitHub Actions runners.
+/// - `QEMU`, `VMware`, `VBOX`: emulated SCSI and SATA disks.
+fn virtual_disk(driver: Option<&str>, vendor: Option<&str>) -> bool {
+    matches!(driver, Some("virtio_blk" | "vbd"))
+        || matches!(
+            vendor.map(str::trim),
+            Some("Msft" | "QEMU" | "VMware" | "VMware," | "VBOX")
+        )
 }
 
 /// The filesystem UUID of the volume holding `path`: the name of the entry in
@@ -104,6 +139,22 @@ mod tests {
         assert!(!on_usb(Path::new(
             "/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1"
         )));
+    }
+
+    #[test]
+    fn hypervisor_disks_are_virtual() {
+        assert!(virtual_disk(Some("virtio_blk"), Some("0x1af4\n")));
+        assert!(virtual_disk(Some("vbd"), None));
+        assert!(virtual_disk(Some("sd"), Some("Msft    \n")));
+        assert!(virtual_disk(Some("sd"), Some("VMware  \n")));
+    }
+
+    #[test]
+    fn physical_disks_are_not_virtual() {
+        assert!(!virtual_disk(Some("sd"), Some("ATA     \n")));
+        assert!(!virtual_disk(Some("sd"), Some("WD      \n")));
+        assert!(!virtual_disk(Some("nvme"), None));
+        assert!(!virtual_disk(None, None));
     }
 
     #[test]

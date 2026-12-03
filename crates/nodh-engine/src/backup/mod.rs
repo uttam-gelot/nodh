@@ -107,13 +107,13 @@ impl Default for Options {
     }
 }
 
-/// Copier threads used when the destination is on spinning media.
+/// Copier threads used when the destination is on spinning media, or its type is unknown.
 ///
 /// More than this means seek thrashing rather than more throughput — PLAN.md's
 /// benchmark target is "2-4"; this is the middle of that range.
 const WRITERS_ROTATIONAL: usize = 3;
 
-/// Copier threads used when the destination is solid-state (or its type is unknown).
+/// Copier threads used when the destination is solid-state.
 ///
 /// PLAN.md's target range is "8-16"; this is the middle of it.
 const WRITERS_SOLID_STATE: usize = 12;
