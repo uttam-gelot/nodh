@@ -9,8 +9,8 @@ use std::path::Path;
 use windows_sys::Wdk::Storage::FileSystem::NtFlushBuffersFileEx;
 use windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION;
 use windows_sys::Win32::Storage::FileSystem::{
-    GetDiskFreeSpaceExW, GetVolumeInformationW, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
-    LockFileEx,
+    GetDiskFreeSpaceExW, GetVolumeInformationByHandleW, GetVolumeInformationW,
+    LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
 };
 use windows_sys::Win32::System::IO::{IO_STATUS_BLOCK, OVERLAPPED};
 use windows_sys::Win32::System::SystemServices::FLUSH_FLAGS_FILE_DATA_ONLY;
@@ -104,17 +104,51 @@ pub fn try_lock_exclusive(file: &File, path: &Path) -> Result<bool> {
     Err(NodhError::destination_io(path, err))
 }
 
+/// Whether the volume holding `file` journals its metadata (NTFS, `ReFS`), which is
+/// what makes a data-only flush plus one cache flush per batch safe. Git for Windows
+/// makes that claim for those two only.
+fn is_journaled(file: &File) -> bool {
+    let mut name = [0u16; 64];
+    let len = u32::try_from(name.len()).unwrap_or(u32::MAX);
+    // SAFETY: the handle is open while `file` lives; every out-pointer is null (not
+    // wanted) except `name`, a live buffer of `len` units.
+    let ok = unsafe {
+        GetVolumeInformationByHandleW(
+            file.as_raw_handle(),
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            name.as_mut_ptr(),
+            len,
+        )
+    };
+    if ok == 0 {
+        return false;
+    }
+    let name = super::ffi::from_wide(&name)
+        .to_string_lossy()
+        .to_lowercase();
+    name == "ntfs" || name == "refs"
+}
+
 /// Writes `file`'s data to the drive without a drive-cache flush:
 /// `NtFlushBuffersFileEx(FLUSH_FLAGS_FILE_DATA_ONLY)`, Git for Windows' `batch` mode.
 ///
 /// [`full_sync`] then flushes the cache once per index batch, the same split as
-/// `F_BARRIERFSYNC` and `F_FULLFSYNC` on macOS. Falls back to `FlushFileBuffers` if the
+/// `F_BARRIERFSYNC` and `F_FULLFSYNC` on macOS. On exFAT, FAT32 or a volume that cannot
+/// be read, each file gets a full `FlushFileBuffers` instead, since Git makes no safety
+/// claim for the batch mode there. Falls back to `FlushFileBuffers` if the data-only
 /// call fails, as Git does.
 ///
 /// # Errors
 ///
-/// Returns the OS error if the fallback fails too.
+/// Returns the OS error if the full flush fails.
 pub fn barrier_sync(file: &File) -> std::io::Result<()> {
+    if !is_journaled(file) {
+        return file.sync_all();
+    }
     // SAFETY: plain C struct, valid zeroed.
     let mut status: IO_STATUS_BLOCK = unsafe { std::mem::zeroed() };
     // SAFETY: the handle is open while `file` lives; no parameter block is passed, and
@@ -135,7 +169,8 @@ pub fn barrier_sync(file: &File) -> std::io::Result<()> {
 }
 
 /// Flushes the drive cache of the volume holding `path` once: `FlushFileBuffers` on a
-/// marker file in `.nodh/`.
+/// marker file in `.nodh/`. On exFAT and FAT32 [`barrier_sync`] already flushed each
+/// file in full, so this adds one more cheap flush.
 ///
 /// Flushing the volume handle would do the same, but needs administrator rights, and
 /// `nodh` runs as a normal user. Git's manual calls this "as safe as `fsync`" on NTFS
