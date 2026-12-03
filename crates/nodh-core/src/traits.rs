@@ -24,6 +24,7 @@
 use crate::caps::LocationCaps;
 use crate::error::Result;
 use crate::meta::{Entry, Meta};
+use crate::meta_loss::MetaLoss;
 use crate::sidecar::SidecarEntry;
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use std::collections::HashSet;
@@ -527,10 +528,17 @@ const _: fn(&dyn Sink) = |_| {};
 pub struct CommitOutcome {
     /// Bytes published at the destination.
     pub bytes_written: u64,
-    /// Some metadata could not be stored natively and must live in the index.
-    ///
-    /// Maps directly to `files.meta_offloaded`.
-    pub meta_offloaded: bool,
+    /// The metadata that could not be stored natively and must live in the index.
+    pub meta_lost: MetaLoss,
+}
+
+impl CommitOutcome {
+    /// Whether any metadata could not be stored natively. Maps directly to
+    /// `files.meta_offloaded`, and decides whether the entry needs a sidecar.
+    #[must_use]
+    pub fn meta_offloaded(&self) -> bool {
+        !self.meta_lost.is_empty()
+    }
 }
 
 #[cfg(test)]
@@ -649,7 +657,7 @@ mod tests {
             CommitOutcome::default(),
             CommitOutcome {
                 bytes_written: 0,
-                meta_offloaded: false
+                meta_lost: MetaLoss::NONE
             }
         );
     }

@@ -1531,7 +1531,7 @@ fn process_file(
         summary.meta_only += 1;
         return Ok(Handled::Written(Some(Written {
             state: FileState::Copied,
-            meta_offloaded: outcome.meta_offloaded,
+            meta_offloaded: outcome.meta_offloaded(),
             ..Written::default()
         })));
     }
