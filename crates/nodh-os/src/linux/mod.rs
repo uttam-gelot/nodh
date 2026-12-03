@@ -28,6 +28,8 @@ use std::process::ExitStatus;
 pub struct Os;
 
 impl Platform for Os {
+    const NATIVE_FS: Option<&'static str> = Some("ext4");
+
     fn fs_type_name(path: &Path) -> Result<String> {
         fs::fs_type_name(path)
     }

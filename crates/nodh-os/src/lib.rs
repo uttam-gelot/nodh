@@ -123,6 +123,10 @@ pub trait Platform {
     /// How the desktop app puts its command-line tool on `PATH` on this OS.
     const CLI_INSTALL: CliInstall = CliInstall::Symlink;
 
+    /// The filesystem that stores every metadata field `nodh` records on this OS, for
+    /// the advice to reformat a drive that loses some. `None` where none does.
+    const NATIVE_FS: Option<&'static str> = None;
+
     /// The user's own `PATH` setting as stored, `None` when it has none. Only for
     /// [`CliInstall::UserPath`]: environment variables such as `%USERPROFILE%` stay
     /// unexpanded, so writing the value back keeps them.
