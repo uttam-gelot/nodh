@@ -97,7 +97,7 @@ impl Platform for Os {
     }
 
     fn move_to_trash(path: &Path) -> Result<()> {
-        unix::move_to_trash(path)
+        crate::common::move_to_trash(path)
     }
 
     fn try_lock_exclusive(file: &File, path: &Path) -> Result<bool> {
