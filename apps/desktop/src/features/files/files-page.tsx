@@ -109,7 +109,7 @@ function fileEntryKey(entry: BrowseFileEntry) {
 }
 
 function fileStateTone(state: BrowseFileEntry["state"]): StatusTone {
-  if (state === "verified" || state === "copied" || state === "deleted_from_source") return "safe";
+  if (state === "verified" || state === "copied") return "safe";
   if (state === "failed") return "failed";
   if (state === "copying") return "running";
   return "neutral";
