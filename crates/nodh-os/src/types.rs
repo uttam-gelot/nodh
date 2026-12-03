@@ -91,7 +91,7 @@ pub mod mode {
     pub const S_IFIFO: u32 = 0o010_000;
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::mode;
 

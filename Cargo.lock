@@ -2734,6 +2734,7 @@ dependencies = [
  "nodh-core",
  "plist",
  "trash",
+ "windows-sys 0.61.2",
  "xattr",
 ]
 
