@@ -41,14 +41,15 @@ import { BackupRunControl, LiveBackupProgress } from "@/features/operations/back
 import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 import { formatBytes } from "@/lib/format";
+import { RelativeTime } from "@/features/flows/relative-time";
 import { SkeletonList } from "@/components/ui/skeleton";
 
 function pluralize(count: number, singular: string, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-function formatLastRun(flow: FlowSummary) {
-  return flow.last_run_at ? new Date(flow.last_run_at).toLocaleDateString() : "No backup yet";
+function LastRun({ flow }: { flow: FlowSummary }) {
+  return flow.last_run_at ? <RelativeTime value={flow.last_run_at} /> : <>No backup yet</>;
 }
 
 function latestRunLabel(flows: FlowSummary[]) {
@@ -59,7 +60,7 @@ function latestRunLabel(flows: FlowSummary[]) {
         new Date(right.last_run_at ?? 0).getTime() - new Date(left.last_run_at ?? 0).getTime(),
     )[0];
 
-  return latest ? formatLastRun(latest) : "Not yet run";
+  return latest ? <LastRun flow={latest} /> : "Not yet run";
 }
 
 function DashboardSearchResults({ query }: { query: string }) {
@@ -344,7 +345,9 @@ function DashboardFlowCard({ flow }: { flow: FlowSummary }) {
           </div>
           <div>
             <dt>Last run</dt>
-            <dd>{formatLastRun(flow)}</dd>
+            <dd>
+              <LastRun flow={flow} />
+            </dd>
           </div>
         </dl>
       </div>

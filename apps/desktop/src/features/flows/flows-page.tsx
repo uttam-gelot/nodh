@@ -21,6 +21,7 @@ import type { FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
 import { LocationIcon, locationTypeLabel, reachabilityCopy } from "@/features/flows/flow-location";
 import { getFlowStatus } from "@/features/flows/flow-status";
+import { RelativeTime } from "@/features/flows/relative-time";
 import { SkeletonList } from "@/components/ui/skeleton";
 
 function LocationPicker({
@@ -126,9 +127,13 @@ function FlowTile({ flow }: { flow: FlowSummary }) {
       <span className="flow-tile__footer">
         <span>Destination folder: {flow.destination_prefix}</span>
         <span>
-          {flow.last_run_at
-            ? `Last run ${new Date(flow.last_run_at).toLocaleDateString()}`
-            : "No backup yet"}
+          {flow.last_run_at ? (
+            <>
+              Last run <RelativeTime value={flow.last_run_at} />
+            </>
+          ) : (
+            "No backup yet"
+          )}
         </span>
       </span>
     </Link>

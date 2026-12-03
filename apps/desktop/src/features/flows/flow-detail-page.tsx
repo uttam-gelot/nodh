@@ -71,6 +71,7 @@ import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
 import { LocationIcon, locationTypeLabel, reachabilityCopy } from "@/features/flows/flow-location";
 import { getFlowStatus, getLastRunStatus } from "@/features/flows/flow-status";
+import { RelativeTime } from "@/features/flows/relative-time";
 import {
   BOOLEAN_OPTIONS,
   FILES_CACHE_OPTIONS,
@@ -131,13 +132,6 @@ function ActionMenu({
       </Menu>
     </>
   );
-}
-
-function formatTimestamp(value: string | null) {
-  if (!value) return "Still running";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
 }
 
 function formatDuration(startedAt: string, finishedAt: string | null) {
@@ -304,9 +298,11 @@ function OverviewTab({
   const status = getFlowStatus(flow);
   const lastRunStatus = getLastRunStatus(flow);
   const running = Boolean(useBackupOperation(flow.id).active);
-  const lastRun = flow.last_run_at
-    ? new Date(flow.last_run_at).toLocaleString()
-    : "This Flow has not run yet.";
+  const lastRun = flow.last_run_at ? (
+    <RelativeTime value={flow.last_run_at} />
+  ) : (
+    "This Flow has not run yet."
+  );
 
   return (
     <div className="flow-detail-overview">
@@ -554,7 +550,9 @@ function RunsTab({ flow, active }: { flow: FlowSummary; active: boolean }) {
                 <dl className="flow-runs__meta">
                   <div>
                     <dt>Started</dt>
-                    <dd>{formatTimestamp(run.started_at)}</dd>
+                    <dd>
+                      <RelativeTime value={run.started_at} />
+                    </dd>
                   </div>
                   <div>
                     <dt>Duration</dt>
@@ -1021,7 +1019,11 @@ function VerifyAllEffectiveRow({ flow }: { flow: FlowSummary }) {
   const unsetValue = useUnsetVerifyAllDays();
   const data = settings.data;
   const own = data?.flow_override ?? null;
-  const lastFull = data?.last_full_verify_at ? formatTimestamp(data.last_full_verify_at) : "never";
+  const lastFull = data?.last_full_verify_at ? (
+    <RelativeTime value={data.last_full_verify_at} />
+  ) : (
+    "never"
+  );
   const isPending = setValue.isPending || unsetValue.isPending;
 
   return (
