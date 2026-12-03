@@ -12,6 +12,7 @@
 //! `nodh location add` is the tool making a mess of a place it was only asked to read.
 
 use nodh_core::{LocationManifest, NodhError, Result};
+use nodh_os::{Current, Platform as _};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -162,7 +163,7 @@ pub fn write(dest: &Path, manifest: &LocationManifest) -> Result<()> {
     fs::write(&staged, json.as_bytes()).map_err(|e| NodhError::destination_io(&staged, e))?;
 
     let final_path = manifest_path(dest);
-    fs::rename(&staged, &final_path).map_err(|e| {
+    Current::rename_replace(&staged, &final_path).map_err(|e| {
         // Leave no debris if the rename is the thing that failed.
         fs::remove_file(&staged).ok();
         NodhError::destination_io(&final_path, e)

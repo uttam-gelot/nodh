@@ -133,6 +133,14 @@ impl Platform for Os {
         common::move_to_trash(path)
     }
 
+    fn rename_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+        fs::retry_while_busy(|| std::fs::rename(from, to))
+    }
+
+    fn remove_file(path: &Path) -> std::io::Result<()> {
+        fs::retry_while_busy(|| std::fs::remove_file(path))
+    }
+
     fn try_lock_exclusive(file: &File, path: &Path) -> Result<bool> {
         fs::try_lock_exclusive(file, path)
     }

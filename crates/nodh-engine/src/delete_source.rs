@@ -394,7 +394,7 @@ pub fn execute(
 
         let removed = match opts.mode {
             Mode::Trash => Current::move_to_trash(&candidate.source_path),
-            Mode::Permanent => std::fs::remove_file(&candidate.source_path)
+            Mode::Permanent => Current::remove_file(&candidate.source_path)
                 .map_err(|e| NodhError::delete_source_io(&candidate.source_path, e)),
         };
 

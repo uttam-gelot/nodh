@@ -195,6 +195,30 @@ pub trait Platform {
     /// Returns [`nodh_core::NodhError::DeleteSource`] if the move fails.
     fn move_to_trash(path: &Path) -> Result<()>;
 
+    /// Renames `from` to `to`, replacing `to` if it exists.
+    ///
+    /// Windows refuses the rename while another process holds either file open, and
+    /// antivirus scanners and indexers open new files for a moment. The Windows adapter
+    /// retries for about two seconds before it gives up; elsewhere this is
+    /// `std::fs::rename`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error of the last attempt.
+    fn rename_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::rename(from, to)
+    }
+
+    /// Deletes the file at `path`, with the same retry as [`Platform::rename_replace`]
+    /// on Windows.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error of the last attempt.
+    fn remove_file(path: &Path) -> std::io::Result<()> {
+        std::fs::remove_file(path)
+    }
+
     /// Takes an exclusive advisory lock on `file` without waiting. `Ok(false)` means
     /// another process holds it. The lock is released when `file` is closed.
     ///
