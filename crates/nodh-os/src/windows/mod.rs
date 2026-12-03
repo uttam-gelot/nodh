@@ -9,12 +9,13 @@
 //! version.
 
 mod dirs;
+mod env;
 mod ffi;
 mod fs;
 mod meta;
 mod volumes;
 
-use crate::types::{DiskSpace, EntryStat, ExtraStat, TimesApplied};
+use crate::types::{CliInstall, DiskSpace, EntryStat, ExtraStat, TimesApplied};
 use crate::{Platform, common};
 use nodh_core::{NodhError, Result};
 use std::ffi::OsString;
@@ -70,6 +71,16 @@ impl Platform for Os {
     /// A directory link for a target that is a directory, a file link otherwise. Needs
     /// Developer Mode or administrator rights; without them the caps probe reports
     /// `symlinks: false` and links go to the sidecar.
+    const CLI_INSTALL: CliInstall = CliInstall::UserPath;
+
+    fn user_path() -> std::io::Result<Option<String>> {
+        env::user_path()
+    }
+
+    fn set_user_path(value: &str) -> std::io::Result<()> {
+        env::set_user_path(value)
+    }
+
     fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
         let resolved = link
             .parent()

@@ -48,7 +48,7 @@ pub use windows::Os as Current;
 compile_error!("nodh supports macOS, Linux and Windows.");
 
 pub use common::subdirs;
-pub use types::{DiskSpace, EntryStat, ExtraStat, TimesApplied};
+pub use types::{CliInstall, DiskSpace, EntryStat, ExtraStat, TimesApplied};
 
 use nodh_core::Result;
 use std::ffi::OsString;
@@ -119,6 +119,30 @@ pub trait Platform {
     ///
     /// Returns the OS error if the change is refused.
     fn set_mode(path: &Path, mode: u32) -> std::io::Result<()>;
+
+    /// How the desktop app puts its command-line tool on `PATH` on this OS.
+    const CLI_INSTALL: CliInstall = CliInstall::Symlink;
+
+    /// The user's own `PATH` setting as stored, `None` when it has none. Only for
+    /// [`CliInstall::UserPath`]: environment variables such as `%USERPROFILE%` stay
+    /// unexpanded, so writing the value back keeps them.
+    ///
+    /// # Errors
+    ///
+    /// `Unsupported` where the OS has no stored user `PATH`, else the OS error.
+    fn user_path() -> std::io::Result<Option<String>> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
+    /// Stores `value` as the user's `PATH` and tells running programs it changed, so a
+    /// new terminal sees it. An empty `value` removes the setting.
+    ///
+    /// # Errors
+    ///
+    /// `Unsupported` where the OS has no stored user `PATH`, else the OS error.
+    fn set_user_path(_value: &str) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
 
     /// Creates a symbolic link at `link` that points to `target`.
     ///

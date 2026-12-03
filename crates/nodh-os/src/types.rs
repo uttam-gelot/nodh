@@ -94,6 +94,16 @@ pub mod mode {
     pub const S_IFIFO: u32 = 0o010_000;
 }
 
+/// How the desktop app puts its bundled command-line tool on `PATH`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CliInstall {
+    /// A symlink in `~/.local/bin` that points at the bundled tool.
+    Symlink,
+    /// The app folder, which holds the tool, added to the user `PATH`. Windows,
+    /// where a symlink needs Developer Mode or administrator rights.
+    UserPath,
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::mode;
