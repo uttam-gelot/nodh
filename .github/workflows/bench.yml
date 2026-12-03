@@ -73,6 +73,8 @@ jobs:
           # SIGPIPE fails the step under pipefail.
           {
             echo "runner: $ImageOS $ImageVersion, $(uname -sm)"
+            # The disk type sets how many files nodh copies at once.
+            if [ "$RUNNER_OS" = Linux ]; then lsblk -d -o NAME,ROTA,VENDOR,MODEL; fi
             "$NODH" --version
             if command -v rsync >/dev/null; then rsync --version | sed -n 1p; fi
             rclone version | sed -n 1p
