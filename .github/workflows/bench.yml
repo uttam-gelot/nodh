@@ -1,6 +1,6 @@
 name: Bench
 
-# Copy benchmark of nodh against rsync, rclone, cp, restic and kopia, run by hand.
+# Copy benchmark of nodh against rsync and rclone, run by hand.
 # One run uses one OS, and every tool runs in that same VM one after the other, so the
 # numbers in one run compare fairly. Numbers from different runs or OSes do not: hosted
 # runners share hardware. macOS numbers come from a local run of scripts/bench/run.sh.
@@ -73,17 +73,17 @@ jobs:
           # SIGPIPE fails the step under pipefail.
           {
             echo "runner: $ImageOS $ImageVersion, $(uname -sm)"
+            # The disk type sets how many files nodh copies at once.
+            if [ "$RUNNER_OS" = Linux ]; then lsblk -d -o NAME,ROTA,VENDOR,MODEL; fi
             "$NODH" --version
             if command -v rsync >/dev/null; then rsync --version | sed -n 1p; fi
             rclone version | sed -n 1p
-            restic version
-            kopia --version
           } | tee "$BENCH_DIR/versions.txt"
 
       - name: Run
         run: |
           if [ "${{ inputs.mode }}" = smoke ]; then
-            TOOLS="nodh rsync rclone cp restic kopia" scripts/bench/run.sh --smoke
+            TOOLS="nodh rsync rclone" scripts/bench/run.sh --smoke
           else
             scripts/bench/run.sh
           fi

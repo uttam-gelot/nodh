@@ -232,9 +232,6 @@ one time.
 | **`nodh`** | **11.66** | **1.20** | **1.66** | mirror tree, hashed and indexed |
 | `rsync -aX` 3.5.2 | 13.64 | 2.11 | 2.14 | mirror tree, no fsync |
 | `rclone sync` 1.76 | 12.54 | 0.37 | 0.34 | mirror tree, no fsync |
-| `cp -Rp` | 13.75 | — | — | mirror tree, one-shot |
-| `restic` 0.19 | 5.24 | 2.11 | 2.23 | packed repository |
-| `kopia` 0.23 | 1.67 | 0.20 | 0.24 | packed repository |
 
 - **First copy.** Of the tools that write a mirror tree, nodh is the fastest. It is
   about 15% faster than rsync and 7% faster than rclone. It also does the most work,
@@ -243,26 +240,9 @@ one time.
   catalog and does not read the destination. rclone is faster than nodh, because it
   compares only size and modification time and does not fsync.
 
-### Why restic and kopia are faster
-
-On the first copy, restic is about 2× faster than nodh and kopia is about 7× faster.
-The cause is the output format, not faster copy code:
-
-- **They write few files.** A mirror makes one destination file for each source file.
-  For 50,000 files, that is 50,000 creates, writes, metadata changes and renames.
-  restic and kopia pack many small files into a small number of large pack files. The
-  cost of a mirror is per file, not per byte, so this difference is large.
-- **They flush less often.** nodh puts a write barrier (`F_BARRIERFSYNC`) on each file
-  before it records that file in the catalog. It flushes the drive cache
-  (`F_FULLFSYNC`) at each catalog commit. Thus a power failure cannot lose a file that
-  the catalog shows as copied. A tool that writes a few large files has fewer flushes.
-- **They compare with the last snapshot.** On a run with no change, kopia compares the
-  size and modification time of each file with its previous snapshot. It does not write
-  a new file for each source file.
-
-The packed format has a cost: you cannot open the backup without restic or kopia. nodh
-accepts a slower first copy of many small files, and in exchange gives you a backup
-that Finder can read.
+The table compares sync tools only. `cp` is not in it: it copies once and keeps no
+state, so it does less work than any of them. restic and kopia are not in it either:
+they write a packed repository, not a copy of the files.
 
 **How we tested:**
 
