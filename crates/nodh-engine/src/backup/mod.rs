@@ -500,13 +500,14 @@ fn perform(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summary
     // Closed before any error is returned, so a run that aborts still leaves an honest
     // row rather than one that says `running` forever and makes the next run report a
     // crash that did not happen.
-    runs::finish(
+    runs::finish_with_summary(
         conn,
         run_id,
         status,
         &time::now_rfc3339(),
         i64::try_from(summary.files_copied).unwrap_or(i64::MAX),
         i64::try_from(summary.bytes_copied).unwrap_or(i64::MAX),
+        failure_summary(&result, summary).as_deref(),
     )?;
 
     // After the run row is closed, so the snapshot carries this run's outcome and not a
@@ -544,6 +545,20 @@ fn perform(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summary
     }
 
     result
+}
+
+/// Why a failed run failed, as the `summary_json` of its row, so run history can say why
+/// without the caller's terminal. `None` for a run that did not fail.
+fn failure_summary(result: &Result<()>, summary: &Summary) -> Option<String> {
+    match result {
+        Err(e) => Some(
+            serde_json::json!({ "failed": summary.failed, "error": e.to_string() }).to_string(),
+        ),
+        Ok(()) if !summary.interrupted && summary.failed > 0 => {
+            Some(serde_json::json!({ "failed": summary.failed }).to_string())
+        }
+        Ok(()) => None,
+    }
 }
 
 /// Everything one entry's handling needs that does not change between entries.
