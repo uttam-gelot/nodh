@@ -297,7 +297,7 @@ fn write_summary(out: &mut impl Write, detail: &FlowDetail) {
 ///
 /// `nodh location add` already reported it, but creating the flow is the moment the
 /// choice becomes consequential — this is the last point before real data is at stake
-/// where "reformat that drive as APFS" is still cheap advice.
+/// where "reformat that drive" is still cheap advice.
 fn write_lossy_warning(out: &mut impl Write, detail: &FlowDetail) {
     if detail.dst.caps.is_lossless() {
         return;

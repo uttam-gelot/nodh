@@ -10,6 +10,7 @@
 use crate::cli::OutputFormat;
 use nodh_core::LocationCaps;
 use nodh_core::meta::{EntryKind, FileState};
+use nodh_os::{Current, Platform as _};
 use std::fmt::Write as _;
 use std::io::Write;
 use std::path::Path;
@@ -21,7 +22,7 @@ use std::path::Path;
 /// can still do something about it.
 pub fn write_caps(out: &mut impl Write, caps: &LocationCaps) {
     writeln!(out, "What this filesystem can store:").ok();
-    for line in caps.report() {
+    for line in caps.report(Current::NATIVE_FS) {
         writeln!(out, "  {line}").ok();
     }
 }

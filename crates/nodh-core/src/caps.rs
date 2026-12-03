@@ -129,13 +129,18 @@ impl LocationCaps {
             && self.mtime_granularity_ns <= 1_000
     }
 
-    /// A capability report written for the person running `nodh init`.
+    /// A capability report written for the person registering a location.
     ///
     /// Returned rather than printed: `nodh-core` does not own the output channel. This
     /// is user-facing on purpose — which metadata survives is a real property of the
     /// backup, not a footnote.
+    ///
+    /// `native_fs` is the filesystem that keeps every field on the host OS, such as
+    /// `"APFS"` on macOS. The report recommends it only for a drive that is not
+    /// already that filesystem. `None` (Windows, where no filesystem holds Unix
+    /// permissions) recommends nothing.
     #[must_use]
-    pub fn report(&self) -> Vec<String> {
+    pub fn report(&self, native_fs: Option<&str>) -> Vec<String> {
         let mut lines = Vec::new();
         let fs = if self.fs_type.is_empty() {
             "unknown"
@@ -149,7 +154,9 @@ impl LocationCaps {
                  attributes and timestamps are stored on the drive itself."
             ));
             lines.push(
-                "Your files stay browsable in Finder and restorable without this tool.".to_owned(),
+                "Your files stay browsable in any file manager and restorable without this \
+                 tool."
+                    .to_owned(),
             );
             return lines;
         }
@@ -204,11 +211,14 @@ impl LocationCaps {
             );
         }
 
-        lines.push(
-            "Recommended: reformat this drive as APFS. It stores every metadata field \
-             natively, so nothing has to be offloaded."
-                .to_owned(),
-        );
+        if let Some(native) = native_fs
+            && !fs.eq_ignore_ascii_case(native)
+        {
+            lines.push(format!(
+                "Recommended: reformat this drive as {native}. It stores every metadata \
+                 field natively, so nothing has to be offloaded."
+            ));
+        }
         lines
     }
 }
@@ -282,12 +292,29 @@ mod tests {
 
     #[test]
     fn exfat_report_warns_about_restore() {
-        let lines = exfat().report().join(" ");
+        let lines = exfat().report(Some("APFS")).join(" ");
         assert!(lines.contains("permissions"), "{lines}");
         assert!(lines.contains("ownership"), "{lines}");
         assert!(lines.contains("requires this tool"), "{lines}");
         assert!(lines.contains("APFS"), "{lines}");
         assert!(lines.contains("2 seconds"), "{lines}");
+    }
+
+    #[test]
+    fn the_reformat_advice_names_the_host_filesystem_or_nothing() {
+        let ext4 = exfat().report(Some("ext4")).join(" ");
+        assert!(ext4.contains("reformat this drive as ext4"), "{ext4}");
+        assert!(!ext4.contains("APFS"), "{ext4}");
+
+        let none = exfat().report(None).join(" ");
+        assert!(!none.contains("Recommended"), "{none}");
+
+        let already = LocationCaps {
+            fs_type: "ext4".to_owned(),
+            ..exfat()
+        };
+        let lines = already.report(Some("ext4")).join(" ");
+        assert!(!lines.contains("Recommended"), "{lines}");
     }
 
     #[test]
@@ -308,7 +335,7 @@ mod tests {
             mtime_granularity_ns: 10_000_000,
             ..exfat()
         };
-        let lines = caps.report().join(" ");
+        let lines = caps.report(Some("APFS")).join(" ");
         assert!(lines.contains("10 ms"), "{lines}");
         assert!(!caps.is_lossless());
     }
@@ -319,7 +346,7 @@ mod tests {
             mtime_granularity_ns: NO_TIMESTAMPS,
             ..exfat()
         };
-        let lines = caps.report().join(" ");
+        let lines = caps.report(Some("APFS")).join(" ");
         assert!(
             lines.contains("does not store modification times"),
             "{lines}"

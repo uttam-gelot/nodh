@@ -102,7 +102,7 @@ fn summarize_location(
         ("external_drive", false) => "missing_drive",
         _ => "not_reachable",
     };
-    let capability_report = location.caps.report();
+    let capability_report = location.caps.report(Current::NATIVE_FS);
     let target = location.s3.as_ref().map_or_else(
         || location.path.display().to_string(),
         |config| format!("s3://{}", config.bucket),
@@ -4532,7 +4532,7 @@ pub fn preview_local_location(
         path: row.location.path.display().to_string(),
         name: row.location.name,
         capability_summary: capability_summary(&row.location.caps),
-        capability_report: row.location.caps.report(),
+        capability_report: row.location.caps.report(Current::NATIVE_FS),
         probed_at: row.location.probed_at,
     })
 }
@@ -4585,7 +4585,7 @@ pub fn preview_s3_location(
         path: row.location.path.display().to_string(),
         name: row.location.name,
         capability_summary: capability_summary(&row.location.caps),
-        capability_report: row.location.caps.report(),
+        capability_report: row.location.caps.report(Current::NATIVE_FS),
         probed_at: row.location.probed_at,
     })
 }
