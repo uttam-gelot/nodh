@@ -69,11 +69,13 @@ jobs:
       - name: Record versions
         run: |
           mkdir -p "$BENCH_DIR"
+          # sed reads the whole output. head would close the pipe early, and the tool's
+          # SIGPIPE fails the step under pipefail.
           {
             echo "runner: $ImageOS $ImageVersion, $(uname -sm)"
             "$NODH" --version
-            if command -v rsync >/dev/null; then rsync --version | head -n 1; fi
-            rclone version | head -n 1
+            if command -v rsync >/dev/null; then rsync --version | sed -n 1p; fi
+            rclone version | sed -n 1p
             restic version
             kopia --version
           } | tee "$BENCH_DIR/versions.txt"

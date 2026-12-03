@@ -173,6 +173,8 @@ run_tool() { # workload tool rep
 }
 
 # Smoke mode: the destination must hold the same files with the same bytes as the source.
+# nodh can write a .nodhmeta file per folder to hold file metadata (it does on Windows).
+# Those files are nodh's own, so the check skips them.
 check_copy() {
   local copy
   case $2 in
@@ -180,9 +182,9 @@ check_copy() {
     rsync | rsyncf) copy=$DST/$2 ;;
     *) return ;;
   esac
-  if ! diff -rq "$SRC/$1" "$copy" >/dev/null; then
+  if ! diff -rq -x .nodhmeta "$SRC/$1" "$copy" >/dev/null; then
     echo "FAIL: $2 destination differs from the source" >&2
-    diff -rq "$SRC/$1" "$copy" | head >&2
+    diff -rq -x .nodhmeta "$SRC/$1" "$copy" | sed -n 1,10p >&2
     exit 1
   fi
 }
