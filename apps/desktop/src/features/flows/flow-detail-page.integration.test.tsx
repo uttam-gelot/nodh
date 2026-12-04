@@ -127,7 +127,13 @@ vi.mock("@/app/queries", () => ({
   useSetSkippedGlobalExcludes: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useOpenFileInDestination: () => ({ mutate: vi.fn() }),
   useNameCheck: () => ({ isFetching: false, isError: false, error: null }),
-  useUpdateFlow: () => ({ mutate: updateFlow, isPending: false, isError: false, error: null }),
+  useUpdateFlow: () => ({
+    mutate: updateFlow,
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
   useFlows: () => ({
     data: flows,
     isPending: false,
@@ -854,19 +860,19 @@ describe("FlowDetailPage", () => {
     expect(screen.getByRole("link", { name: /Back to Flows/ })).toHaveAttribute("href", "/flows");
   });
 
-  it("edits the Flow name", async () => {
+  it("renames the Flow in place, without a window", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
-    expect(within(dialog).queryByRole("textbox", { name: "Add a pattern" })).toBeNull();
+    const section = screen.getByRole("region", { name: "Flow settings" });
+    await user.click(within(section).getByRole("button", { name: /^Rename / }));
+    expect(screen.queryByRole("dialog")).toBeNull();
 
-    const name = within(dialog).getByRole("textbox", { name: "Name" });
+    const name = within(section).getByRole("textbox", { name: "Name" });
     await user.clear(name);
     await user.type(name, "nightly photos");
-    const save = within(dialog).getByRole("button", { name: "Save" });
+    const save = within(section).getByRole("button", { name: "Save" });
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
 

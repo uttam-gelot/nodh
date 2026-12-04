@@ -77,7 +77,7 @@ import {
   formatWriters,
 } from "@/lib/advanced-backup-options";
 import { BackupScheduleSection } from "@/features/flows/backup-schedule-section";
-import { EditFlowDialog } from "@/features/flows/edit-flow-dialog";
+import { FlowSettingsSection } from "@/features/flows/flow-settings-section";
 import { FlowExcludesSection } from "@/features/flows/flow-excludes-section";
 import { ChoiceSetting, NumberSetting, formatDays } from "@/features/settings/inheritable-setting";
 import type { PruneRunResult } from "@/schemas/backup-operation";
@@ -1153,21 +1153,7 @@ function SettingsTab({
 }) {
   return (
     <div className="flow-detail-settings">
-      <section className="flow-detail-section" aria-labelledby="flow-settings-heading">
-        <div className="flow-detail-section__header">
-          <div>
-            <h2 id="flow-settings-heading">Flow settings</h2>
-            <p>Stored with this Flow. Use Edit to change the name.</p>
-          </div>
-          <EditFlowDialog flow={flow} />
-        </div>
-        <dl className="flow-detail-settings__list">
-          <div>
-            <dt>Destination folder</dt>
-            <dd>{flow.destination_prefix}</dd>
-          </div>
-        </dl>
-      </section>
+      <FlowSettingsSection flow={flow} />
 
       <FlowExcludesSection flow={flow} />
 

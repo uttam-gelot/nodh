@@ -6269,6 +6269,97 @@ textarea {
   height: 28px;
 }
 
+/* What the Flow is, in one row: each fact is short, so a list would waste height. */
+.flow-detail-section__header p.flow-settings__note {
+  max-width: none;
+}
+
+.flow-settings__facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+}
+
+.flow-settings__facts > div {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 4px;
+}
+
+/* The name field fits in the Name cell, so the other facts stay where they are. */
+.inline-rename--compact .inline-rename__row {
+  min-height: 0;
+  gap: var(--space-1);
+}
+
+.inline-rename--compact .inline-rename__input {
+  height: 28px;
+  padding: 0 var(--space-2);
+  font-size: 13px;
+}
+
+.inline-rename--compact .icon-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.inline-rename__save:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.inline-rename--compact .inline-rename__error {
+  padding-left: calc(var(--space-2) + 1px);
+}
+
+.flow-settings__facts dt {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.flow-settings__facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 24px;
+}
+
+.flow-settings__name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.flow-settings__name-text {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-button.flow-settings__rename {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.icon-button.flow-settings__rename:hover {
+  border-color: var(--border);
+}
+
 /* Edit dialogs: editable fields first, then the fixed facts that need a new item. */
 .edit-dialog__body {
   display: grid;
@@ -6276,39 +6367,11 @@ textarea {
   margin-top: var(--space-4);
 }
 
-.edit-dialog__note,
 .pattern-list__note {
   margin: 0;
   color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.45;
-}
-
-.edit-dialog__fixed {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-}
-
-.edit-dialog__fixed > div {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: var(--space-2);
-  font-size: 13px;
-}
-
-.edit-dialog__fixed dt {
-  color: var(--muted-foreground);
-}
-
-.edit-dialog__fixed dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .pattern-list {
@@ -8888,20 +8951,22 @@ textarea {
   font-size: 13px;
 }
 
-/* Rename in place: the name field takes the title's spot in the Location window. */
-.rename-location {
+/* Rename in place: the name field takes the spot where the name shows. */
+.inline-rename {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
 }
 
-.rename-location__row {
+.inline-rename__row {
   display: flex;
+  /* Save and Cancel are icons, here and in a row of facts, so both places look the same. */
   align-items: center;
   min-height: 40px;
   gap: var(--space-2);
 }
 
-.rename-location__input {
+.inline-rename__input {
   flex: 1 1 auto;
   min-width: 0;
   height: 36px;
@@ -8914,23 +8979,23 @@ textarea {
   font-weight: 600;
 }
 
-.rename-location__input[aria-invalid="true"] {
+.inline-rename__input[aria-invalid="true"] {
   border-color: var(--danger);
 }
 
 /* Starts where the text in the field starts. */
-.rename-location__hint,
-.rename-location__error {
+.inline-rename__hint,
+.inline-rename__error {
   margin: 0;
   padding-left: calc(var(--space-3) + 1px);
   font-size: 12px;
 }
 
-.rename-location__hint {
+.inline-rename__hint {
   color: var(--muted-foreground);
 }
 
-.rename-location__error {
+.inline-rename__error {
   color: var(--danger);
 }
 
