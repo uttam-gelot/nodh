@@ -49,7 +49,8 @@ compile_error!("nodh supports macOS, Linux and Windows.");
 
 pub use common::subdirs;
 pub use types::{
-    CliInstall, DirEntryStat, DirListing, DiskSpace, EntryStat, ExtraStat, TimesApplied,
+    CliInstall, DirEntryStat, DirListing, DiskSpace, EntryStat, ExtraStat, ScheduleJob,
+    TimesApplied,
 };
 
 use nodh_core::Result;
@@ -450,4 +451,31 @@ pub trait Platform {
     ///
     /// Returns an error if the OS could not start an app for `path`.
     fn open_with_default_app(path: &Path) -> std::io::Result<()>;
+
+    /// Registers `job` with the operating system, replacing the job an earlier call
+    /// registered: a launchd agent on macOS, a systemd user timer on Linux.
+    ///
+    /// The job runs once an hour while the user is logged in, and once soon after login
+    /// when a run was missed while the computer was off or asleep. `var` reads the
+    /// environment (`HOME`, `XDG_CONFIG_HOME`) to find where the job's files go.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error from writing the job's files or from the system tool that loads
+    /// them. Returns [`std::io::ErrorKind::Unsupported`] on Windows, which has no job yet.
+    fn install_schedule_job(
+        job: &ScheduleJob,
+        var: impl Fn(&str) -> Option<OsString>,
+    ) -> std::io::Result<()>;
+
+    /// Removes the job [`Platform::install_schedule_job`] registered. Removing a job
+    /// that is not there is not an error.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error from removing the job's files.
+    fn remove_schedule_job(var: impl Fn(&str) -> Option<OsString>) -> std::io::Result<()>;
+
+    /// Whether the job's files are in place.
+    fn schedule_job_installed(var: impl Fn(&str) -> Option<OsString>) -> bool;
 }

@@ -9,9 +9,10 @@ mod acl;
 mod dirs;
 mod fs;
 mod meta;
+mod schedule;
 mod volumes;
 
-use crate::types::{DiskSpace, EntryStat, ExtraStat, TimesApplied};
+use crate::types::{DiskSpace, EntryStat, ExtraStat, ScheduleJob, TimesApplied};
 use crate::{Platform, unix};
 use nodh_core::Result;
 use std::ffi::OsString;
@@ -166,5 +167,20 @@ impl Platform for Os {
 
     fn open_with_default_app(path: &Path) -> std::io::Result<()> {
         dirs::open_with_default_app(path)
+    }
+
+    fn install_schedule_job(
+        job: &ScheduleJob,
+        var: impl Fn(&str) -> Option<OsString>,
+    ) -> std::io::Result<()> {
+        schedule::install(job, var)
+    }
+
+    fn remove_schedule_job(var: impl Fn(&str) -> Option<OsString>) -> std::io::Result<()> {
+        schedule::remove(var)
+    }
+
+    fn schedule_job_installed(var: impl Fn(&str) -> Option<OsString>) -> bool {
+        schedule::installed(var)
     }
 }

@@ -144,3 +144,18 @@ mod tests {
         }
     }
 }
+
+/// The job the operating system starts once an hour to run `nodh schedule run-due`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScheduleJob {
+    /// The full path of the `nodh` program the job starts.
+    ///
+    /// A full path, not `nodh`: a job started by the operating system does not read the
+    /// shell's `PATH`.
+    pub exe: std::path::PathBuf,
+    /// The catalog folder the job uses, passed on as `NODH_INDEX_DIR`.
+    ///
+    /// `None` uses the default folder. Set it when the command that installs the job
+    /// uses another catalog, so the job backs up the same flows.
+    pub index_dir: Option<std::path::PathBuf>,
+}
