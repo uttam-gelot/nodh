@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { CalendarClock, MousePointerClick, Plug } from "lucide-react";
+import { CalendarClock, Plug } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -296,14 +296,7 @@ function Preview({
     lastAttempt: lastAttempt ? new Date(lastAttempt) : null,
   });
 
-  if (schedule.kind === "off") {
-    return (
-      <div className="schedule-preview">
-        <MousePointerClick size={16} aria-hidden="true" />
-        <p>Nothing runs on its own. Back up with Run Backup.</p>
-      </div>
-    );
-  }
+  if (schedule.kind === "off") return null;
   if (schedule.kind === "connect") {
     return (
       <div className="schedule-preview">
@@ -396,7 +389,11 @@ export function ScheduleDialogContent({
           if (changed && !noDays) onSave(choice, conditions);
         }}
       >
-        <Field label="Back up" htmlFor={kindId}>
+        <Field
+          label="Back up"
+          htmlFor={kindId}
+          hint={choice.kind === "off" ? "Only when you click Run Backup." : undefined}
+        >
           <Select
             id={kindId}
             className="schedule-form__kind"
