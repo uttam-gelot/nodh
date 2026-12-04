@@ -202,23 +202,24 @@ The app does not run the scheduled full verify by itself yet.
 
 | | nodh | rsync | rclone | restic | kopia |
 |---|---|---|---|---|---|
-| Backup is plain files that you can open in Finder | Yes | Yes | Yes, if not encrypted | No | No |
+| Backup is plain files that you can open in a file manager | Yes | Yes | Yes, if not encrypted | No | No |
 | Encryption | No ([planned](#roadmap)) | No | Yes | Yes | Yes |
 | Earlier versions of a file | No ([planned](#roadmap)) | Partial | Partial | Yes | Yes |
-| Deduplication and compression | Partial, same file only | No | No | Yes | Yes |
-| Hash of each file stored in a catalog | Yes | No | No | Yes | Yes |
-| Read the destination again to check each hash | Yes | No | Yes | Yes | Yes |
-| Remove source files only after a verified copy | Yes | No | Partial | No | No |
+| Deduplication and compression | Partial, same file only | No | Partial, compression only (experimental) | Yes | Yes |
+| Hash of each file stored in a catalog | Yes | No | Partial, `hasher` backend (experimental) | Yes | Yes |
+| Read the destination again to check each hash | Yes | Partial, `--checksum` | Yes | Yes | Yes |
+| Remove source files only after a verified copy | Yes | Partial | Partial | No | No |
 | Tags and notes on each file | Yes | No | No | No | No |
 | Search files by name, tag or note | Yes | No | No | Partial, by name | No |
 | Start a backup when you connect a known drive | Yes | No | No | No | No |
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
-| Desktop app | Yes | No | No | No | Yes |
+| Desktop app | Yes | No | Partial, web GUI | No | Yes |
 | MCP server for AI tools | [Yes](#use-with-ai-tools) | No | Partial, third-party | Partial, third-party | No |
 | Platforms | macOS, Linux, Windows | Most | Most | Most | Most |
 
 The nodh column comes from the code in this repository. The other columns come from
-the documentation of each tool. If a cell is wrong, please open an issue.
+the documentation of each tool, checked in December 2026. If a cell is wrong, please
+open an issue.
 
 ### Speed
 
