@@ -740,6 +740,202 @@ a {
   gap: var(--space-3);
 }
 
+/* Activity: the chart and the latest operations side by side, stacked when narrow. */
+.dashboard-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.dashboard-activity__empty,
+.dashboard-activity__error p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.dashboard-activity__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.activity-chart {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.activity-chart__skeleton {
+  height: 148px;
+}
+
+.activity-chart__plot {
+  position: relative;
+  height: 132px;
+  padding-top: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.activity-chart__max {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-chart__bars {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 3px;
+  height: 100%;
+}
+
+.activity-chart__day {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: flex-end;
+  border-radius: 3px 3px 0 0;
+  transition: background var(--motion-fast) ease;
+}
+
+.activity-chart__day:hover {
+  background: var(--surface-subtle);
+}
+
+/* Bars grow once on first paint. Keys are calendar days, so a refetch does not replay it. */
+.activity-chart__bar {
+  display: block;
+  height: var(--bar);
+  border-radius: 3px 3px 0 0;
+  background: var(--primary);
+  transform-origin: bottom;
+  animation: bar-grow var(--motion-enter) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 6ms);
+  transition: height var(--motion-enter) var(--ease-out);
+}
+
+.activity-chart__day[data-failed] .activity-chart__bar {
+  border-top: 3px solid var(--danger);
+}
+
+.activity-chart__fail {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  color: var(--danger);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  transform: translateX(-50%);
+}
+
+.activity-chart__axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.recent-runs {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-runs li + li {
+  border-top: 1px solid var(--border);
+}
+
+.recent-runs__row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto 15px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2);
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+  animation: item-enter var(--motion-enter) var(--ease-out) backwards;
+  transition: background var(--motion-fast) ease;
+}
+
+.recent-runs__row:hover {
+  background: var(--surface-subtle);
+}
+
+.recent-runs__row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.recent-runs__text,
+.recent-runs__meta {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.recent-runs__text strong {
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-runs__text small {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-runs__text small[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.recent-runs__meta {
+  justify-items: end;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-runs__chevron {
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 1180px) {
+  .dashboard-activity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Reduced motion: the state fade stays, the movement and the spin go. */
 @media (prefers-reduced-motion: reduce) {
   .dashboard-attention__item {
@@ -748,6 +944,15 @@ a {
 
   .dashboard-hero__spin {
     animation: none;
+  }
+
+  .recent-runs__row {
+    animation: fade-in var(--motion-fast) ease-out;
+  }
+
+  .activity-chart__bar {
+    animation: none;
+    transition: none;
   }
 }
 

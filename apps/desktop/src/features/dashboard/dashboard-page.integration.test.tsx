@@ -7,6 +7,7 @@ import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import type { AutoBackupPreview, PrunePreview } from "@/schemas/backup-operation";
 import type { CatalogState, FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
 import type { BackupScheduleSettings } from "@/schemas/backup-schedule";
+import type { FlowRunSummary } from "@/schemas/flow-runs";
 
 const missingCatalog: CatalogState = {
   status: "missing",
@@ -60,6 +61,7 @@ const queryState = vi.hoisted<{
   autoPreview: AutoBackupPreview;
   schedules: Array<BackupScheduleSettings | undefined>;
   pruneEligible: Array<{ flow: FlowSummary; preview: PrunePreview; olderThanDays: number }>;
+  recentRuns: FlowRunSummary[];
 }>(() => ({
   catalog: {
     status: "missing",
@@ -77,6 +79,7 @@ const queryState = vi.hoisted<{
   },
   schedules: [],
   pruneEligible: [],
+  recentRuns: [],
 }));
 const runBackup = vi.fn();
 const runAutoBackup = vi.fn();
@@ -133,6 +136,14 @@ vi.mock("@/app/queries", () => ({
   }),
   usePruneEligibility: () => queryState.pruneEligible,
   useBackupSchedules: () => queryState.schedules,
+  useRecentRuns: () => ({
+    isPending: false,
+    isError: false,
+    isSuccess: true,
+    data: queryState.recentRuns,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }));
 
 vi.mock("@/app/backup-operations", () => ({
@@ -173,6 +184,7 @@ describe("DashboardPage", () => {
     requestStop.mockReset();
     queryState.schedules = [];
     queryState.pruneEligible = [];
+    queryState.recentRuns = [];
   });
 
   afterEach(() => {
@@ -281,6 +293,62 @@ describe("DashboardPage", () => {
     expect(hero).toHaveTextContent("Next backup: Docs,");
     expect(within(hero).queryByRole("link")).toBeNull();
     expect(screen.queryByRole("region", { name: /Needs attention/ })).toBeNull();
+  });
+
+  it("shows recent operations of every Flow, each linking to its Runs tab", () => {
+    queryState.catalog = readyCatalog;
+    queryState.flows = [flow({ id: 1, name: "Photos archive" }), flow({ id: 2, name: "Docs" })];
+    const today = new Date();
+    queryState.recentRuns = [
+      {
+        id: 11,
+        flow_id: 2,
+        kind: "verify",
+        status: "failed",
+        started_at: today.toISOString(),
+        finished_at: today.toISOString(),
+        host: "laptop",
+        files: 0,
+        bytes: 0,
+        summary: { error: "The backup drive is not connected." },
+      },
+      {
+        id: 10,
+        flow_id: 1,
+        kind: "backup",
+        status: "complete",
+        started_at: today.toISOString(),
+        finished_at: today.toISOString(),
+        host: "laptop",
+        files: 3,
+        bytes: 2048,
+        summary: null,
+      },
+    ];
+
+    renderPage();
+
+    const activity = screen.getByRole("region", { name: "Backup activity" });
+    expect(activity).toHaveTextContent("1 backup on 1 day, 2 KB copied in the last 30 days.");
+    expect(within(activity).getByRole("img", { name: /1 operation failed/ })).toBeTruthy();
+    const failed = within(activity).getByRole("link", { name: "Verify · Docs, Failed" });
+    expect(failed).toHaveAttribute("href", "/flows/2?tab=runs");
+    expect(failed).toHaveTextContent("The backup drive is not connected.");
+    expect(within(activity).getByRole("link", { name: /Photos archive/ })).toHaveAttribute(
+      "href",
+      "/flows/1?tab=runs",
+    );
+  });
+
+  it("says when no backup ran in the last 30 days", () => {
+    queryState.catalog = readyCatalog;
+    queryState.flows = [flow({ id: 1, name: "Photos archive" })];
+
+    renderPage();
+
+    const activity = screen.getByRole("region", { name: "Backup activity" });
+    expect(activity).toHaveTextContent("No backups in the last 30 days.");
+    expect(activity).toHaveTextContent("Operations show here after the first backup.");
   });
 
   it("shows a cleanup suggestion linking to a Flow's Settings tab", () => {

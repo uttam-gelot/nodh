@@ -4,6 +4,7 @@ import { useBackupOperationEvents } from "@/app/backup-operations";
 import { PageHeader } from "@/app/page-shell";
 import { useAppBootstrap, useCatalogState, useFlows, useInitializeCatalog } from "@/app/queries";
 import { SkeletonList } from "@/components/ui/skeleton";
+import { ActivitySection } from "@/features/dashboard/activity-section";
 import { AttentionList } from "@/features/dashboard/attention-list";
 import { DashboardEmptyState } from "@/features/dashboard/dashboard-empty-state";
 import { SetupGuide, isSetupComplete } from "@/features/dashboard/setup-guide";
@@ -46,6 +47,7 @@ function DashboardNormalState({
       <AutoBackupControl variant="banner" />
       <RunningPanel flows={flows} />
       <AttentionList flows={flows} />
+      <ActivitySection flows={flows} />
     </>
   );
 }
