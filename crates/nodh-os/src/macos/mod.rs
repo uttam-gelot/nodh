@@ -187,4 +187,8 @@ impl Platform for Os {
     fn notify(title: &str, body: &str) -> std::io::Result<()> {
         dirs::notify(title, body)
     }
+
+    fn on_battery() -> bool {
+        schedule::on_battery()
+    }
 }

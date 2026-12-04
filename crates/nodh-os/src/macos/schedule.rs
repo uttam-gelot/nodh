@@ -1,7 +1,9 @@
 //! The scheduled-backup job on macOS: a launchd agent in `~/Library/LaunchAgents`.
 //!
-//! launchd starts the job at login (`RunAtLoad`) and every hour after that
-//! (`StartInterval`). An interval that passes while the Mac sleeps fires once on wake.
+//! launchd starts the job at login (`RunAtLoad`), at the start of each hour
+//! (`StartCalendarInterval` with minute 0), and when a drive is mounted (`StartOnMount`),
+//! so a backup that waits for its drive starts when the drive is plugged in. Hours that
+//! pass while the Mac sleeps fire once on wake.
 
 use crate::types::ScheduleJob;
 use std::ffi::OsString;
@@ -10,9 +12,6 @@ use std::process::Command;
 
 /// The agent's launchd label, also the name of its plist file.
 const LABEL: &str = "app.nodh.schedule";
-
-/// Seconds between runs.
-const INTERVAL_SECS: i64 = 3_600;
 
 /// `~/Library/LaunchAgents/app.nodh.schedule.plist`, or `None` without `HOME`.
 fn plist_path(var: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
@@ -36,7 +35,10 @@ fn plist_value(job: &ScheduleJob, log: &Path) -> plist::Value {
             "run-due".into(),
         ]),
     );
-    dict.insert("StartInterval".into(), INTERVAL_SECS.into());
+    let mut on_the_hour = plist::Dictionary::new();
+    on_the_hour.insert("Minute".into(), 0.into());
+    dict.insert("StartCalendarInterval".into(), on_the_hour.into());
+    dict.insert("StartOnMount".into(), true.into());
     dict.insert("RunAtLoad".into(), true.into());
     // A backup reads and writes a lot. Background priority keeps the Mac responsive.
     dict.insert("ProcessType".into(), "Background".into());
@@ -108,6 +110,25 @@ pub fn installed(var: impl Fn(&str) -> Option<OsString>) -> bool {
     plist_path(&var).is_some_and(|path| path.is_file())
 }
 
+/// Whether `pmset -g ps` says the Mac draws from its battery. `false` if pmset fails.
+pub fn on_battery() -> bool {
+    Command::new("pmset")
+        .args(["-g", "ps"])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .is_some_and(|out| draws_from_battery(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Reads the first line of `pmset -g ps`: `Now drawing from 'Battery Power'`.
+fn draws_from_battery(pmset: &str) -> bool {
+    pmset
+        .lines()
+        .next()
+        .is_some_and(|line| line.contains("'Battery Power'"))
+}
+
 /// Unloads the agent if launchd has it.
 ///
 /// The result is not checked: launchctl fails when the agent is not loaded, which is
@@ -129,19 +150,25 @@ mod tests {
 
     fn xml(job: &ScheduleJob) -> String {
         let mut out = Vec::new();
-        plist_value(job, Path::new("/Users/me/Library/Application Support/nodh/schedule.log"))
-            .to_writer_xml(&mut out)
-            .unwrap();
+        plist_value(
+            job,
+            Path::new("/Users/me/Library/Application Support/nodh/schedule.log"),
+        )
+        .to_writer_xml(&mut out)
+        .unwrap();
         String::from_utf8(out).unwrap()
     }
 
     #[test]
-    fn the_agent_runs_run_due_every_hour_and_at_login() {
+    fn the_agent_runs_run_due_on_the_hour_at_login_and_on_mount() {
         let text = xml(&ScheduleJob {
             exe: PathBuf::from("/Applications/nodh.app/Contents/MacOS/nodh"),
             index_dir: None,
         });
-        assert!(text.contains("<string>app.nodh.schedule</string>"), "{text}");
+        assert!(
+            text.contains("<string>app.nodh.schedule</string>"),
+            "{text}"
+        );
         assert!(
             text.contains(
                 "<string>/Applications/nodh.app/Contents/MacOS/nodh</string>\n\t\t\
@@ -149,7 +176,14 @@ mod tests {
             ),
             "{text}"
         );
-        assert!(text.contains("<key>StartInterval</key>\n\t<integer>3600</integer>"));
+        assert!(
+            text.contains(
+                "<key>StartCalendarInterval</key>\n\t<dict>\n\t\t<key>Minute</key>\n\t\t\
+                 <integer>0</integer>"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("<key>StartOnMount</key>\n\t<true/>"));
         assert!(text.contains("<key>RunAtLoad</key>\n\t<true/>"));
         assert!(!text.contains("NODH_INDEX_DIR"));
     }
@@ -164,6 +198,15 @@ mod tests {
             text.contains("<key>NODH_INDEX_DIR</key>\n\t\t<string>/Users/me/A &amp; B</string>"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn pmset_output_tells_battery_from_mains() {
+        assert!(draws_from_battery(
+            "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t80%; discharging"
+        ));
+        assert!(!draws_from_battery("Now drawing from 'AC Power'\n"));
+        assert!(!draws_from_battery(""));
     }
 
     #[test]

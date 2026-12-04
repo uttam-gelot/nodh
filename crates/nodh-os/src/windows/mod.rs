@@ -278,4 +278,8 @@ impl Platform for Os {
     fn notify(_title: &str, _body: &str) -> std::io::Result<()> {
         Ok(())
     }
+
+    fn on_battery() -> bool {
+        false
+    }
 }

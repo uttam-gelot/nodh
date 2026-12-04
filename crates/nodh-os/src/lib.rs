@@ -492,4 +492,10 @@ pub trait Platform {
     /// Returns an error if the notification tool could not start or reported a failure,
     /// for example on a Linux system without `notify-send`.
     fn notify(title: &str, body: &str) -> std::io::Result<()>;
+
+    /// Whether the computer runs on battery now, for a schedule that waits for power.
+    ///
+    /// `false` when the answer is unknown, so a check that fails never stops a backup.
+    /// Always `false` on Windows, which has no scheduled job yet.
+    fn on_battery() -> bool;
 }

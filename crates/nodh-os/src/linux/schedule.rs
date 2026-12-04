@@ -63,7 +63,10 @@ fn no_home() -> std::io::Error {
 fn systemctl(args: &[&str]) -> std::io::Result<()> {
     crate::unix::status_ok(
         "systemctl --user",
-        Command::new("systemctl").arg("--user").args(args).status()?,
+        Command::new("systemctl")
+            .arg("--user")
+            .args(args)
+            .status()?,
     )
 }
 
@@ -95,6 +98,24 @@ pub fn remove(var: impl Fn(&str) -> Option<OsString>) -> std::io::Result<()> {
         }
     }
     systemctl(&["daemon-reload"])
+}
+
+/// Whether a battery in `/sys/class/power_supply` reports `Discharging`.
+pub fn on_battery() -> bool {
+    std::fs::read_dir("/sys/class/power_supply").is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            let read = |name: &str| std::fs::read_to_string(entry.path().join(name));
+            supply_discharging(
+                read("type").as_deref().unwrap_or(""),
+                read("status").as_deref().unwrap_or(""),
+            )
+        })
+    })
+}
+
+/// Whether one power supply is a battery that powers the computer now.
+fn supply_discharging(kind: &str, status: &str) -> bool {
+    kind.trim() == "Battery" && status.trim() == "Discharging"
 }
 
 /// Whether the timer unit is in place.
@@ -158,6 +179,14 @@ mod tests {
             unit_dir(&relative).unwrap(),
             Path::new("/home/me/.config/systemd/user")
         );
+    }
+
+    #[test]
+    fn only_a_discharging_battery_counts() {
+        assert!(supply_discharging("Battery\n", "Discharging\n"));
+        assert!(!supply_discharging("Battery\n", "Charging\n"));
+        assert!(!supply_discharging("Mains\n", "Discharging\n"));
+        assert!(!supply_discharging("", ""));
     }
 
     #[test]
