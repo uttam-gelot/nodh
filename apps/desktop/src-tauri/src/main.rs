@@ -1,6 +1,6 @@
 //! Native process entrypoint for the `nodh` desktop application.
 
-mod logger;
+use nodh_desktop_lib::logger;
 
 fn main() {
     if let Err(error) = nodh_desktop_lib::run() {

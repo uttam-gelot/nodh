@@ -4517,8 +4517,12 @@ pub fn open_file_in_destination(input: RevealFileRequest) -> Result<OpenFileOutc
     let row = require_file_row(&connection, input.file_id)?;
     let detail = flow_detail_by_id(&connection, row.flow_id)?;
     let path = path_to_open(&detail, &row.rel_path)?;
-    if Current::open_with_default_app(&path).is_ok() {
-        return Ok(OpenFileOutcome::Opened);
+    match Current::open_with_default_app(&path) {
+        Ok(()) => return Ok(OpenFileOutcome::Opened),
+        Err(error) => crate::logger::warn(&format!(
+            "no app opened {}, showing it in the file manager: {error}",
+            path.display()
+        )),
     }
     reveal_path(&path)?;
     Ok(OpenFileOutcome::Revealed)
