@@ -430,6 +430,16 @@ a {
   background: var(--background);
 }
 
+/* Tabs in the header: the tab row draws the bottom line, so the header draws none. */
+.page-header--with-nav {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.page-header__nav {
+  flex: 1 0 100%;
+}
+
 /* The title keeps a readable width; the actions move under it when they don't fit. */
 .page-header__copy {
   flex: 1 1 320px;
@@ -8115,10 +8125,53 @@ textarea {
 }
 
 /* Global exclude list in Settings: same editor as a Flow's own list. */
+/* Says first that these values are defaults a Location or a Flow can change. */
+.settings-scope-note {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-scope-note strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.settings-scope-note p {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.settings-scope-note a {
+  color: var(--primary);
+}
+
 .settings-exclusions {
   display: grid;
   gap: var(--space-3);
-  max-width: 640px;
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.settings-exclusions h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.settings-exclusions__text {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .pattern-list code {

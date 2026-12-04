@@ -45,7 +45,7 @@ ships it as `Contents/MacOS/nodh` on macOS and `/usr/bin/nodh` in the `.deb`. Th
 config is separate from `tauri.conf.json`, so `tauri:dev` works without the binary. In a dev
 build, Settings shows the command-line tool as not available.
 
-Settings › General › Command-line tool links the bundled binary at `~/.local/bin/nodh`
+Settings › Advanced › Command-line tool links the bundled binary at `~/.local/bin/nodh`
 (`src-tauri/src/cli_install.rs`). It makes a symlink, so an app update also updates the tool,
 and it never replaces or removes a file that it did not make. An AppImage runs from a
 temporary mount, so a link to its binary would break when the app quits. Settings shows the

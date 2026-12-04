@@ -119,6 +119,7 @@ vi.mock("@/app/queries", () => ({
   useGlobalExcludes: () => ({ data: ["*.log"], isPending: false, error: null }),
   useSkippedGlobalExcludes: () => ({ data: [], isPending: false, error: null }),
   useSetSkippedGlobalExcludes: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+  useOpenFileInDestination: () => ({ mutate: vi.fn() }),
   useNameCheck: () => ({ isFetching: false, isError: false, error: null }),
   useUpdateFlow: () => ({ mutate: updateFlow, isPending: false, isError: false, error: null }),
   useFlows: () => ({

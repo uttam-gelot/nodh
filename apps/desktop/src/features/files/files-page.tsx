@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ChevronsDownUp,
@@ -32,6 +32,7 @@ import {
   useBrowseFiles,
   useFlows,
   useRemoveFileTag,
+  useOpenFileInDestination,
   useRevealFileInDestination,
   useSaveFileNote,
 } from "@/app/queries";
@@ -477,7 +478,7 @@ function FileRow({
       expanded={canExpand ? expanded : undefined}
       onToggle={canExpand ? onToggle : undefined}
       onSelect={onSelect}
-      onOpen={entry.kind === "folder" ? onOpen : undefined}
+      onOpen={canOpenEntry(entry) ? onOpen : undefined}
       size={formatBytes(entry.size)}
       badge={
         <StatusBadge tone={fileStateTone(entry.state)}>{stateLabels[entry.state]}</StatusBadge>
@@ -511,7 +512,7 @@ function TreeView({
   showFlow,
   onSelect,
   onToggleFolder,
-  onOpenFolder,
+  onOpenEntry,
 }: {
   entries: BrowseFileEntry[];
   selectedId: number | undefined;
@@ -519,7 +520,7 @@ function TreeView({
   showFlow: boolean;
   onSelect: (entry: BrowseFileEntry) => void;
   onToggleFolder: (entry: BrowseFileEntry) => void;
-  onOpenFolder: (entry: BrowseFileEntry) => void;
+  onOpenEntry: (entry: BrowseFileEntry) => void;
 }) {
   const entryByPath = useMemo(() => {
     const nextEntries = new Map<string, BrowseFileEntry>();
@@ -572,11 +573,42 @@ function TreeView({
           hasChildren={(childCounts.get(fileEntryKey(entry)) ?? 0) > 0}
           onToggle={() => onToggleFolder(entry)}
           onSelect={() => onSelect(entry)}
-          onOpen={() => onOpenFolder(entry)}
+          onOpen={() => onOpenEntry(entry)}
         />
       )}
     />
   );
+}
+
+/**
+ * Whether a double-click can open `entry`. A folder opens in Browse. A file opens in its
+ * app: the native side picks the original on this computer first, then the backup copy,
+ * and says why when it can reach neither.
+ */
+function canOpenEntry(entry: BrowseFileEntry) {
+  return entry.kind === "folder" || entry.kind === "file";
+}
+
+/**
+ * Click handlers for a list row or card. A single click selects the entry so the
+ * inspector can tag or note it, folders included. Double-click or Enter opens it, as
+ * in Finder and Explorer.
+ */
+function entryActivation(
+  entry: BrowseFileEntry,
+  onSelect: (entry: BrowseFileEntry) => void,
+  onOpenEntry: (entry: BrowseFileEntry) => void,
+) {
+  if (!canOpenEntry(entry)) return { onClick: () => onSelect(entry) };
+  return {
+    onClick: () => onSelect(entry),
+    onDoubleClick: () => onOpenEntry(entry),
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      onOpenEntry(entry);
+    },
+  };
 }
 
 function ListView({
@@ -584,6 +616,7 @@ function ListView({
   selectedId,
   showFlow,
   onSelect,
+  onOpenEntry,
   sortKey,
   sortDirection,
   onSort,
@@ -592,6 +625,7 @@ function ListView({
   selectedId: number | undefined;
   showFlow: boolean;
   onSelect: (entry: BrowseFileEntry) => void;
+  onOpenEntry: (entry: BrowseFileEntry) => void;
   sortKey: FileSortKey;
   sortDirection: SortDirection;
   onSort: (key: FileSortKey) => void;
@@ -671,7 +705,7 @@ function ListView({
           className={`file-list-row${entry.id === selectedId ? " file-list-row--selected" : ""}`}
           role="row"
           aria-pressed={entry.id === selectedId}
-          onClick={() => onSelect(entry)}
+          {...entryActivation(entry, onSelect, onOpenEntry)}
         >
           <span className="file-list-row__name" role="cell">
             <span className="file-row__icon">
@@ -711,10 +745,12 @@ function GridView({
   entries,
   selectedId,
   onSelect,
+  onOpenEntry,
 }: {
   entries: BrowseFileEntry[];
   selectedId: number | undefined;
   onSelect: (entry: BrowseFileEntry) => void;
+  onOpenEntry: (entry: BrowseFileEntry) => void;
 }) {
   return (
     <div className="file-card-grid" role="list" aria-label="Backed-up files">
@@ -724,7 +760,7 @@ function GridView({
           key={entry.id}
           className={`file-card${entry.id === selectedId ? " file-card--selected" : ""}`}
           aria-pressed={entry.id === selectedId}
-          onClick={() => onSelect(entry)}
+          {...entryActivation(entry, onSelect, onOpenEntry)}
         >
           <span className="file-card__icon">
             <FileTypeIcon entry={entry} />
@@ -1092,6 +1128,10 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [expandedFolderKeys, setExpandedFolderKeys] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<number | undefined>();
+  const [openNotice, setOpenNotice] = useState<
+    { tone: "info" | "error"; text: string } | undefined
+  >();
+  const openFile = useOpenFileInDestination();
 
   const selectedFlow = lockedFlow ?? flows.data?.find((flow) => flow.id === selectedFlowId);
   const browseInput = useMemo(
@@ -1235,11 +1275,26 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
   };
 
   const selectEntry = (entry: BrowseFileEntry) => {
-    if (entry.kind === "folder" && !query.trim()) {
+    setSelectedId(entry.id);
+  };
+
+  const openEntry = (entry: BrowseFileEntry) => {
+    setOpenNotice(undefined);
+    if (entry.kind === "folder") {
       openFolder(entry);
       return;
     }
-    setSelectedId(entry.id);
+    openFile.mutate(entry.id, {
+      onSuccess: (outcome) => {
+        if (outcome === "revealed") {
+          setOpenNotice({
+            tone: "info",
+            text: `No app opened ${entry.name || entry.path}, so nodh showed it in the file browser instead.`,
+          });
+        }
+      },
+      onError: (error) => setOpenNotice({ tone: "error", text: getUserFacingMessage(error) }),
+    });
   };
 
   const folderKeys = sortedEntries.filter((entry) => entry.kind === "folder").map(fileEntryKey);
@@ -1439,7 +1494,7 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
                 showFlow={showFlow}
                 onSelect={selectEntry}
                 onToggleFolder={toggleTreeFolder}
-                onOpenFolder={openFolder}
+                onOpenEntry={openEntry}
               />
             ) : view === "list" ? (
               <ListView
@@ -1447,15 +1502,30 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
                 selectedId={selectedId}
                 showFlow={showFlow}
                 onSelect={selectEntry}
+                onOpenEntry={openEntry}
                 sortKey={sortKey}
                 sortDirection={sortDirection}
                 onSort={chooseSort}
               />
             ) : (
-              <GridView entries={sortedEntries} selectedId={selectedId} onSelect={selectEntry} />
+              <GridView
+                entries={sortedEntries}
+                selectedId={selectedId}
+                onSelect={selectEntry}
+                onOpenEntry={openEntry}
+              />
             )}
           </div>
         )}
+        {openNotice ? (
+          <p
+            className={`file-browser__footer-note${openNotice.tone === "error" ? " file-browser__footer-note--warning" : ""}`}
+            role={openNotice.tone === "error" ? "alert" : "status"}
+          >
+            <CircleAlert size={15} aria-hidden="true" />
+            {openNotice.text}
+          </p>
+        ) : null}
         {files.data?.truncated ? (
           <p className="file-browser__footer-note file-browser__footer-note--warning">
             <CircleAlert size={15} aria-hidden="true" />
@@ -1467,7 +1537,8 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
         ) : (
           <p className="file-browser__footer-note">
             <ShieldCheck size={15} aria-hidden="true" />
-            Read-only browse. Files are never opened, restored, or deleted here.
+            Double-click a file to open it. nodh opens the original on this computer, or the backup
+            copy if the original is gone. Nothing is restored or deleted here.
           </p>
         )}
       </section>

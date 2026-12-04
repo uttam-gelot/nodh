@@ -21,7 +21,6 @@ use nodh_core::{NodhError, Result};
 use std::ffi::OsString;
 use std::fs::{File, Metadata};
 use std::path::{Path, PathBuf};
-use std::process::ExitStatus;
 
 /// The Linux implementation of [`Platform`].
 #[derive(Debug, Clone, Copy)]
@@ -186,7 +185,11 @@ impl Platform for Os {
         dirs::is_volume_path(path)
     }
 
-    fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
+    fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
         dirs::reveal_in_file_manager(path)
+    }
+
+    fn open_with_default_app(path: &Path) -> std::io::Result<()> {
+        dirs::open_with_default_app(path)
     }
 }

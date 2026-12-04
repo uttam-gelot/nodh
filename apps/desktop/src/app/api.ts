@@ -202,6 +202,20 @@ export function revealFileInDestination(fileId: number): Promise<void> {
   }).then(() => undefined);
 }
 
+/**
+ * What Open did: `opened` in an app, or `revealed` in the file manager because no app
+ * is set to open that type of file.
+ */
+export const openFileOutcomeSchema = z.enum(["opened", "revealed"]);
+export type OpenFileOutcome = z.infer<typeof openFileOutcomeSchema>;
+
+/** Opens a tracked file: the original on this computer first, else the backup copy. */
+export function openFileInDestination(fileId: number): Promise<OpenFileOutcome> {
+  return invokeCommand("open_file_in_destination", openFileOutcomeSchema, {
+    input: { file_id: fileId },
+  });
+}
+
 export type FlowInput = {
   name?: string;
   source: string;

@@ -62,6 +62,7 @@ type EntryRowProps = {
   expanded?: boolean;
   onToggle?: () => void;
   onSelect: () => void;
+  /** Opens a folder row. Double-click or Enter calls it; a single click only selects. */
   onOpen?: () => void;
 };
 
@@ -118,6 +119,15 @@ export function EntryRow({
           onSelect();
         }}
         onDoubleClick={onOpen}
+        onKeyDown={
+          onOpen
+            ? (event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                onOpen();
+              }
+            : undefined
+        }
       >
         <span className="file-row__main">
           <span className="file-row__icon">

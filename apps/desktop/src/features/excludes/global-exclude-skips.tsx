@@ -47,7 +47,7 @@ export function GlobalExcludeSkips({ target, source }: GlobalExcludeSkipsProps) 
     <div className="global-skips">
       {patterns.length === 0 ? (
         <p className="pattern-list__note">
-          No global rules. Add them in <Link to="/settings">Settings</Link>, on the Exclusions tab.
+          No global rules. Add them in <Link to="/settings">Settings</Link>, on the Backups tab.
         </p>
       ) : (
         <ul aria-label="Global exclude rules">

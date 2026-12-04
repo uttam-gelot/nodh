@@ -175,7 +175,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("tab", { name: "Exclusions" }));
+    await user.click(screen.getByRole("tab", { name: "Backups" }));
     await user.type(screen.getByLabelText("Add a pattern"), "  node_modules/**  ");
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(setGlobalExcludes).toHaveBeenLastCalledWith(["*.tmp", "node_modules/**"]);
@@ -189,7 +189,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("tab", { name: "Exclusions" }));
+    await user.click(screen.getByRole("tab", { name: "Backups" }));
     await user.type(screen.getByLabelText("Add a pattern"), "*.tmp");
 
     expect(screen.getByRole("alert")).toHaveTextContent('"*.tmp" is already in the list.');
@@ -230,5 +230,32 @@ describe("SettingsPage", () => {
 
     expect(screen.getByText("No S3 credential prefixes yet")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Go to Locations" })).toBeTruthy();
+  });
+  it("puts the command-line tool and the AI assistants on the Advanced tab", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.queryByText("Command-line tool", { selector: "dt" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Advanced" }));
+
+    expect(settingRow("Command-line tool")).toBeTruthy();
+    expect(
+      within(settingRow("Claude Desktop")).getByRole("button", {
+        name: "Copy setup for Claude Desktop",
+      }),
+    ).toBeDisabled();
+  });
+  it("says first on the Backups tab that a Location or a Flow can change each default", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Backups" }));
+
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("These settings are the defaults for every Flow.");
+    expect(within(note).getByRole("link", { name: "Locations" })).toHaveAttribute(
+      "href",
+      "/locations",
+    );
   });
 });

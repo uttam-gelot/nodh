@@ -56,7 +56,6 @@ use nodh_core::Result;
 use std::ffi::OsString;
 use std::fs::{File, Metadata};
 use std::path::{Path, PathBuf};
-use std::process::ExitStatus;
 
 /// The bytes a path is stored as in the catalog and the journal.
 ///
@@ -441,6 +440,14 @@ pub trait Platform {
     ///
     /// # Errors
     ///
-    /// Returns the error from starting the file manager.
-    fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus>;
+    /// Returns an error if the file manager could not start or reported a failure.
+    fn reveal_in_file_manager(path: &Path) -> std::io::Result<()>;
+
+    /// Opens `path` in the app the OS uses for its type, as a double-click in the file
+    /// manager does.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the OS could not start an app for `path`.
+    fn open_with_default_app(path: &Path) -> std::io::Result<()>;
 }

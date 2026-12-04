@@ -191,9 +191,9 @@ you to the guide.
 |---|---|
 | **Dashboard** | See the state of each flow. Act first on the flows that need attention. |
 | **Flows** | Back up, verify, restore and check changes. Set the retention and verify schedules. |
-| **Locations** | Add, probe and forget locations. Start a backup when you connect a known drive. |
-| **Browse** | Search all files that nodh tracks in all flows, with tags and notes. |
-| **Settings** | Theme, backup defaults, retention, S3 credential prefixes, and the command-line tool. |
+| **Locations** | Add, probe and forget locations. When you connect a known drive, back up its flows with one click. |
+| **Browse** | Search all files that nodh tracks in all flows, with tags and notes on files and folders. Double-click a file to open it. |
+| **Settings** | Theme, backup defaults, retention, files to skip in every backup, S3 credential prefixes, the command-line tool and AI tool setup. A location or a flow can change each default. |
 
 The app does not run the scheduled full verify by itself yet.
 
@@ -212,11 +212,11 @@ The app does not run the scheduled full verify by itself yet.
 | Remove source files only after a verified copy | Yes | Partial | Partial | No | No |
 | Tags and notes on each file | Yes | No | No | No | No |
 | Search files by name, tag or note | Yes | No | No | Partial, by name | No |
-| Start a backup when you connect a known drive | Yes | No | No | No | No |
+| Offer a backup when you connect a known drive | Yes, one click | No | No | No | No |
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
 | Desktop app | Yes | No | Partial, web GUI | No | Yes |
 | MCP server for AI tools | [Yes](#use-with-ai-tools) | No | Partial, third-party | Partial, third-party | No |
-| Platforms | macOS, Linux, Windows | Most | Most | Most | Most |
+| Platforms | macOS, Linux, Windows | macOS, Linux, BSD. Windows through WSL or Cygwin | macOS, Linux, Windows, BSD | macOS, Linux, Windows, BSD | macOS, Linux, Windows |
 
 The nodh column comes from the code in this repository. The other columns come from
 the documentation of each tool, checked in December 2026. If a cell is wrong, please
@@ -334,11 +334,15 @@ The AI tool starts `nodh mcp` as a child process and talks to it over stdin and 
 The server opens no network port. It uses the same catalog as the `nodh` command.
 
 The `nodh` binary must be on your `PATH`, or you must give its full path below. If you
-installed only the desktop app, open **Settings › General › Command-line tool** and click
+installed only the desktop app, open **Settings › Advanced › Command-line tool** and click
 **Install**. On macOS and with the Linux `.deb` package, the app links its own copy of
 `nodh` at `~/.local/bin/nodh`. Add `~/.local/bin` to your `PATH` if your shell does not
 find `nodh`. On Windows, the app adds its own folder to your user `PATH`. Open a new
 terminal after you install. The Linux AppImage cannot do this, so use `install.sh`.
+
+The desktop app can write this setup for you. Open **Settings › Advanced › AI assistants**
+and click **Copy setup** next to your AI tool. The copied text uses the full path of
+`nodh`, so it works in apps that do not read your shell's `PATH`.
 
 **Claude Code:**
 

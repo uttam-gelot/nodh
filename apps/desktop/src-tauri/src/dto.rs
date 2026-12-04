@@ -261,6 +261,17 @@ pub struct RevealFileRequest {
     pub file_id: i64,
 }
 
+/// What Open did with a tracked file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenFileOutcome {
+    /// An app opened the file.
+    Opened,
+    /// No app opened the file, often because none is set for its type (`.DS_Store`),
+    /// so the file manager shows it instead.
+    Revealed,
+}
+
 /// One operation-history row for a Flow.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct FlowRunSummary {

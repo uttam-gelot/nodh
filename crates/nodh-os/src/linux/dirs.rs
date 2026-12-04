@@ -5,7 +5,7 @@ use super::mountinfo;
 use nodh_core::{NodhError, Result};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::Command;
 
 /// Where desktops and users mount removable and extra volumes. udisks uses
 /// `/run/media/<user>` (Fedora, Arch) or `/media/<user>` (Debian, Ubuntu); `/mnt` is the
@@ -60,13 +60,18 @@ pub fn is_volume_path(path: &Path) -> bool {
 
 /// `xdg-open` on the folder: the desktop's file manager opens it. `xdg-open` cannot
 /// select a file, so a file opens its parent folder.
-pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
+pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
     let folder = if path.is_dir() {
         path
     } else {
         path.parent().unwrap_or(path)
     };
-    Command::new("xdg-open").arg(folder).status()
+    crate::unix::status_ok("xdg-open", Command::new("xdg-open").arg(folder).status()?)
+}
+
+/// `xdg-open` on the file: the desktop picks the app for its type.
+pub fn open_with_default_app(path: &Path) -> std::io::Result<()> {
+    crate::unix::status_ok("xdg-open", Command::new("xdg-open").arg(path).status()?)
 }
 
 #[cfg(test)]

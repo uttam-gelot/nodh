@@ -9,6 +9,8 @@ mod errors;
 pub mod events;
 /// Lifecycle policy and native notification routing for desktop operations.
 pub mod lifecycle;
+/// The one place the desktop app writes log lines.
+pub mod logger;
 mod platform;
 mod setup;
 mod stale_runs;

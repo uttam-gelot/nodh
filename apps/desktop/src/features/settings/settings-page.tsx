@@ -27,12 +27,13 @@ import {
   WRITERS_LABEL,
   formatWriters,
 } from "@/lib/advanced-backup-options";
+import { AiAssistantsSettings } from "@/features/settings/ai-assistants";
 import { CommandLineToolSetting } from "@/features/settings/command-line-tool";
 import { ThemePicker } from "@/features/settings/theme-picker";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
 
-type SettingsTab = "general" | "backups" | "exclusions" | "s3-credentials";
+type SettingsTab = "general" | "backups" | "s3-credentials" | "advanced";
 
 /** A row that is not inherited: a label and hint on the left, a control on the right. */
 function PlainSettingRow({
@@ -68,7 +69,7 @@ function GeneralTab() {
       <div className="flow-detail-section__header">
         <div>
           <h2 id="settings-general-heading">General</h2>
-          <p>How nodh looks on this Mac, and the command-line tool.</p>
+          <p>How nodh looks, and which version runs.</p>
         </div>
       </div>
       <dl className="flow-detail-settings__list">
@@ -81,9 +82,40 @@ function GeneralTab() {
         <PlainSettingRow label="Version" hint="The version of this app and its backup engine.">
           <span className="setting-row__static">{version}</span>
         </PlainSettingRow>
-        <CommandLineToolSetting />
       </dl>
     </section>
+  );
+}
+
+function AdvancedTab() {
+  return (
+    <>
+      <section className="flow-detail-section" aria-labelledby="settings-cli-heading">
+        <div className="flow-detail-section__header">
+          <div>
+            <h2 id="settings-cli-heading">Command line</h2>
+            <p>Run nodh from a terminal or a script. AI tools need it too.</p>
+          </div>
+        </div>
+        <dl className="flow-detail-settings__list">
+          <CommandLineToolSetting />
+        </dl>
+      </section>
+      <section className="flow-detail-section" aria-labelledby="settings-ai-heading">
+        <div className="flow-detail-section__header">
+          <div>
+            <h2 id="settings-ai-heading">AI assistants</h2>
+            <p>
+              Let an AI tool check your backups, find files, and start a backup. It cannot delete or
+              overwrite files.
+            </p>
+          </div>
+        </div>
+        <dl className="flow-detail-settings__list">
+          <AiAssistantsSettings />
+        </dl>
+      </section>
+    </>
   );
 }
 
@@ -176,29 +208,39 @@ function GlobalAdvancedBackupControls() {
   );
 }
 
-function OverrideLinks() {
+/**
+ * The first thing on the Backups tab: these values are defaults, and a Location or a
+ * Flow can change them. Without it, a user who changed a Flow wonders why this page
+ * shows a different value.
+ */
+function ScopeNote() {
   return (
-    <p className="settings-tab__links">
-      A Location sets its own value on the <Link to="/locations">Locations</Link> page. A Flow sets
-      its own value on its <Link to="/flows">Settings tab</Link>.
-    </p>
+    <div className="settings-scope-note" role="note">
+      <strong>These settings are the defaults for every Flow.</strong>
+      <p>
+        A Location or a Flow can change any of them for itself. A backup uses the Flow&apos;s own
+        value first, then its Location&apos;s value, then the value here.
+      </p>
+      <p>
+        Change a Location on the <Link to="/locations">Locations</Link> page. Change a Flow on its{" "}
+        <Link to="/flows">Settings tab</Link>.
+      </p>
+    </div>
   );
 }
 
 function BackupsTab() {
   return (
     <section className="flow-detail-section" aria-labelledby="settings-backups-heading">
-      <div className="flow-detail-section__header">
-        <div>
-          <h2 id="settings-backups-heading">Backup defaults</h2>
-          <p>Every Flow uses these values unless its Location or the Flow sets its own.</p>
-        </div>
-      </div>
+      <h2 id="settings-backups-heading" className="sr-only">
+        Backup defaults
+      </h2>
+      <ScopeNote />
       <dl className="flow-detail-settings__list">
         <GlobalPruneDaysControl />
         <GlobalAdvancedBackupControls />
       </dl>
-      <OverrideLinks />
+      <GlobalExclusions />
     </section>
   );
 }
@@ -208,7 +250,7 @@ function BackupsTab() {
  * Flow's own patterns. Each add or remove saves at once, so there is no Save button to
  * forget. Removing the last pattern clears the setting.
  */
-function ExclusionsTab() {
+function GlobalExclusions() {
   const excludes = useGlobalExcludes();
   const save = useSetGlobalExcludes();
   const saved = excludes.data ?? [];
@@ -219,34 +261,31 @@ function ExclusionsTab() {
     );
 
   return (
-    <section className="flow-detail-section" aria-labelledby="settings-exclusions-heading">
-      <div className="flow-detail-section__header">
-        <div>
-          <h2 id="settings-exclusions-heading">Excluded from every backup</h2>
-          <p>
-            Every Flow skips paths that match these patterns. A Flow can add patterns of its own,
-            and a Location or a Flow can skip any rule here.
-          </p>
-        </div>
-      </div>
+    <div className="settings-exclusions" aria-labelledby="settings-exclusions-heading" role="group">
+      <h3 id="settings-exclusions-heading">Files and folders to skip</h3>
+      <p className="settings-exclusions__text">
+        nodh does not back up a file or folder that matches a rule here. Use it for things you never
+        need back, such as caches, build output or log files. A Flow can add rules of its own, and a
+        Location or a Flow can turn off a rule from this list.
+      </p>
       {excludes.isError ? (
         <p className="form-field__error" role="alert">
           {getUserFacingMessage(excludes.error)}
         </p>
       ) : (
-        <div className="settings-exclusions">
+        <>
           <PatternListEditor
             id="global-exclude"
-            title="Global rules"
+            title="Rules"
             description={
               <>
-                A pattern with a slash matches a path from the source folder, for example{" "}
-                <code>build/**</code>. A pattern without a slash matches a name anywhere, for
-                example <code>*.log</code>.
+                Type a name to skip it in every folder, for example <code>*.log</code> or{" "}
+                <code>node_modules</code>. Type a path with a slash to skip only that path, counted
+                from the top of the source folder, for example <code>build/**</code>.
               </>
             }
             patterns={saved}
-            emptyText="No global rules. Every Flow backs up all files, except its own patterns."
+            emptyText="No rules yet. nodh backs up every file, except what a Flow skips itself."
             disabled={excludes.isPending || save.isPending}
             onAdd={(pattern) => store([...saved, pattern])}
             onRemove={(pattern) => void store(saved.filter((item) => item !== pattern))}
@@ -256,9 +295,9 @@ function ExclusionsTab() {
               {getUserFacingMessage(save.error)}
             </p>
           ) : null}
-        </div>
+        </>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -339,33 +378,35 @@ export function SettingsPage() {
 
   return (
     <main className="page" id="main-content">
-      <PageHeader
-        eyebrow="Workspace"
-        title="Settings"
-        description="Global defaults. Location and Flow settings live on their own detail pages."
-      />
       <Tabs
         value={activeTab}
         onValueChange={(value) => setActiveTab(value as SettingsTab)}
         className="flow-detail-tabs"
       >
-        <TabsList aria-label="Settings sections">
-          <TabsTrigger value="general">General</TabsTrigger>
-          <TabsTrigger value="backups">Backups</TabsTrigger>
-          <TabsTrigger value="exclusions">Exclusions</TabsTrigger>
-          <TabsTrigger value="s3-credentials">S3 credentials</TabsTrigger>
-        </TabsList>
+        <PageHeader
+          eyebrow="Workspace"
+          title="Settings"
+          description="Defaults for every Flow. A Location or a Flow can change them for itself."
+          nav={
+            <TabsList aria-label="Settings sections">
+              <TabsTrigger value="general">General</TabsTrigger>
+              <TabsTrigger value="backups">Backups</TabsTrigger>
+              <TabsTrigger value="s3-credentials">S3 credentials</TabsTrigger>
+              <TabsTrigger value="advanced">Advanced</TabsTrigger>
+            </TabsList>
+          }
+        />
         <TabsContent value="general">
           <GeneralTab />
         </TabsContent>
         <TabsContent value="backups">
           <BackupsTab />
         </TabsContent>
-        <TabsContent value="exclusions">
-          <ExclusionsTab />
-        </TabsContent>
         <TabsContent value="s3-credentials">
           <S3CredentialsTab />
+        </TabsContent>
+        <TabsContent value="advanced">
+          <AdvancedTab />
         </TabsContent>
       </Tabs>
     </main>

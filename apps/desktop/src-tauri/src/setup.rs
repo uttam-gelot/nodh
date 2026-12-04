@@ -53,6 +53,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             commands::remove_file_tag,
             commands::save_file_note,
             commands::reveal_file_in_destination,
+            commands::open_file_in_destination,
             commands::add_flow,
             commands::run_backup,
             commands::run_verify,

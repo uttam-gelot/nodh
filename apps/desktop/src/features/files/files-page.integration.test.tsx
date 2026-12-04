@@ -122,6 +122,8 @@ const fixtures = vi.hoisted(() => {
   };
 });
 
+const openFile = vi.hoisted(() => vi.fn());
+
 vi.mock("@/app/queries", () => ({
   useFlows: () => ({
     data: fixtures.flows,
@@ -154,11 +156,16 @@ vi.mock("@/app/queries", () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   }),
+  useOpenFileInDestination: () => ({
+    mutate: openFile,
+    isPending: false,
+  }),
 }));
 
 afterEach(() => {
   cleanup();
   fixtures.browseInput = undefined;
+  openFile.mockClear();
 });
 
 function renderPage() {
@@ -233,11 +240,33 @@ describe("FilesPage", () => {
     expect(screen.queryByText("raw.nef")).toBeNull();
   });
 
-  it("opens a folder into its Flow and path", async () => {
+  it("selects a folder on a single click so it can be tagged", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(screen.getByRole("button", { name: /^2026\s+2026/ }));
+
+    expect(screen.getByRole("heading", { name: "2026" })).toBeTruthy();
+    expect(screen.getByLabelText("Add tag")).toBeTruthy();
+    expect(fixtures.browseInput).not.toMatchObject({ prefix: "2026" });
+  });
+
+  it("opens a folder into its Flow and path on double-click", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.dblClick(screen.getByRole("button", { name: /^2026\s+2026/ }));
+
+    expect(fixtures.browseInput).toMatchObject({ flow_id: 7, prefix: "2026", limit: 500 });
+  });
+
+  it("opens a folder from the list view with Enter", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: /List/ }));
+    screen.getByRole("row", { name: /^2026/ }).focus();
+    await user.keyboard("{Enter}");
 
     expect(fixtures.browseInput).toMatchObject({ flow_id: 7, prefix: "2026", limit: 500 });
   });
@@ -296,5 +325,37 @@ describe("FilesPage", () => {
 
     expect(screen.getByRole("heading", { name: "raw.nef" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sort backed-up files" })).toHaveTextContent("Size");
+  });
+  it("opens a file on double-click", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.dblClick(screen.getByRole("button", { name: /report.pdf/ }));
+
+    expect(openFile).toHaveBeenCalledWith(102, expect.anything());
+  });
+
+  it("asks to open a file whose backup drive is unplugged, so the original can open", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.dblClick(screen.getByRole("button", { name: /raw.nef/ }));
+
+    expect(openFile).toHaveBeenCalledWith(103, expect.anything());
+    expect(screen.getByRole("heading", { name: "raw.nef" })).toBeTruthy();
+  });
+  it("says so when no app opened the file and nodh showed it in the file browser", async () => {
+    openFile.mockImplementationOnce(
+      (_id: number, options: { onSuccess: (outcome: string) => void }) =>
+        options.onSuccess("revealed"),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.dblClick(screen.getByRole("button", { name: /report.pdf/ }));
+
+    expect(
+      screen.getByText("No app opened report.pdf, so nodh showed it in the file browser instead."),
+    ).toHaveAttribute("role", "status");
   });
 });
