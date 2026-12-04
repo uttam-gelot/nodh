@@ -13,18 +13,18 @@ use crate::{
         GetLocationAdvancedBackupOverridesRequest, GetLocationDeleteSourceDaysRequest,
         GetLocationPruneDaysRequest, GetLocationStopBehaviorRequest, GetPruneDaysSettingsRequest,
         GetSkippedGlobalExcludesRequest, GetStopBehaviorSettingsRequest, GlobalBackupSchedule,
-        KeptFile, LifecycleState, ListFlowRunsRequest, LocationIdRequest, LocationSummary,
-        OpenFileOutcome, OperationOutcome, PreviewDeleteSourceRequest, PreviewPruneRequest,
-        PreviewReindexRequest, PruneCandidate, PruneDaysSettings, PrunePreview, PruneRunResult,
-        ReindexPreview, ReindexRunResult, RestoreRunResult, RevealFileRequest, RunBackupRequest,
-        RunDeleteSourceRequest, RunPruneRequest, RunReindexRequest, RunRestoreRequest,
-        RunVerifyRequest, ScheduleConditions, SetAdvancedBackupSettingRequest,
-        SetBackupScheduleRequest, SetDeleteSourceDaysRequest, SetGlobalExcludesRequest,
-        SetPruneDaysRequest, SetSkippedGlobalExcludesRequest, SetStopBehaviorRequest,
-        SetVerifyAllDaysRequest, StopBehaviorSettings, StopOperationRequest,
-        UnsetAdvancedBackupSettingRequest, UnsetDeleteSourceDaysRequest, UnsetPruneDaysRequest,
-        UnsetStopBehaviorRequest, UpdateFlowRequest, UpdateLocationRequest, VerifyAllSettings,
-        VerifyIssue, VerifyRunResult,
+        KeptFile, LifecycleState, ListFlowRunsRequest, ListRecentRunsRequest, LocationIdRequest,
+        LocationSummary, OpenFileOutcome, OperationOutcome, PreviewDeleteSourceRequest,
+        PreviewPruneRequest, PreviewReindexRequest, PruneCandidate, PruneDaysSettings,
+        PrunePreview, PruneRunResult, ReindexPreview, ReindexRunResult, RestoreRunResult,
+        RevealFileRequest, RunBackupRequest, RunDeleteSourceRequest, RunPruneRequest,
+        RunReindexRequest, RunRestoreRequest, RunVerifyRequest, ScheduleConditions,
+        SetAdvancedBackupSettingRequest, SetBackupScheduleRequest, SetDeleteSourceDaysRequest,
+        SetGlobalExcludesRequest, SetPruneDaysRequest, SetSkippedGlobalExcludesRequest,
+        SetStopBehaviorRequest, SetVerifyAllDaysRequest, StopBehaviorSettings,
+        StopOperationRequest, UnsetAdvancedBackupSettingRequest, UnsetDeleteSourceDaysRequest,
+        UnsetPruneDaysRequest, UnsetStopBehaviorRequest, UpdateFlowRequest, UpdateLocationRequest,
+        VerifyAllSettings, VerifyIssue, VerifyRunResult,
     },
     errors::AppError,
     events, lifecycle,
@@ -50,6 +50,9 @@ use tauri::Emitter;
 
 const AUTO_BACKUP_OPERATION_ID: &str = "auto-backup";
 const FLOW_RUN_HISTORY_LIMIT: i64 = 50;
+/// The most operations the Dashboard activity reads: hourly backups of 3 Flows for a month.
+const RECENT_RUNS_MAX: i64 = 3_000;
+const RECENT_RUNS_MAX_DAYS: u32 = 366;
 const BROWSE_FILES_DEFAULT_LIMIT: i64 = 500;
 const BROWSE_FILES_MAX_LIMIT: i64 = 2_000;
 const BROWSE_FILES_SEARCH_SCAN_LIMIT: i64 = 5_000;
@@ -4408,6 +4411,33 @@ pub fn list_flow_runs(
         .into_iter()
         .map(flow_run_summary)
         .collect()
+}
+
+/// Returns the operations of every Flow from the last `days` days, newest first, for
+/// the Dashboard activity chart and recent list.
+#[tauri::command]
+pub fn list_recent_runs(
+    _state: tauri::State<'_, AppState>,
+    input: ListRecentRunsRequest,
+) -> Result<Vec<FlowRunSummary>, AppError> {
+    let path = catalog::catalog_path();
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let days = u64::from(input.days.min(RECENT_RUNS_MAX_DAYS));
+    let since =
+        nodh_core::time::format_rfc3339(nodh_core::time::now_secs().saturating_sub(days * 86_400));
+    let connection = catalog_connection()?;
+    nodh_index::store::runs::across_flows(
+        &connection,
+        &since,
+        i64::from(input.min_count),
+        RECENT_RUNS_MAX,
+    )
+    .map_err(|error| AppError::failed("nodh could not read the backup history.", &error))?
+    .into_iter()
+    .map(flow_run_summary)
+    .collect()
 }
 
 /// Returns a capped read-only view of backed-up files for the Files route.

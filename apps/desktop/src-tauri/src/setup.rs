@@ -26,6 +26,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             commands::list_locations,
             commands::list_flows,
             commands::list_flow_runs,
+            commands::list_recent_runs,
             commands::probe_location,
             commands::forget_location,
             commands::forget_flow,

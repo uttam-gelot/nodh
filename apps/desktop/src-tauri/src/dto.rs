@@ -174,6 +174,15 @@ pub struct ListFlowRunsRequest {
     pub flow_id: i64,
 }
 
+/// Request payload for the Dashboard's activity across every Flow.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+pub struct ListRecentRunsRequest {
+    /// How many days back to read every operation. Capped at 366.
+    pub days: u32,
+    /// The latest operations to return even when they are older than `days`.
+    pub min_count: u32,
+}
+
 /// Request payload for browsing backed-up files.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct BrowseFilesRequest {

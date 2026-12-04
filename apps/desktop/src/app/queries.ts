@@ -36,6 +36,7 @@ import {
   getStopBehaviorSettings,
   initializeCatalog,
   listFlowRuns,
+  listRecentRuns,
   reclaimStaleRuns,
   listFlows,
   checkFlowName,
@@ -254,6 +255,19 @@ export function useStaleRunSweep() {
       return sweep;
     },
     staleTime: Infinity,
+    retry: false,
+  });
+}
+
+/**
+ * Operations of every Flow for the Dashboard. The key sits under "flows", so every
+ * operation that refreshes the Flows also refreshes this.
+ */
+export function useRecentRuns(days: number, minCount: number) {
+  return useQuery({
+    queryKey: ["flows", "recent-runs", days, minCount],
+    queryFn: () => listRecentRuns(days, minCount),
+    staleTime: 10_000,
     retry: false,
   });
 }

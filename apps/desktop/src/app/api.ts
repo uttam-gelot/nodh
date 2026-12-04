@@ -156,6 +156,16 @@ export function checkFlowName(input: NameCheckInput): Promise<void> {
   }).then(() => undefined);
 }
 
+/**
+ * Operations of every Flow from the last `days` days, newest first, and at least the
+ * latest `minCount` even when they are older.
+ */
+export function listRecentRuns(days: number, minCount: number): Promise<FlowRunSummary[]> {
+  return invokeCommand("list_recent_runs", flowRunsSchema, {
+    input: { days, min_count: minCount },
+  });
+}
+
 export function listFlowRuns(flowId: number): Promise<FlowRunSummary[]> {
   return invokeCommand("list_flow_runs", flowRunsSchema, { input: { flow_id: flowId } });
 }

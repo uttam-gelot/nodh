@@ -6,7 +6,8 @@
 //!
 //! Every query is scoped to one flow. One database holds every flow's history, and a
 //! `nodh status nightly` that reported the weekly flow's last run would be worse than
-//! useless.
+//! useless. The one exception is [`across_flows`], for an overview of every flow, whose
+//! rows each carry their `flow_id`.
 
 use crate::models::{RUN_COLUMNS, Run};
 use nodh_core::{NodhError, Result};
@@ -294,6 +295,37 @@ pub fn unfinished(conn: &Connection, flow_id: i64) -> Result<Vec<Run>> {
     Ok(rows)
 }
 
+/// Operations of every flow, newest first: all that started at or after `since`, and at
+/// least the latest `min_count` even when they are older. Returns at most `max_count`.
+///
+/// This is the one query across flows. An overview shows what ran recently on the whole
+/// catalog, and each row keeps its `flow_id`, so no row can be mistaken for another flow.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Catalog`] if the query fails.
+pub fn across_flows(
+    conn: &Connection,
+    since: &str,
+    min_count: i64,
+    max_count: i64,
+) -> Result<Vec<Run>> {
+    let sql = format!(
+        "SELECT {RUN_COLUMNS} FROM runs
+          WHERE started_at >= ?1
+             OR id IN (SELECT id FROM runs ORDER BY started_at DESC, id DESC LIMIT ?2)
+          ORDER BY started_at DESC, id DESC
+          LIMIT ?3"
+    );
+    let mut stmt = conn
+        .prepare_cached(&sql)
+        .map_err(|e| NodhError::catalog("runs_across_flows_prepare", e))?;
+    stmt.query_map(params![since, min_count, max_count], Run::from_row)
+        .map_err(|e| NodhError::catalog("runs_across_flows", e))?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| NodhError::catalog("runs_across_flows_map", e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -408,6 +440,32 @@ mod tests {
             rows.iter().map(|run| run.id).collect::<Vec<_>>(),
             [newer, older]
         );
+    }
+
+    #[test]
+    fn across_flows_keeps_recent_runs_of_every_flow_and_a_minimum_of_older_ones() {
+        let (conn, nightly, weekly) = seeded();
+        let old = start(&conn, nightly, "laptop", "2026-07-01T10:00:00Z").unwrap();
+        let older = start(&conn, weekly, "laptop", "2026-06-01T10:00:00Z").unwrap();
+        let recent_a = start(&conn, nightly, "laptop", "2026-08-06T10:00:00Z").unwrap();
+        let recent_b = start(&conn, weekly, "laptop", "2026-08-07T10:00:00Z").unwrap();
+
+        let ids = |rows: Vec<Run>| rows.iter().map(|run| run.id).collect::<Vec<_>>();
+        let since = "2026-08-01T00:00:00Z";
+
+        assert_eq!(
+            ids(across_flows(&conn, since, 0, 100).unwrap()),
+            [recent_b, recent_a]
+        );
+        assert_eq!(
+            ids(across_flows(&conn, since, 3, 100).unwrap()),
+            [recent_b, recent_a, old]
+        );
+        assert_eq!(
+            ids(across_flows(&conn, since, 4, 100).unwrap()),
+            [recent_b, recent_a, old, older]
+        );
+        assert_eq!(ids(across_flows(&conn, since, 4, 1).unwrap()), [recent_b]);
     }
 
     #[test]
