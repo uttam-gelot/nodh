@@ -172,7 +172,16 @@ impl Config {
 /// that is not a cache (`~/Library/Application Support/nodh` on macOS). Losing it costs a
 /// `nodh reindex`, so it must not sit anywhere the system may purge.
 fn default_index_dir() -> PathBuf {
-    Current::data_dir(|key| std::env::var_os(key))
+    Current::data_dir(os_var)
+}
+
+/// Reads one environment variable for an OS adapter that needs `HOME` or an XDG folder.
+///
+/// The one other place, after [`Config::from_env`], where this crate reads the
+/// environment. Commands pass this function on; they do not read the environment.
+#[must_use]
+pub fn os_var(key: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(key)
 }
 
 /// Rejects an empty path, which would otherwise resolve to the process's cwd.

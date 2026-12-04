@@ -1,28 +1,87 @@
-//! `nodh schedule` — show scheduled backups and run the ones that are due.
+//! `nodh schedule` — show scheduled backups, run the ones that are due, and add or
+//! remove the hourly job that runs them.
 //!
 //! Which flows are due is [`nodh_engine::schedule`]'s answer. Running them goes through
 //! the same batch `nodh backup --auto` uses, so a scheduled backup and one started by
 //! hand cannot differ in what they copy or verify.
 
-use crate::cli::{GlobalArgs, OutputFormat, ScheduleCmd, ScheduleShowArgs};
+use crate::cli::{GlobalArgs, OutputFormat, ScheduleCmd, ScheduleInstallArgs, ScheduleShowArgs};
 use crate::commands::backup::{BatchKind, run_batch};
-use crate::config::Config;
+use crate::config::{Config, os_var};
 use crate::logger;
 use crate::output::{format_for, humanise, json_string, write_table};
-use nodh_core::{Result, time};
+use nodh_core::{NodhError, Result, time};
 use nodh_engine::schedule::{self, FlowSchedule};
+use nodh_os::{Current, Platform, ScheduleJob};
 use std::io::Write;
 
 /// Dispatches a `nodh schedule` subcommand.
 ///
 /// # Errors
 ///
-/// As [`show`] or [`run_due`].
+/// As [`show`], [`run_due`], [`install`] or [`uninstall`].
 pub fn run(cmd: &ScheduleCmd, global: &GlobalArgs, config: &Config) -> Result<()> {
     match cmd {
         ScheduleCmd::Show(args) => show(args, global, config),
         ScheduleCmd::RunDue => run_due(global, config),
+        ScheduleCmd::Install(args) => install(args, config),
+        ScheduleCmd::Uninstall => uninstall(),
     }
+}
+
+/// Adds the hourly job, replacing one an earlier install added.
+///
+/// The job gets this command's catalog folder, so it backs up the flows this command
+/// sees even when `NODH_INDEX_DIR` points somewhere else.
+///
+/// # Errors
+///
+/// Returns [`NodhError::ScheduleJob`] if this program's path is unknown, or if the job
+/// cannot be written or loaded.
+fn install(args: &ScheduleInstallArgs, config: &Config) -> Result<()> {
+    let job_error = |source| NodhError::ScheduleJob {
+        op: "install",
+        source,
+    };
+    let exe = match &args.exe {
+        Some(exe) => exe.clone(),
+        None => std::env::current_exe().map_err(job_error)?,
+    };
+    let job = ScheduleJob {
+        exe,
+        index_dir: Some(config.index_dir.clone()),
+    };
+    Current::install_schedule_job(&job, os_var).map_err(job_error)?;
+    logger::info(&format!(
+        "event=schedule_job_installed exe=\"{}\"",
+        job.exe.display()
+    ));
+    writeln!(
+        std::io::stdout().lock(),
+        "Scheduled backups are on. Every hour, nodh backs up each flow that is due. \
+         Set how often with: nodh settings set backup_every_hours <hours> --flow <flow>"
+    )
+    .ok();
+    Ok(())
+}
+
+/// Removes the hourly job. Flow schedules stay, so `install` turns them back on.
+///
+/// # Errors
+///
+/// Returns [`NodhError::ScheduleJob`] if the job cannot be removed.
+fn uninstall() -> Result<()> {
+    Current::remove_schedule_job(os_var).map_err(|source| NodhError::ScheduleJob {
+        op: "remove",
+        source,
+    })?;
+    logger::info("event=schedule_job_removed");
+    writeln!(
+        std::io::stdout().lock(),
+        "Scheduled backups are off. Flow schedules are kept."
+    )
+    .ok();
+    Ok(())
 }
 
 /// Prints every flow's schedule.

@@ -430,6 +430,8 @@ impl Commands {
             Self::Schedule(sub) => match sub {
                 ScheduleCmd::Show(_) => "schedule show",
                 ScheduleCmd::RunDue => "schedule run-due",
+                ScheduleCmd::Install(_) => "schedule install",
+                ScheduleCmd::Uninstall => "schedule uninstall",
             },
             Self::Status(_) => "status",
             Self::Verify(_) => "verify",
@@ -603,6 +605,21 @@ pub enum ScheduleCmd {
     /// The job the operating system starts once an hour runs this command. A due flow
     /// whose source or destination is not there now is skipped until the next check.
     RunDue,
+    /// Add the hourly job that runs `nodh schedule run-due` to the operating system
+    ///
+    /// A launchd agent on macOS, a systemd user timer on Linux. Run it again after
+    /// moving the nodh program. The job uses the same catalog as this command.
+    Install(ScheduleInstallArgs),
+    /// Remove the hourly job; flow schedules stay as they are
+    Uninstall,
+}
+
+/// Arguments for `nodh schedule install`.
+#[derive(Debug, Args)]
+pub struct ScheduleInstallArgs {
+    /// The nodh program the job starts; defaults to this one
+    #[arg(long, value_name = "PATH")]
+    pub exe: Option<PathBuf>,
 }
 
 /// Arguments for `nodh schedule show`.
@@ -948,6 +965,13 @@ mod tests {
             panic!("expected schedule show, got {:?}", cli.command);
         };
         assert!(matches!(args.format, OutputFormat::Json));
+
+        let cli =
+            Cli::try_parse_from(["nodh", "schedule", "install", "--exe", "/opt/nodh"]).unwrap();
+        let Commands::Schedule(ScheduleCmd::Install(args)) = &cli.command else {
+            panic!("expected schedule install, got {:?}", cli.command);
+        };
+        assert_eq!(args.exe.as_deref(), Some(std::path::Path::new("/opt/nodh")));
 
         assert!(Cli::try_parse_from(["nodh", "schedule"]).is_err());
     }
