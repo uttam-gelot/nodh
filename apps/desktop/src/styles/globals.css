@@ -138,6 +138,27 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+/* One focus style for every text field: the same 1px border turns a soft teal. No ring
+   and no glow, so focus reads as a quiet hint. A field that wraps its input (search,
+   units) shows it on the wrapper. */
+input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible,
+textarea:focus-visible,
+.form-field__control:focus-within,
+.data-toolbar__search:focus-within,
+.dashboard-search-dialog__input:focus-within,
+.setting-row__input:focus-within {
+  border-color: color-mix(in srgb, var(--focus-ring) 50%, var(--border));
+  outline: 0;
+}
+
+/* An error stays red while the field has focus. */
+input[aria-invalid="true"]:focus-visible,
+textarea[aria-invalid="true"]:focus-visible,
+.form-field__control--error:focus-within,
+.setting-row__input:has(input[aria-invalid="true"]):focus-within {
+  border-color: var(--danger);
+}
+
 button:focus:not(:focus-visible),
 input:focus:not(:focus-visible),
 select:focus:not(:focus-visible),
@@ -587,12 +608,6 @@ a {
   border-radius: var(--radius-control);
   color: var(--muted-foreground);
   background: var(--input);
-}
-
-.dashboard-search-dialog__input:focus-within {
-  border-color: var(--focus-ring);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .dashboard-search-dialog__input input {
@@ -1985,9 +2000,7 @@ a {
   overflow-wrap: anywhere;
 }
 
-.flow-excludes textarea:focus-visible,
-.flow-select-trigger:focus-visible,
-.flow-excludes textarea:focus-visible {
+.flow-select-trigger:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -2503,16 +2516,11 @@ a {
   gap: var(--space-2);
   min-height: 32px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--muted-foreground);
   background: var(--input);
   font-size: 13px;
-}
-
-.setting-row__input:focus-within {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 
 .setting-row__input input {
@@ -3561,11 +3569,6 @@ a {
   font: inherit;
 }
 
-.restore-target__field input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .restore-dialog__mode {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -3874,12 +3877,6 @@ a {
 
 .prune-dialog__retention input {
   width: 88px;
-}
-
-.prune-dialog__retention input:focus-visible,
-.prune-confirm input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .prune-dialog__state {
@@ -4255,12 +4252,6 @@ a {
 
 .delete-source-dialog__age input {
   width: 88px;
-}
-
-.delete-source-dialog__age input:focus-visible,
-.delete-source-confirm__typed input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .delete-source-dialog__state {
@@ -5422,10 +5413,6 @@ a {
   transition: border-color var(--motion-fast) ease;
 }
 
-.form-field__control:focus-within {
-  border-color: var(--focus-ring);
-}
-
 .form-field__control--error {
   border-color: var(--danger);
 }
@@ -6149,12 +6136,6 @@ textarea {
   background: var(--input);
 }
 
-.data-toolbar__search:focus-within {
-  border-color: var(--focus-ring);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .data-toolbar__search input {
   width: 100%;
   min-width: 0;
@@ -6821,12 +6802,6 @@ textarea {
   background: var(--input);
   font: inherit;
   font-size: 13px;
-}
-
-.file-filter-menu__fields input:focus {
-  border-color: var(--focus-ring);
-  outline: 2px solid color-mix(in srgb, var(--focus-ring) 22%, transparent);
-  outline-offset: 1px;
 }
 
 .file-filter-menu__field .select__trigger {
@@ -7771,13 +7746,6 @@ textarea {
   min-height: 72px;
   padding: var(--space-2) var(--space-3);
   line-height: 1.45;
-}
-
-.file-inspector__tag-form input:focus,
-.file-inspector__note:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-ring) 24%, transparent);
-  outline: 0;
 }
 
 .file-inspector__note-actions {
