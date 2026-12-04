@@ -142,6 +142,7 @@ vi.mock("@/app/queries", () => ({
   }),
   usePruneEligibility: () => queryState.pruneEligible,
   useBackupSchedules: () => queryState.schedules,
+  useVerifyAllSettingsList: () => [],
   useCatalogStats: () => ({
     isPending: false,
     isError: false,

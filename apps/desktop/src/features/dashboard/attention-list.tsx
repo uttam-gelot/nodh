@@ -1,6 +1,11 @@
 import { Link } from "react-router-dom";
 
-import { usePruneEligibility } from "@/app/queries";
+import {
+  useBackupSchedules,
+  useDriveSpace,
+  usePruneEligibility,
+  useVerifyAllSettingsList,
+} from "@/app/queries";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { buildAttentionItems } from "@/features/dashboard/attention";
@@ -12,7 +17,16 @@ import type { FlowSummary } from "@/schemas/app-bootstrap";
  */
 export function AttentionList({ flows }: { flows: FlowSummary[] }) {
   const cleanup = usePruneEligibility(flows);
-  const items = buildAttentionItems({ flows, cleanup });
+  const schedules = useBackupSchedules(flows);
+  const verify = useVerifyAllSettingsList(flows);
+  const drives = useDriveSpace();
+  const items = buildAttentionItems({
+    flows,
+    cleanup,
+    schedules,
+    verify,
+    drives: drives.data ?? [],
+  });
 
   if (items.length === 0) return null;
 

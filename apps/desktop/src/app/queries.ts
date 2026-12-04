@@ -97,7 +97,7 @@ import {
 } from "@/app/backup-operations";
 import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
-import type { PrunePreview } from "@/schemas/backup-operation";
+import type { PrunePreview, VerifyAllSettings } from "@/schemas/backup-operation";
 import type { BackupScheduleSettings, ScheduleConditions } from "@/schemas/backup-schedule";
 
 export function useAppBootstrap() {
@@ -1083,6 +1083,21 @@ export function useVerifyAllSettings(flowId: number) {
     queryFn: () => getVerifyAllSettings(flowId),
     staleTime: 10_000,
   });
+}
+
+/**
+ * The full-verify schedule of each Flow, in the order of `flows`. Shares the cache with
+ * {@link useVerifyAllSettings}. An entry is undefined while it loads or when it fails.
+ */
+export function useVerifyAllSettingsList(flows: FlowSummary[]): (VerifyAllSettings | undefined)[] {
+  const results = useQueries({
+    queries: flows.map((flow) => ({
+      queryKey: ["flows", flow.id, "verify-all-days"],
+      queryFn: () => getVerifyAllSettings(flow.id),
+      staleTime: 10_000,
+    })),
+  });
+  return results.map((result) => result.data);
 }
 
 /**
