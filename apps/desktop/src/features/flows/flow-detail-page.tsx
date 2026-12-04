@@ -25,6 +25,8 @@ import {
   useFlows,
   usePruneDaysSettings,
   useVerifyAllSettings,
+  useBackupScheduleSettings,
+  useScheduleJobStatus,
   useForgetFlow,
   usePrunePreview,
   useRequestStopOperation,
@@ -33,10 +35,12 @@ import {
   useSetDeleteSourceDays,
   useSetPruneDays,
   useSetVerifyAllDays,
+  useSetBackupEveryHours,
   useUnsetAdvancedBackupSetting,
   useUnsetDeleteSourceDays,
   useUnsetPruneDays,
   useUnsetVerifyAllDays,
+  useUnsetBackupEveryHours,
 } from "@/app/queries";
 import type { AdvancedBackupKey } from "@/app/api";
 import { useBackupOperation, useBackupOperationEvents } from "@/app/backup-operations";
@@ -78,7 +82,13 @@ import {
 } from "@/lib/advanced-backup-options";
 import { GlobalExcludeSkips } from "@/features/excludes/global-exclude-skips";
 import { EditFlowDialog } from "@/features/flows/edit-flow-dialog";
-import { ChoiceSetting, NumberSetting, formatDays } from "@/features/settings/inheritable-setting";
+import {
+  ChoiceSetting,
+  NumberSetting,
+  formatDays,
+  formatHours,
+} from "@/features/settings/inheritable-setting";
+import { MAX_BACKUP_EVERY_HOURS } from "@/schemas/backup-schedule";
 import type { PruneRunResult } from "@/schemas/backup-operation";
 import type { FlowRunSummary } from "@/schemas/flow-runs";
 import { formatBytes } from "@/lib/format";
@@ -1068,6 +1078,79 @@ function VerifyAllEffectiveRow({ flow }: { flow: FlowSummary }) {
   );
 }
 
+function backupEveryText(value: string | null) {
+  if (value === null) return null;
+  if (value === "off") return "Off";
+  return `Every ${formatHours(Number(value))}`;
+}
+
+/**
+ * The scheduled backup (`backup_every_hours`). Unset everywhere means off. The hourly
+ * job from Settings runs it, so the row says when that job is off, and when the next
+ * backup is due or waits for a drive.
+ */
+function BackupScheduleRow({ flow }: { flow: FlowSummary }) {
+  const settings = useBackupScheduleSettings(flow.id);
+  const job = useScheduleJobStatus();
+  const setValue = useSetBackupEveryHours();
+  const unsetValue = useUnsetBackupEveryHours();
+  const data = settings.data;
+  const isPending = setValue.isPending || unsetValue.isPending;
+  const nextDue = data?.next_due_at ?? null;
+  const isDue = nextDue !== null && Date.parse(nextDue) <= Date.now();
+
+  return (
+    <NumberSetting
+      label="Scheduled backup"
+      value={{
+        own: backupEveryText(data?.flow_override ?? null),
+        effective: data
+          ? (backupEveryText(data.effective_hours?.toString() ?? null) ?? "Off")
+          : null,
+        source: data ? scopeLabel(data.effective_source, "destination") : undefined,
+      }}
+      initial={data?.effective_hours ?? 24}
+      unsetText={settings.isError ? "The backup schedule could not be read." : "Checking…"}
+      min={1}
+      max={MAX_BACKUP_EVERY_HOURS}
+      unit="hours"
+      resetTo={data ? resetTarget(data, "destination", "off") : "off"}
+      isPending={isPending}
+      onSave={(hours) => setValue.mutateAsync({ scope: "flow", id: flow.id, value: String(hours) })}
+      onReset={() => unsetValue.mutateAsync({ scope: "flow", id: flow.id })}
+      offAction={{
+        label: "Turn off",
+        onSelect: () => setValue.mutateAsync({ scope: "flow", id: flow.id, value: "off" }),
+      }}
+      hint={
+        data ? (
+          <>
+            <span>
+              Last backup:{" "}
+              {data.last_attempt_at ? <RelativeTime value={data.last_attempt_at} /> : "never"}.
+              {nextDue === null ? null : isDue ? (
+                data.present ? (
+                  " Due now."
+                ) : (
+                  " Due now. It runs when the source and the backup drive are both connected."
+                )
+              ) : (
+                <>
+                  {" "}
+                  Next: <RelativeTime value={nextDue} />.
+                </>
+              )}
+            </span>
+            {nextDue !== null && job.data && job.data.state !== "on" ? (
+              <span>Scheduled backups are off in Settings, so nothing runs this schedule.</span>
+            ) : null}
+          </>
+        ) : null
+      }
+    />
+  );
+}
+
 function AdvancedBackupOverridesRows({ flow }: { flow: FlowSummary }) {
   const settings = useAdvancedBackupSettings(flow.id);
   const setSetting = useSetAdvancedBackupSetting();
@@ -1198,6 +1281,7 @@ function SettingsTab({
       <section className="flow-detail-section" aria-labelledby="flow-effective-heading">
         <h2 id="flow-effective-heading">Effective values</h2>
         <dl className="flow-detail-settings__list">
+          <BackupScheduleRow flow={flow} />
           <PruneDaysEffectiveRow flow={flow} />
           <VerifyAllEffectiveRow flow={flow} />
           <DeleteSourceDaysEffectiveRow flow={flow} />

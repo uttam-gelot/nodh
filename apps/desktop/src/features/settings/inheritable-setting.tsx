@@ -357,3 +357,9 @@ export function ChoiceSetting({
 export function formatDays(days: number) {
   return days === 1 ? "1 day" : `${days} days`;
 }
+
+/** "1 hour" / "6 hours", or whole days as {@link formatDays} writes them: "1 day". */
+export function formatHours(hours: number) {
+  if (hours % 24 === 0) return formatDays(hours / 24);
+  return hours === 1 ? "1 hour" : `${hours} hours`;
+}

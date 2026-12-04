@@ -54,6 +54,8 @@ let flows: FlowSummary[] = [flow];
 let runs: FlowRunSummary[] = [];
 const forgetFlow = vi.hoisted(() => vi.fn());
 const setVerifyAllDays = vi.hoisted(() => vi.fn());
+const setBackupEveryHours = vi.hoisted(() => vi.fn());
+let scheduleJobState: "unavailable" | "off" | "on" = "on";
 const updateFlow = vi.hoisted(() => vi.fn());
 let activeOperation: BackupProgress | undefined;
 const runBackup = vi.fn();
@@ -272,6 +274,33 @@ vi.mock("@/app/queries", () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   }),
+  useBackupScheduleSettings: () => ({
+    data: {
+      flow_override: "6",
+      location_override: null,
+      global_value: null,
+      effective_hours: 6,
+      effective_source: "flow",
+      last_attempt_at: null,
+      next_due_at: "2000-01-01T00:00:00Z",
+      present: false,
+    },
+    isPending: false,
+    isError: false,
+  }),
+  useScheduleJobStatus: () => ({
+    data: { state: scheduleJobState },
+    isPending: false,
+    isError: false,
+  }),
+  useSetBackupEveryHours: () => ({
+    mutateAsync: setBackupEveryHours,
+    isPending: false,
+  }),
+  useUnsetBackupEveryHours: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
   useStopBehaviorSettings: () => ({
     data: {
       flow_override: null,
@@ -394,6 +423,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 
 afterEach(() => {
   cleanup();
+  scheduleJobState = "on";
+  setBackupEveryHours.mockReset();
   flows = [flow];
   runs = [];
   runBackup.mockReset();
@@ -665,6 +696,35 @@ describe("FlowDetailPage", () => {
     await user.click(within(row).getByRole("button", { name: "Set" }));
     await user.click(within(row).getByRole("button", { name: "Turn off" }));
     expect(setVerifyAllDays).toHaveBeenCalledWith({ scope: "flow", id: 7, value: "off" });
+  });
+
+  it("shows the backup schedule, says a due run waits for its drive, and can turn it off", async () => {
+    const user = userEvent.setup();
+    setBackupEveryHours.mockResolvedValue(undefined);
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+
+    const row = settingRow("Scheduled backup");
+    expect(within(row).getAllByText("Every 6 hours").length).toBeGreaterThan(0);
+    expect(within(row).getByText(/Last backup: never\./)).toBeTruthy();
+    expect(within(row).getByText(/runs when the source and the backup drive/)).toBeTruthy();
+    expect(within(row).queryByText(/Scheduled backups are off in Settings/)).toBeNull();
+
+    await user.click(within(row).getByRole("button", { name: "Change" }));
+    await user.click(within(row).getByRole("button", { name: "Turn off" }));
+    expect(setBackupEveryHours).toHaveBeenCalledWith({ scope: "flow", id: 7, value: "off" });
+  });
+
+  it("says nothing runs the schedule while scheduled backups are off in Settings", async () => {
+    scheduleJobState = "off";
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+
+    const row = settingRow("Scheduled backup");
+    expect(within(row).getByText(/Scheduled backups are off in Settings/)).toBeTruthy();
   });
 
   it("opens the Clean Up Old Deleted Files dialog from the Danger Zone", async () => {
