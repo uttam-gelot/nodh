@@ -16,6 +16,8 @@ import { DeleteSourceOfferHost } from "@/app/delete-source-offer-host";
 import { LifecycleController } from "@/app/lifecycle-controller";
 import { useFlows, useStaleRunSweep } from "@/app/queries";
 import { summarizeSafety } from "@/features/flows/flow-status";
+import { QuickSearch } from "@/features/search/quick-search";
+import { searchShortcutAria, searchShortcutLabel } from "@/lib/platform";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 export const navigationItems = [
@@ -72,10 +74,16 @@ export function AppShell() {
                 to={to}
                 end={end}
                 title={collapsed ? label : undefined}
+                aria-keyshortcuts={to === "/files" ? searchShortcutAria() : undefined}
                 className={({ isActive }) => cn("nav-item", isActive && "nav-item--active")}
               >
                 <Icon className="nav-item__icon" strokeWidth={1.9} aria-hidden="true" />
                 <span className="nav-item__label">{label}</span>
+                {to === "/files" ? (
+                  <kbd className="kbd nav-item__shortcut" aria-hidden="true">
+                    {searchShortcutLabel()}
+                  </kbd>
+                ) : null}
               </NavLink>
             ))}
           </nav>
@@ -98,6 +106,7 @@ export function AppShell() {
           <Outlet />
         </div>
       </div>
+      <QuickSearch />
       <LifecycleController />
       <DeleteSourceOfferHost />
     </>

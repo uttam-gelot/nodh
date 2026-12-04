@@ -293,6 +293,34 @@ a {
   background: color-mix(in srgb, var(--primary) 11%, transparent);
 }
 
+/* A keyboard shortcut, written the way the OS writes it. */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  background: var(--surface);
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.nav-item__shortcut {
+  margin-right: var(--space-2);
+  margin-left: auto;
+  transition: opacity var(--motion-fast) ease;
+}
+
+.app-shell--collapsed .nav-item__shortcut {
+  opacity: 0;
+}
+
 .sidebar__footer {
   display: grid;
   gap: var(--space-2);
@@ -5300,6 +5328,73 @@ textarea {
   overscroll-behavior: contain;
   padding: 24px;
   transform: translate(-50%, -50%);
+}
+
+/* The search box sits high, where the eye already is, like other ⌘K boxes. */
+.dialog__content.quick-search {
+  top: 18vh;
+  width: min(560px, calc(100vw - 48px));
+  padding: var(--space-2);
+  transform: translateX(-50%);
+}
+
+.dialog__content.quick-search[data-state="open"] {
+  animation: quick-search-in var(--motion-standard) var(--ease-out);
+}
+
+.dialog__content.quick-search[data-state="closed"] {
+  animation: quick-search-out var(--motion-fast) ease-in;
+}
+
+@keyframes quick-search-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes quick-search-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog__content.quick-search[data-state="open"] {
+    animation: fade-in var(--motion-fast) ease-out;
+  }
+}
+
+.quick-search__field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  color: var(--muted-foreground);
+}
+
+.quick-search__field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  color: var(--foreground);
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  outline: 0;
+}
+
+.quick-search__field input:focus-visible {
+  border: 0;
+}
+
+.quick-search__hint {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
 .dialog__content.flow-dialog {
