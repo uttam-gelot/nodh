@@ -854,28 +854,54 @@ describe("FlowDetailPage", () => {
     expect(screen.getByRole("link", { name: /Back to Flows/ })).toHaveAttribute("href", "/flows");
   });
 
-  it("edits the Flow name and exclude list in one save", async () => {
+  it("edits the Flow name", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(screen.getByRole("tab", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Edit" }));
     const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
-    expect(within(dialog).getByText("nightly", { exact: false })).toBeTruthy();
+    expect(within(dialog).queryByRole("textbox", { name: "Add a pattern" })).toBeNull();
 
     const name = within(dialog).getByRole("textbox", { name: "Name" });
     await user.clear(name);
     await user.type(name, "nightly photos");
-    await user.click(within(dialog).getByRole("button", { name: "Remove *.tmp" }));
-    await user.type(within(dialog).getByRole("textbox", { name: "Add a pattern" }), "*.log{Enter}");
-    expect(within(dialog).getByText("*.log")).toBeTruthy();
-
     const save = within(dialog).getByRole("button", { name: "Save" });
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
 
     expect(updateFlow).toHaveBeenCalledWith(
-      { flowId: 7, name: "nightly photos", excludes: ["node_modules/**", "*.log"] },
+      { flowId: 7, name: "nightly photos" },
+      expect.anything(),
+    );
+  });
+
+  it("shows the Flow's own and the global exclude rules in one section", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+
+    const section = screen.getByRole("region", { name: "Exclude rules" });
+    const own = within(section).getByRole("list", { name: "This Flow's exclude rules" });
+    expect(within(own).getByText("node_modules/**")).toBeTruthy();
+    const global = within(section).getByRole("list", { name: "Global exclude rules" });
+    expect(within(global).getByText("*.log")).toBeTruthy();
+  });
+
+  it("edits the Flow's own exclude rules", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Edit rules" }));
+    const dialog = screen.getByRole("dialog", { name: "Exclude rules" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove *.tmp" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Add a pattern" }), "*.log{Enter}");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(updateFlow).toHaveBeenCalledWith(
+      { flowId: 7, excludes: ["node_modules/**", "*.log"] },
       expect.anything(),
     );
   });
@@ -885,27 +911,11 @@ describe("FlowDetailPage", () => {
     renderPage();
 
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
+    await user.click(screen.getByRole("button", { name: "Edit rules" }));
+    const dialog = screen.getByRole("dialog", { name: "Exclude rules" });
     await user.type(within(dialog).getByRole("textbox", { name: "Add a pattern" }), "*.tmp");
 
     expect(within(dialog).getByText('"*.tmp" is already in the list.')).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
-  });
-
-  it("sends only the changed field", async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(screen.getByRole("tab", { name: "Settings" }));
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
-    await user.click(within(dialog).getByRole("button", { name: "Remove node_modules/**" }));
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-
-    expect(updateFlow).toHaveBeenCalledWith(
-      { flowId: 7, name: undefined, excludes: ["*.tmp"] },
-      expect.anything(),
-    );
   });
 });

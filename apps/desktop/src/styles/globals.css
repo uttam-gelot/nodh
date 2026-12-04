@@ -8198,7 +8198,8 @@ textarea {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-3);
-  min-height: 36px;
+  /* Rows with and without a Skip button keep one height. */
+  min-height: 42px;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -8227,6 +8228,21 @@ textarea {
 .global-skips li > span:last-child {
   grid-column: 2 / -1;
   padding-right: var(--space-2);
+}
+
+/* Exclude rules on a Flow: its own rules first, then the global rules it can skip. */
+.exclude-rules__group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.exclude-rules__group h3 {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* Changes tab: the Browse layout inside a tab, so the list gets a fixed height to

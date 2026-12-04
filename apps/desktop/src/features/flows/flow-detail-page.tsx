@@ -76,9 +76,9 @@ import {
   WRITERS_LABEL,
   formatWriters,
 } from "@/lib/advanced-backup-options";
-import { GlobalExcludeSkips } from "@/features/excludes/global-exclude-skips";
 import { BackupScheduleSection } from "@/features/flows/backup-schedule-section";
 import { EditFlowDialog } from "@/features/flows/edit-flow-dialog";
+import { FlowExcludesSection } from "@/features/flows/flow-excludes-section";
 import { ChoiceSetting, NumberSetting, formatDays } from "@/features/settings/inheritable-setting";
 import type { PruneRunResult } from "@/schemas/backup-operation";
 import type { FlowRunSummary } from "@/schemas/flow-runs";
@@ -1157,7 +1157,7 @@ function SettingsTab({
         <div className="flow-detail-section__header">
           <div>
             <h2 id="flow-settings-heading">Flow settings</h2>
-            <p>Stored with this Flow. Use Edit to change the name or the exclude list.</p>
+            <p>Stored with this Flow. Use Edit to change the name.</p>
           </div>
           <EditFlowDialog flow={flow} />
         </div>
@@ -1166,35 +1166,10 @@ function SettingsTab({
             <dt>Destination folder</dt>
             <dd>{flow.destination_prefix}</dd>
           </div>
-          <div>
-            <dt>Always exclude for this Flow</dt>
-            <dd>
-              {flow.excludes.length ? (
-                <ul>
-                  {flow.excludes.map((exclude) => (
-                    <li key={exclude}>{exclude}</li>
-                  ))}
-                </ul>
-              ) : (
-                "No rules"
-              )}
-            </dd>
-          </div>
         </dl>
       </section>
 
-      <section className="flow-detail-section" aria-labelledby="flow-global-skips-heading">
-        <div className="flow-detail-section__header">
-          <div>
-            <h2 id="flow-global-skips-heading">Global exclude rules</h2>
-            <p>Rules from Settings that apply to every Flow. Skip a rule to back up those paths.</p>
-          </div>
-        </div>
-        <GlobalExcludeSkips
-          target={{ scope: "flow", id: flow.id }}
-          source={{ id: flow.source.id, name: flow.source.name }}
-        />
-      </section>
+      <FlowExcludesSection flow={flow} />
 
       <BackupScheduleSection flow={flow} />
 

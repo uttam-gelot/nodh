@@ -12,13 +12,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
-import { PatternListEditor } from "@/features/excludes/pattern-list-editor";
 import { useCheckedName } from "@/features/naming/use-checked-name";
 import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 
 /**
- * Edits a Flow's name and exclude rules. Source, destination and destination folder
+ * Edits a Flow's name. Its exclude rules have their own section. Source, destination
+ * and destination folder
  * stay fixed: changing them would point the Flow at a different backup, so that is a
  * new Flow instead.
  */
@@ -37,30 +37,17 @@ export function EditFlowDialog({ flow }: { flow: FlowSummary }) {
   );
 }
 
-function sameList(a: string[], b: string[]) {
-  return a.length === b.length && a.every((item, index) => item === b[index]);
-}
-
 function EditFlowForm({ flow, onDone }: { flow: FlowSummary; onDone: () => void }) {
   const update = useUpdateFlow();
   const [name, setName] = useState(flow.name);
-  const [excludes, setExcludes] = useState(flow.excludes);
   const checked = useCheckedName("flow", name, flow.id);
 
   const trimmed = name.trim();
   const nameChanged = trimmed !== flow.name;
-  const excludesChanged = !sameList(excludes, flow.excludes);
   const nameError = trimmed === "" ? "Enter a name." : nameChanged ? checked.error : undefined;
   const save = () => {
-    if (!nameChanged && !excludesChanged) return onDone();
-    update.mutate(
-      {
-        flowId: flow.id,
-        name: nameChanged ? trimmed : undefined,
-        excludes: excludesChanged ? excludes : undefined,
-      },
-      { onSuccess: onDone },
-    );
+    if (!nameChanged) return onDone();
+    update.mutate({ flowId: flow.id, name: trimmed }, { onSuccess: onDone });
   };
 
   return (
@@ -80,28 +67,6 @@ function EditFlowForm({ flow, onDone }: { flow: FlowSummary; onDone: () => void 
           onChange={(event) => setName(event.target.value)}
           error={nameError}
           hint={nameError ? undefined : "Scripts that use the nodh CLI must use the new name."}
-        />
-
-        <PatternListEditor
-          id="edit-flow-exclude"
-          title="Always exclude"
-          description={
-            <>
-              Glob patterns. A name such as <code>*.tmp</code> or <code>node_modules</code> matches
-              at any depth. A path such as <code>src/build</code> matches from the top of the
-              source. Start it with <code>*/</code> to match at any depth. Global rules from
-              Settings also apply.
-            </>
-          }
-          patterns={excludes}
-          emptyText="No patterns of its own. Only the global rules apply."
-          onAdd={(pattern) => {
-            setExcludes((current) => [...current, pattern]);
-            return true;
-          }}
-          onRemove={(pattern) =>
-            setExcludes((current) => current.filter((item) => item !== pattern))
-          }
         />
 
         <dl className="edit-dialog__fixed">
