@@ -48,7 +48,9 @@ pub use windows::Os as Current;
 compile_error!("nodh supports macOS, Linux and Windows.");
 
 pub use common::subdirs;
-pub use types::{CliInstall, DiskSpace, EntryStat, ExtraStat, TimesApplied};
+pub use types::{
+    CliInstall, DirEntryStat, DirListing, DiskSpace, EntryStat, ExtraStat, TimesApplied,
+};
 
 use nodh_core::Result;
 use std::ffi::OsString;
@@ -104,6 +106,20 @@ pub trait Platform {
     /// Returns [`nodh_core::NodhError::Source`] if an OS that needs a second call to
     /// read them cannot make it.
     fn entry_stat(path: &Path, md: &Metadata) -> Result<EntryStat>;
+
+    /// The metadata of every entry in `dir`, read per folder rather than per entry.
+    ///
+    /// `Ok(None)` tells the caller to list the folder and read each entry by path. That
+    /// is the default, and the answer on every OS where a per-entry `lstat` costs no
+    /// file open. Windows opens a handle to read most per-entry fields, so it lists
+    /// them per folder, which is most of a no-change run's time on a big tree.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error if `dir` cannot be opened or listed.
+    fn read_dir_stats(_dir: &Path) -> std::io::Result<Option<DirListing>> {
+        Ok(None)
+    }
 
     /// A path back from the bytes [`path_bytes`] stored.
     ///

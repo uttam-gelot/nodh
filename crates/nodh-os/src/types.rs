@@ -54,6 +54,24 @@ pub struct EntryStat {
     pub nlink: u64,
 }
 
+/// One entry of a folder, read by a whole-folder call (see
+/// [`crate::Platform::read_dir_stats`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirEntryStat {
+    /// Size in bytes. `0` for a folder or a link.
+    pub size: u64,
+    /// The fields an `lstat` gives.
+    pub stat: EntryStat,
+    /// The fields only an OS call beyond `lstat` gives.
+    pub extra: ExtraStat,
+    /// The bytes are not on this computer: a cloud file that reading would download.
+    pub cloud_placeholder: bool,
+}
+
+/// One folder's entries in the order the OS listed them: each name, with its
+/// metadata or the error that stopped the read of that entry.
+pub type DirListing = Vec<(std::ffi::OsString, std::io::Result<DirEntryStat>)>;
+
 /// Which timestamps a [`set_times`] call managed to store.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimesApplied {

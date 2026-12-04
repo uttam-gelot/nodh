@@ -5,6 +5,7 @@ use nodh_core::traits::{ReadSeek, ScanCfg, Source};
 use nodh_core::{NodhError, Result};
 use nodh_os::types::mode as file_type;
 use nodh_os::{Current, Platform as _};
+use nodh_os::{DirEntryStat, DirListing, EntryStat, ExtraStat};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
@@ -56,21 +57,31 @@ impl Source for LocalSource {
 pub fn read_meta(path: &Path) -> Result<Meta> {
     let md = fs::symlink_metadata(path).map_err(|e| NodhError::source_io(path, e))?;
     if Current::is_cloud_placeholder(&md) {
-        // Reading the bytes, or even the extended metadata, would make the cloud client
-        // download the file in the middle of a backup.
-        return Err(NodhError::source_io(
-            path,
-            std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "cloud file not on this PC. Make it available offline to back it up",
-            ),
-        ));
+        return Err(cloud_placeholder_error(path));
     }
     let st = Current::entry_stat(path, &md)?;
     let extra = Current::extra_stat(path)?;
+    Ok(build_meta(path, md.len(), &st, &extra))
+}
 
-    Ok(Meta {
-        size: md.len(),
+/// The error for a cloud file whose bytes are not on this computer. Reading the bytes,
+/// or even the extended metadata, would make the cloud client download the file in the
+/// middle of a backup.
+fn cloud_placeholder_error(path: &Path) -> NodhError {
+    NodhError::source_io(
+        path,
+        std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "cloud file not on this PC. Make it available offline to back it up",
+        ),
+    )
+}
+
+/// One entry's [`Meta`] from its stat fields, plus the extended attributes and the ACL
+/// read by path.
+fn build_meta(path: &Path, size: u64, st: &EntryStat, extra: &ExtraStat) -> Meta {
+    Meta {
+        size,
         mtime_ns: st.mtime_ns,
         ctime_ns: st.ctime_ns,
         btime_ns: extra.btime_ns,
@@ -85,7 +96,17 @@ pub fn read_meta(path: &Path) -> Result<Meta> {
         xattrs: read_xattrs(path),
         acl: Current::read_acl(path).unwrap_or(None),
         win_attrs: extra.win_attrs,
-    })
+    }
+}
+
+/// [`Meta`] from an entry of a whole-folder read. Same result as [`read_meta`] on that
+/// path, without a per-entry `lstat`.
+fn meta_from_listing(path: &Path, entry: std::io::Result<DirEntryStat>) -> Result<Meta> {
+    let entry = entry.map_err(|e| NodhError::source_io(path, e))?;
+    if entry.cloud_placeholder {
+        return Err(cloud_placeholder_error(path));
+    }
+    Ok(build_meta(path, entry.size, &entry.stat, &entry.extra))
 }
 
 /// Reads every extended attribute of `path`, sorted by name, without following it.
@@ -176,6 +197,16 @@ impl Walk {
     /// engine flush a `.nodhmeta` sidecar when the parent directory changes instead of
     /// holding every offloaded entry in memory until the end of the run.
     fn fill_from(&mut self, dir: &Path) -> Option<NodhError> {
+        match Current::read_dir_stats(dir) {
+            Ok(Some(listing)) => {
+                self.fill_from_listing(dir, listing);
+                return None;
+            }
+            // This OS or file system reads each entry by path, below.
+            Ok(None) => {}
+            Err(e) => return Some(NodhError::source_io(dir, e)),
+        }
+
         let entries = match fs::read_dir(dir) {
             Ok(entries) => entries,
             // One unreadable directory is one failed entry, not a failed backup.
@@ -207,6 +238,23 @@ impl Walk {
         read.reverse();
         self.queue.extend(read);
         None
+    }
+
+    /// Queues the entries of a whole-folder read (see
+    /// [`nodh_os::Platform::read_dir_stats`]), with the same exclusions and order as
+    /// the per-entry path.
+    fn fill_from_listing(&mut self, dir: &Path, listing: DirListing) {
+        let mut read = Vec::with_capacity(listing.len());
+        for (name, entry) in listing {
+            let path = dir.join(name);
+            let rel = path.strip_prefix(&self.root).unwrap_or(&path);
+            if !self.cfg.is_excluded(rel) {
+                let meta = meta_from_listing(&path, entry);
+                read.push((path, meta));
+            }
+        }
+        read.reverse();
+        self.queue.extend(read);
     }
 
     /// Builds an [`Entry`] for `path`, and queues it for descent if it is a directory.
@@ -619,6 +667,40 @@ mod tests {
             xattr_names(&read_meta(&target).unwrap()).contains(&"user.on_target"),
             "the target's own attribute went missing"
         );
+    }
+
+    #[test]
+    fn the_walk_reads_the_same_metadata_as_read_meta() {
+        // On Windows the walk reads a whole folder per call and `read_meta` opens the
+        // entry. A field that differs between the two would make a verify or a
+        // delete-source check see a change the backup never saw.
+        let tree = TempTree::new("walkmeta");
+        let a = tree.file("a.txt", b"hello");
+        fs::hard_link(&a, tree.0.join("a-link.txt")).unwrap();
+        tree.file("sub/b.bin", &[7u8; 4096]);
+        tree.file("empty.txt", b"");
+
+        let walked: Vec<Entry> = LocalSource::new()
+            .walk(&tree.0, &ScanCfg::default())
+            .map(std::result::Result::unwrap)
+            .collect();
+        assert_eq!(walked.len(), 5, "{walked:?}");
+        for entry in walked {
+            let direct = read_meta(&tree.0.join(&entry.rel_path)).unwrap();
+            let got = &entry.meta;
+            let at = &entry.rel_path;
+            assert_eq!(got.mode, direct.mode, "mode of {at:?}");
+            assert_eq!(got.mtime_ns, direct.mtime_ns, "mtime of {at:?}");
+            assert_eq!(got.ctime_ns, direct.ctime_ns, "ctime of {at:?}");
+            assert_eq!(got.btime_ns, direct.btime_ns, "btime of {at:?}");
+            assert_eq!(got.dev, direct.dev, "dev of {at:?}");
+            assert_eq!(got.ino, direct.ino, "ino of {at:?}");
+            assert_eq!(got.win_attrs, direct.win_attrs, "attributes of {at:?}");
+            if entry.kind == EntryKind::File {
+                assert_eq!(got.size, direct.size, "size of {at:?}");
+                assert_eq!(got.nlink, direct.nlink, "link count of {at:?}");
+            }
+        }
     }
 
     #[test]
