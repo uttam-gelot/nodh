@@ -8,15 +8,13 @@ import {
   ChevronDown,
   ChevronRight,
   CircleAlert,
-  ExternalLink,
+  FolderOpen,
   Filter,
   Files,
   Grid2X2,
   Info,
   List,
-  Plus,
   RotateCcw,
-  Save,
   SearchX,
   ShieldCheck,
   Tag,
@@ -48,6 +46,8 @@ import { ViewSwitcher, type ViewOption } from "@/components/ui/view-switcher";
 import { FilterMenu, matchesAny, toggleValue } from "@/components/ui/filter-menu";
 import { SortMenu, type SortDirection } from "@/components/ui/sort-menu";
 import { VirtualizedList } from "@/components/ui/virtualized-list";
+import { entryErrorText } from "@/features/files/entry-error";
+import { RelativeTime } from "@/features/flows/relative-time";
 import { EntryIcon, EntryRow, entryKindLabels, type EntryKind } from "@/features/files/entry-row";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 import type { BrowseFileEntry } from "@/schemas/files-browse";
@@ -787,7 +787,19 @@ function GridView({
   );
 }
 
-function FileInspector({ entry, onClose }: { entry: BrowseFileEntry; onClose: () => void }) {
+/**
+ * Details for the selected entry: the facts, then tags and a note, then Restore and Reveal.
+ * The Flow shows only in All backups, because on a Flow's page the header already names it.
+ */
+function FileInspector({
+  entry,
+  showFlow,
+  onClose,
+}: {
+  entry: BrowseFileEntry;
+  showFlow: boolean;
+  onClose: () => void;
+}) {
   const addTag = useAddFileTag();
   const removeTag = useRemoveFileTag();
   const saveNote = useSaveFileNote();
@@ -896,40 +908,61 @@ function FileInspector({ entry, onClose }: { entry: BrowseFileEntry; onClose: ()
   };
 
   const revealDisabledReason = !entry.destination_path
-    ? "Reveal is only available for local destination Locations."
+    ? "Only a backup copy on a local drive can be shown."
     : !entry.destination_reachable
-      ? "Destination path is not reachable right now."
+      ? "The backup drive is not connected."
       : undefined;
   const revealDisabledHintId = useId();
 
+  const showSize = entry.kind === "file";
+
   return (
-    <InspectorPanel
-      title={entry.name || entry.path}
-      description={`${kindLabels[entry.kind]} in ${entry.flow_name}, on ${entry.destination_name}`}
-      onClose={onClose}
-    >
+    <InspectorPanel title={entry.name || entry.path} description={entry.path} onClose={onClose}>
       <div className="file-inspector">
-        <div className="file-inspector__status-row">
-          <StatusBadge tone={fileStateTone(entry.state)}>{stateLabels[entry.state]}</StatusBadge>
-          {entry.meta_offloaded ? (
-            <span>Metadata stored in index</span>
-          ) : (
-            <span>Full metadata</span>
-          )}
-        </div>
-        <section
-          className="file-inspector__section file-inspector__section--primary"
-          aria-labelledby={`tags-${entry.id}`}
-        >
-          <div className="file-inspector__section-header">
-            <h3 id={`tags-${entry.id}`}>Tags</h3>
-            <span>{entryTags.length} saved</span>
+        <dl className="file-inspector__details">
+          <div>
+            <dt>Status</dt>
+            <dd className="file-inspector__status">
+              <StatusBadge tone={fileStateTone(entry.state)}>
+                {stateLabels[entry.state]}
+              </StatusBadge>
+              {entry.state_changed_at ? <RelativeTime value={entry.state_changed_at} /> : null}
+            </dd>
           </div>
+          {entry.error ? (
+            <div>
+              <dt>Problem</dt>
+              <dd className="file-inspector__problem">{entryErrorText(entry.error)}</dd>
+            </div>
+          ) : null}
+          {showFlow ? (
+            <div>
+              <dt>Flow</dt>
+              <dd>{entry.flow_name}</dd>
+            </div>
+          ) : null}
+          {showSize ? (
+            <div>
+              <dt>Size</dt>
+              <dd>{formatBytes(entry.size)}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>Modified</dt>
+            <dd>{formatDate(entry.modified_ms)}</dd>
+          </div>
+          <div>
+            <dt>Backup copy</dt>
+            <dd>{entry.destination_path ?? entry.destination_name}</dd>
+          </div>
+        </dl>
+
+        <section className="file-inspector__section" aria-labelledby={`tags-${entry.id}`}>
+          <h3 id={`tags-${entry.id}`}>Tags</h3>
           {entryTags.length > 0 ? (
             <div className="file-inspector__tags" aria-label="Saved tags">
               {entryTags.map((tag) => (
                 <span key={tag} className="file-inspector__tag">
-                  <Tag size={13} aria-hidden="true" />
                   <span>{tag}</span>
                   <button
                     type="button"
@@ -942,28 +975,23 @@ function FileInspector({ entry, onClose }: { entry: BrowseFileEntry; onClose: ()
                 </span>
               ))}
             </div>
-          ) : (
-            <p className="file-inspector__empty-line">No tags yet.</p>
-          )}
+          ) : null}
           <form className="file-inspector__tag-form" onSubmit={submitTag}>
-            <label htmlFor={`tag-input-${entry.id}`}>Add tag</label>
-            <div>
-              <input
-                id={`tag-input-${entry.id}`}
-                value={tagInput}
-                onChange={(event) => {
-                  setTagInput(event.currentTarget.value);
-                  setTagError(undefined);
-                }}
-                placeholder="keyword"
-              />
-              <Button type="submit" size="small" disabled={addTag.isPending}>
-                <Plus size={15} aria-hidden="true" />
-                Add
-              </Button>
-            </div>
-            {tagError ? <p className="file-inspector__field-error">{tagError}</p> : null}
+            <input
+              id={`tag-input-${entry.id}`}
+              aria-label="Add tag"
+              value={tagInput}
+              onChange={(event) => {
+                setTagInput(event.currentTarget.value);
+                setTagError(undefined);
+              }}
+              placeholder="Add a tag"
+            />
+            <Button type="submit" size="small" disabled={addTag.isPending || !tagInput.trim()}>
+              Add
+            </Button>
           </form>
+          {tagError ? <p className="file-inspector__field-error">{tagError}</p> : null}
           {removedTag ? (
             <button type="button" className="file-inspector__undo" onClick={undoTagRemoval}>
               <Undo2 size={14} aria-hidden="true" />
@@ -971,46 +999,46 @@ function FileInspector({ entry, onClose }: { entry: BrowseFileEntry; onClose: ()
             </button>
           ) : null}
         </section>
-        <section
-          className="file-inspector__section file-inspector__section--primary"
-          aria-labelledby={`note-${entry.id}`}
-        >
-          <div className="file-inspector__section-header">
-            <h3 id={`note-${entry.id}`}>Note</h3>
-            {noteDirty ? <span>Unsaved</span> : <span>{entry.note ? "Saved" : "Empty"}</span>}
-          </div>
-          <label className="file-inspector__note-editor" htmlFor={`note-input-${entry.id}`}>
-            <span>Searchable note</span>
-            <textarea
-              id={`note-input-${entry.id}`}
-              value={noteDraft}
-              onChange={(event) => setNoteDraft(event.currentTarget.value)}
-              placeholder="Add context for future restores"
-              rows={4}
-            />
-          </label>
-          <div className="file-inspector__note-actions">
-            <Button
-              type="button"
-              size="small"
-              disabled={!noteDirty || saveNote.isPending}
-              onClick={() => void saveNoteDraft(noteDraft)}
-            >
-              <Save size={15} aria-hidden="true" />
-              Save note
-            </Button>
-            <Button
-              type="button"
-              size="small"
-              variant="ghost"
-              disabled={!entry.note || saveNote.isPending}
-              onClick={() => void removeExistingNote()}
-            >
-              <Trash2 size={15} aria-hidden="true" />
-              Remove note
-            </Button>
-          </div>
+
+        <section className="file-inspector__section" aria-labelledby={`note-${entry.id}`}>
+          <h3 id={`note-${entry.id}`}>Note</h3>
+          <textarea
+            id={`note-input-${entry.id}`}
+            className="file-inspector__note"
+            aria-labelledby={`note-${entry.id}`}
+            value={noteDraft}
+            onChange={(event) => setNoteDraft(event.currentTarget.value)}
+            placeholder="Add a note. Search finds it."
+            rows={3}
+          />
+          {noteDirty || entry.note ? (
+            <div className="file-inspector__note-actions">
+              {noteDirty ? (
+                <Button
+                  type="button"
+                  size="small"
+                  disabled={saveNote.isPending}
+                  onClick={() => void saveNoteDraft(noteDraft)}
+                >
+                  Save note
+                </Button>
+              ) : null}
+              {entry.note ? (
+                <Button
+                  type="button"
+                  size="small"
+                  variant="ghost"
+                  disabled={saveNote.isPending}
+                  onClick={() => void removeExistingNote()}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  Remove note
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </section>
+
         {message ? (
           <p className="file-inspector__message" aria-live="polite">
             {message}
@@ -1021,52 +1049,8 @@ function FileInspector({ entry, onClose }: { entry: BrowseFileEntry; onClose: ()
             {error}
           </p>
         ) : null}
-        <dl className="file-inspector__details">
-          <div>
-            <dt>Flow</dt>
-            <dd>{entry.flow_name}</dd>
-          </div>
-          <div>
-            <dt>Destination</dt>
-            <dd>{entry.destination_name}</dd>
-          </div>
-          <div>
-            <dt>Path</dt>
-            <dd>{entry.path}</dd>
-          </div>
-          <div>
-            <dt>Parent</dt>
-            <dd>{entry.parent || "Backup root"}</dd>
-          </div>
-          <div>
-            <dt>Kind</dt>
-            <dd>{kindLabels[entry.kind]}</dd>
-          </div>
-          <div>
-            <dt>Size</dt>
-            <dd>{formatBytes(entry.size)}</dd>
-          </div>
-          <div>
-            <dt>Modified</dt>
-            <dd>{formatDate(entry.modified_ms)}</dd>
-          </div>
-          <div>
-            <dt>Last state change</dt>
-            <dd>{entry.state_changed_at ?? "Unknown"}</dd>
-          </div>
-          <div>
-            <dt>Destination</dt>
-            <dd>{entry.destination_path ?? "Not local"}</dd>
-          </div>
-          {entry.error ? (
-            <div>
-              <dt>Error</dt>
-              <dd>{entry.error}</dd>
-            </div>
-          ) : null}
-        </dl>
         <div className="file-inspector__actions">
-          <Button asChild size="small" variant="secondary">
+          <Button asChild size="small">
             <Link
               to={`/flows/${entry.flow_id}?restore=1`}
               aria-label="Open Flow Restore"
@@ -1083,15 +1067,15 @@ function FileInspector({ entry, onClose }: { entry: BrowseFileEntry; onClose: ()
               variant="secondary"
               disabled={Boolean(revealDisabledReason) || reveal.isPending}
               onClick={revealDestination}
-              aria-label="Reveal in destination"
-              title="Reveal in destination"
+              title="Show the backup copy in the file browser"
               aria-describedby={revealDisabledReason ? revealDisabledHintId : undefined}
             >
-              <ExternalLink size={15} aria-hidden="true" />
-              Reveal
+              <FolderOpen size={15} aria-hidden="true" />
+              Show backup copy
             </Button>
           </DisabledHint>
         </div>
+
         {isMutating ? (
           <span className="sr-only" role="status">
             Saving file metadata
@@ -1318,7 +1302,11 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
       className="file-browser-layout"
       inspector={
         selectedEntry ? (
-          <FileInspector entry={selectedEntry} onClose={() => setSelectedId(undefined)} />
+          <FileInspector
+            entry={selectedEntry}
+            showFlow={!lockedFlow}
+            onClose={() => setSelectedId(undefined)}
+          />
         ) : undefined
       }
     >

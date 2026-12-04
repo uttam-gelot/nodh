@@ -7624,44 +7624,48 @@ textarea {
 .file-inspector {
   display: grid;
   min-width: 0;
-  gap: 16px;
+  gap: var(--space-5);
 }
 
-.file-inspector__status-row {
+/* Right after the note, so the actions sit with the details they act on. */
+.file-inspector__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+}
+
+.file-inspector__details dd.file-inspector__status {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-
-.file-inspector__status-row > span:last-child {
+  gap: var(--space-2);
   color: var(--muted-foreground);
   font-size: 12px;
-  font-weight: 650;
 }
 
+/* The badge sits in a text row here, so it takes the row's height instead of its own. */
+.file-inspector__status .status-badge {
+  min-height: 20px;
+  padding: 0 6px;
+}
+
+/* Label and value side by side, no lines: four short facts read as one block. */
 .file-inspector__details {
   display: grid;
-  gap: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
   margin: 0;
-  border-top: 1px solid var(--border);
+  font-size: 13px;
 }
 
 .file-inspector__details div {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
+  display: contents;
 }
 
 .file-inspector__details dt {
   color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .file-inspector__details dd {
@@ -7672,102 +7676,44 @@ textarea {
   line-height: 1.4;
 }
 
-/* Pinned to the bottom of the inspector, so the actions stay in view however long the
-   details are. */
-.file-inspector__actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: auto;
-  padding: var(--space-3) 0 var(--space-4);
-  border-top: 1px solid var(--border);
-  background: var(--background);
-}
-
-.file-inspector__note,
-.file-inspector__message,
-.file-inspector__error {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px;
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--muted-foreground);
-  background: var(--surface-subtle);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.file-inspector__note svg {
-  margin-top: 1px;
-  color: var(--primary);
+/* A problem reads as part of the facts, in the danger color, not as a banner. */
+.file-inspector__details dd.file-inspector__problem {
+  color: var(--danger);
 }
 
 .file-inspector__section {
   display: grid;
   min-width: 0;
-  gap: var(--space-3);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
+  gap: var(--space-2);
 }
 
-.file-inspector__section--primary {
-  gap: var(--space-3);
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
-  border-radius: var(--radius-panel);
-  background: color-mix(in srgb, var(--primary) 3%, var(--surface));
-}
-
-.file-inspector__section-header {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.file-inspector__section-header h3 {
+.file-inspector__section h3 {
   margin: 0;
-  color: var(--foreground);
-  font-size: 14px;
-  line-height: 1.25;
-}
-
-.file-inspector__section-header span {
   color: var(--muted-foreground);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .file-inspector__tags {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .file-inspector__tag {
   display: inline-flex;
   max-width: 100%;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  gap: 2px;
+  padding: 2px 2px 2px var(--space-2);
   border-radius: 999px;
   color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
   font-size: 12px;
-  font-weight: 750;
-}
-
-.file-inspector__tag > svg {
-  flex: 0 0 auto;
+  font-weight: 650;
 }
 
 .file-inspector__tag > span {
@@ -7792,47 +7738,18 @@ textarea {
 
 .file-inspector__tag button:hover,
 .file-inspector__tag button:focus-visible {
-  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
-.file-inspector__empty-line,
-.file-inspector__field-error {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.file-inspector__field-error,
-.file-inspector__error {
-  color: var(--danger);
-}
-
-.file-inspector__tag-form,
-.file-inspector__note-editor {
+.file-inspector__tag-form {
   display: grid;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2);
-}
-
-.file-inspector__tag-form label,
-.file-inspector__note-editor > span {
-  color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.file-inspector__tag-form > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(70px, auto);
-  gap: 8px;
   align-items: center;
 }
 
 .file-inspector__tag-form input,
-.file-inspector__note-editor textarea {
+.file-inspector__note {
   min-width: 0;
   width: 100%;
   border: 1px solid var(--border);
@@ -7840,22 +7757,24 @@ textarea {
   color: var(--foreground);
   background: var(--surface);
   font: inherit;
+  font-size: 13px;
 }
 
 .file-inspector__tag-form input {
-  height: 34px;
+  /* Matches the small button next to it. */
+  height: 32px;
   padding: 0 var(--space-3);
 }
 
-.file-inspector__note-editor textarea {
+.file-inspector__note {
   resize: vertical;
-  min-height: 92px;
+  min-height: 72px;
   padding: var(--space-2) var(--space-3);
   line-height: 1.45;
 }
 
 .file-inspector__tag-form input:focus,
-.file-inspector__note-editor textarea:focus {
+.file-inspector__note:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-ring) 24%, transparent);
   outline: 0;
@@ -7864,7 +7783,14 @@ textarea {
 .file-inspector__note-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
+}
+
+.file-inspector__field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .file-inspector__undo {
@@ -7872,7 +7798,6 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 30px;
   padding: 0;
   border: 0;
   color: var(--primary);
@@ -7882,15 +7807,19 @@ textarea {
   font-weight: 750;
 }
 
+.file-inspector__message,
+.file-inspector__error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .file-inspector__message {
-  border-color: color-mix(in srgb, var(--success) 34%, var(--border));
   color: var(--success);
-  background: color-mix(in srgb, var(--success) 8%, var(--surface));
 }
 
 .file-inspector__error {
-  border-color: color-mix(in srgb, var(--danger) 34%, var(--border));
-  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+  color: var(--danger);
 }
 
 /* 100% / 35% = 286%: the bar's left edge reaches the track's right edge. */
