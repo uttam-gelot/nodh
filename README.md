@@ -216,7 +216,7 @@ The app does not run the scheduled full verify by itself yet.
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
 | Desktop app | Yes | No | Partial, web GUI | No | Yes |
 | MCP server for AI tools | [Yes](#use-with-ai-tools) | No | Partial, third-party | Partial, third-party | No |
-| Platforms | macOS, Linux, Windows | Most | Most | Most | Most |
+| Platforms | macOS, Linux, Windows | macOS, Linux, BSD. Windows through WSL or Cygwin | macOS, Linux, Windows, BSD | macOS, Linux, Windows, BSD | macOS, Linux, Windows |
 
 The nodh column comes from the code in this repository. The other columns come from
 the documentation of each tool, checked in December 2026. If a cell is wrong, please
