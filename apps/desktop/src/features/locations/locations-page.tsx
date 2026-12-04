@@ -22,7 +22,6 @@ import {
   useLocationAdvancedBackupOverrides,
   useLocationDeleteSourceDays,
   useLocationPruneDays,
-  useLocationStopBehavior,
   useForgetLocation,
   useLocations,
   usePreviewLocalLocation,
@@ -31,11 +30,9 @@ import {
   useSetAdvancedBackupSetting,
   useSetDeleteSourceDays,
   useSetPruneDays,
-  useSetStopBehavior,
   useUnsetAdvancedBackupSetting,
   useUnsetDeleteSourceDays,
   useUnsetPruneDays,
-  useUnsetStopBehavior,
 } from "@/app/queries";
 import type { AdvancedBackupKey } from "@/app/api";
 import { Button } from "@/components/ui/button";
@@ -63,11 +60,9 @@ import { ForgetControl } from "@/features/operations/forget-control";
 import { FilterMenu, matchesAny, toggleValue } from "@/components/ui/filter-menu";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
 import {
-  BOOLEAN_OPTIONS,
-  DURABILITY_HINT,
-  DURABILITY_OPTIONS,
-  FILES_CACHE_OPTIONS,
-  STOP_BEHAVIOR_OPTIONS,
+  WRITERS_HINT,
+  WRITERS_LABEL,
+  advancedChoices,
   formatWriters,
 } from "@/lib/advanced-backup-options";
 import { getUserFacingMessage } from "@/lib/errors";
@@ -195,14 +190,11 @@ function locationValue(text: string | null) {
 function LocationDefaults({ location }: { location: LocationSummary }) {
   const deleteDays = useLocationDeleteSourceDays(location.id);
   const pruneDays = useLocationPruneDays(location.id);
-  const stopBehavior = useLocationStopBehavior(location.id);
   const overrides = useLocationAdvancedBackupOverrides(location.id);
   const setDelete = useSetDeleteSourceDays();
   const unsetDelete = useUnsetDeleteSourceDays();
   const setPrune = useSetPruneDays();
   const unsetPrune = useUnsetPruneDays();
-  const setStop = useSetStopBehavior();
-  const unsetStop = useUnsetStopBehavior();
   const setAdvanced = useSetAdvancedBackupSetting();
   const unsetAdvanced = useUnsetAdvancedBackupSetting();
   const advancedPending = setAdvanced.isPending || unsetAdvanced.isPending;
@@ -258,34 +250,25 @@ function LocationDefaults({ location }: { location: LocationSummary }) {
           onSave={(days) => setPrune.mutateAsync({ ...scope, days })}
           onReset={() => unsetPrune.mutateAsync(scope)}
         />
-        <ChoiceSetting
-          label="Stop behavior"
-          value={locationValue(stopBehavior.data ?? null)}
-          options={STOP_BEHAVIOR_OPTIONS}
-          unsetText="Not set. Flows use the global default."
-          inheritLabel="Global"
-          isPending={setStop.isPending || unsetStop.isPending}
-          onSelect={() => setStop.mutateAsync({ ...scope, value: "after_current_file" })}
-          onReset={() => unsetStop.mutateAsync(scope)}
-        />
       </dl>
 
       <h4 className="inspector-section__group">Advanced</h4>
       <dl className="flow-detail-settings__list">
         <NumberSetting
-          label="Writer threads"
+          label={WRITERS_LABEL}
           value={locationValue(writers === null ? null : formatWriters(writers))}
           initial={writers}
           unsetText="Not set. Flows use the global default."
           min={1}
           max={64}
-          unit="writers"
+          unit="at once"
           resetTo={LOCATION_RESET}
           isPending={advancedPending}
           onSave={(value) => setKey("writers", String(value))}
           onReset={() => unsetKey("writers")}
+          hint={WRITERS_HINT}
         />
-        {LOCATION_ADVANCED_CHOICES.map((choice) => (
+        {advancedChoices().map((choice) => (
           <ChoiceSetting
             key={choice.key}
             label={choice.label}
@@ -303,18 +286,6 @@ function LocationDefaults({ location }: { location: LocationSummary }) {
     </section>
   );
 }
-
-const LOCATION_ADVANCED_CHOICES: {
-  key: Exclude<AdvancedBackupKey, "writers">;
-  label: string;
-  options: { value: string; label: string }[];
-  hint?: string;
-}[] = [
-  { key: "files_cache", label: "Change-detection cache", options: FILES_CACHE_OPTIONS },
-  { key: "ignore_inode", label: "Ignore inode on change checks", options: BOOLEAN_OPTIONS },
-  { key: "clone_files", label: "Clone files on destination", options: BOOLEAN_OPTIONS },
-  { key: "durability", label: "Durability", options: DURABILITY_OPTIONS, hint: DURABILITY_HINT },
-];
 
 export function LocationsPage() {
   const locations = useLocations();

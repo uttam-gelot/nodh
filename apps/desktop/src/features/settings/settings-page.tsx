@@ -7,15 +7,12 @@ import {
   useGlobalAdvancedBackupOverrides,
   useGlobalExcludes,
   useGlobalPruneDays,
-  useGlobalStopBehavior,
   useLocations,
   useSetAdvancedBackupSetting,
   useSetGlobalExcludes,
   useSetPruneDays,
-  useSetStopBehavior,
   useUnsetAdvancedBackupSetting,
   useUnsetPruneDays,
-  useUnsetStopBehavior,
 } from "@/app/queries";
 import type { AdvancedBackupKey } from "@/app/api";
 import { Button } from "@/components/ui/button";
@@ -24,11 +21,10 @@ import { PatternListEditor } from "@/features/excludes/pattern-list-editor";
 import { ChoiceSetting, NumberSetting, formatDays } from "@/features/settings/inheritable-setting";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  BOOLEAN_OPTIONS,
-  DURABILITY_HINT,
-  DURABILITY_OPTIONS,
-  FILES_CACHE_OPTIONS,
-  STOP_BEHAVIOR_OPTIONS,
+  WRITERS_HINT,
+  advancedChoices,
+  WRITERS_DEFAULT_TEXT,
+  WRITERS_LABEL,
   formatWriters,
 } from "@/lib/advanced-backup-options";
 import { CommandLineToolSetting } from "@/features/settings/command-line-tool";
@@ -122,37 +118,14 @@ function GlobalPruneDaysControl() {
       isPending={setDays.isPending || unsetDays.isPending}
       onSave={(value) => setDays.mutateAsync({ scope: "global", id: null, days: value })}
       onReset={() => unsetDays.mutateAsync({ scope: "global", id: null })}
-      hint="How long a deleted file's backup copy is kept. A Location or Flow can set its own value."
-    />
-  );
-}
-
-/** The global `stop_behavior` default. Only one behavior exists today. */
-function GlobalStopBehaviorControl() {
-  const behavior = useGlobalStopBehavior();
-  const setBehavior = useSetStopBehavior();
-  const unsetBehavior = useUnsetStopBehavior();
-  const own = behavior.data ?? null;
-
-  return (
-    <ChoiceSetting
-      label="Stop behavior"
-      value={{ own, effective: own ?? "after_current_file", source: "the built-in default" }}
-      options={STOP_BEHAVIOR_OPTIONS}
-      unsetText="Stops after the current file."
-      inheritLabel="Built-in"
-      isPending={setBehavior.isPending || unsetBehavior.isPending}
-      onSelect={() =>
-        setBehavior.mutateAsync({ scope: "global", id: null, value: "after_current_file" })
-      }
-      onReset={() => unsetBehavior.mutateAsync({ scope: "global", id: null })}
+      hint="How long nodh keeps the backup of a file you deleted. Longer gives you more time to get back a file you deleted by mistake. Shorter frees space on the drive sooner. A Location or Flow can set its own value."
     />
   );
 }
 
 /**
  * The global defaults for the four advanced backup flags. A missing value means the
- * engine picks one, so the first segment reads "Engine default" rather than "Inherit".
+ * engine picks one, so the first segment reads "Default" rather than "Inherit".
  */
 function GlobalAdvancedBackupControls() {
   const overrides = useGlobalAdvancedBackupOverrides();
@@ -166,34 +139,23 @@ function GlobalAdvancedBackupControls() {
   const unset = (key: AdvancedBackupKey) =>
     unsetSetting.mutateAsync({ scope: "global", id: null, key });
 
-  const choices: {
-    key: AdvancedBackupKey;
-    label: string;
-    options: typeof BOOLEAN_OPTIONS;
-    hint?: string;
-  }[] = [
-    { key: "files_cache", label: "Change-detection cache", options: FILES_CACHE_OPTIONS },
-    { key: "ignore_inode", label: "Ignore inode on change checks", options: BOOLEAN_OPTIONS },
-    { key: "clone_files", label: "Clone files on destination", options: BOOLEAN_OPTIONS },
-    { key: "durability", label: "Durability", options: DURABILITY_OPTIONS, hint: DURABILITY_HINT },
-  ];
-
   return (
     <>
       <NumberSetting
-        label="Writer threads"
+        label={WRITERS_LABEL}
         value={formatted(writers, formatWriters)}
         initial={writers}
-        unsetText="Not set. The engine picks the number of writers."
+        unsetText={WRITERS_DEFAULT_TEXT}
         min={1}
         max={64}
-        unit="writers"
-        resetTo="the engine's choice"
+        unit="at once"
+        resetTo="the default"
         isPending={isPending}
         onSave={(value) => set("writers", String(value))}
         onReset={() => unset("writers")}
+        hint={WRITERS_HINT}
       />
-      {choices.map((choice) => {
+      {advancedChoices().map((choice) => {
         const own = overrides.data?.[choice.key] ?? null;
         return (
           <ChoiceSetting
@@ -201,8 +163,8 @@ function GlobalAdvancedBackupControls() {
             label={choice.label}
             value={{ own, effective: own }}
             options={choice.options}
-            unsetText="Uses the engine's default."
-            inheritLabel="Engine default"
+            unsetText={choice.defaultText}
+            inheritLabel="Default"
             isPending={isPending}
             onSelect={(value) => set(choice.key, value)}
             onReset={() => unset(choice.key)}
@@ -234,7 +196,6 @@ function BackupsTab() {
       </div>
       <dl className="flow-detail-settings__list">
         <GlobalPruneDaysControl />
-        <GlobalStopBehaviorControl />
         <GlobalAdvancedBackupControls />
       </dl>
       <OverrideLinks />

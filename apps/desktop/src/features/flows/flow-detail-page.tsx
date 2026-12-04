@@ -33,13 +33,10 @@ import {
   useSetDeleteSourceDays,
   useSetPruneDays,
   useSetVerifyAllDays,
-  useSetStopBehavior,
-  useStopBehaviorSettings,
   useUnsetAdvancedBackupSetting,
   useUnsetDeleteSourceDays,
   useUnsetPruneDays,
   useUnsetVerifyAllDays,
-  useUnsetStopBehavior,
 } from "@/app/queries";
 import type { AdvancedBackupKey } from "@/app/api";
 import { useBackupOperation, useBackupOperationEvents } from "@/app/backup-operations";
@@ -73,11 +70,10 @@ import { LocationIcon, locationTypeLabel, reachabilityCopy } from "@/features/fl
 import { getFlowStatus, getLastRunStatus } from "@/features/flows/flow-status";
 import { RelativeTime } from "@/features/flows/relative-time";
 import {
-  BOOLEAN_OPTIONS,
-  DURABILITY_HINT,
-  DURABILITY_OPTIONS,
-  FILES_CACHE_OPTIONS,
-  STOP_BEHAVIOR_OPTIONS,
+  WRITERS_HINT,
+  advancedChoices,
+  WRITERS_DEFAULT_TEXT,
+  WRITERS_LABEL,
   formatWriters,
 } from "@/lib/advanced-backup-options";
 import { GlobalExcludeSkips } from "@/features/excludes/global-exclude-skips";
@@ -999,7 +995,7 @@ function PruneDaysEffectiveRow({ flow }: { flow: FlowSummary }) {
       isPending={setDays.isPending || unsetDays.isPending}
       onSave={(days) => setDays.mutateAsync({ scope: "flow", id: flow.id, days })}
       onReset={() => unsetDays.mutateAsync({ scope: "flow", id: flow.id })}
-      hint="How long a deleted file's backup copy is kept before Clean Up Old Deleted Files can remove it."
+      hint="How long nodh keeps the backup of a file you deleted before Clean Up Old Deleted Files can remove it. Longer gives you more time to get it back. Shorter frees space sooner."
     />
   );
 }
@@ -1072,45 +1068,6 @@ function VerifyAllEffectiveRow({ flow }: { flow: FlowSummary }) {
   );
 }
 
-function StopBehaviorEffectiveRow({ flow }: { flow: FlowSummary }) {
-  const settings = useStopBehaviorSettings(flow.id);
-  const setBehavior = useSetStopBehavior();
-  const unsetBehavior = useUnsetStopBehavior();
-  const data = settings.data;
-
-  return (
-    <ChoiceSetting
-      label="Stop behavior"
-      value={{
-        own: data?.flow_override ?? null,
-        effective: data?.effective ?? "after_current_file",
-        source: scopeLabel(data?.effective_source ?? "default", "destination"),
-      }}
-      options={STOP_BEHAVIOR_OPTIONS}
-      unsetText="Stops after the current file."
-      inheritLabel="Inherit"
-      isPending={setBehavior.isPending || unsetBehavior.isPending}
-      onSelect={() =>
-        setBehavior.mutateAsync({ scope: "flow", id: flow.id, value: "after_current_file" })
-      }
-      onReset={() => unsetBehavior.mutateAsync({ scope: "flow", id: flow.id })}
-      hint="What Stop does while a backup runs."
-    />
-  );
-}
-
-const ADVANCED_CHOICES: {
-  key: Exclude<AdvancedBackupKey, "writers">;
-  label: string;
-  options: { value: string; label: string }[];
-  hint?: string;
-}[] = [
-  { key: "files_cache", label: "Change-detection cache", options: FILES_CACHE_OPTIONS },
-  { key: "ignore_inode", label: "Ignore inode on change checks", options: BOOLEAN_OPTIONS },
-  { key: "clone_files", label: "Clone files on destination", options: BOOLEAN_OPTIONS },
-  { key: "durability", label: "Durability", options: DURABILITY_OPTIONS, hint: DURABILITY_HINT },
-];
-
 function AdvancedBackupOverridesRows({ flow }: { flow: FlowSummary }) {
   const settings = useAdvancedBackupSettings(flow.id);
   const setSetting = useSetAdvancedBackupSetting();
@@ -1128,23 +1085,24 @@ function AdvancedBackupOverridesRows({ flow }: { flow: FlowSummary }) {
   return (
     <>
       <NumberSetting
-        label="Writer threads"
+        label={WRITERS_LABEL}
         value={{
           own: asWriters(writers?.flow_override),
           effective: asWriters(writers?.effective),
           source: writers ? scopeLabel(writers.effective_source, "destination") : undefined,
         }}
         initial={Number(writers?.flow_override ?? writers?.effective ?? "") || null}
-        unsetText="Not set. The engine picks the number of writers."
+        unsetText={WRITERS_DEFAULT_TEXT}
         min={1}
         max={64}
-        unit="writers"
-        resetTo={writers ? resetTarget(writers, "destination", "the engine's choice") : "default"}
+        unit="at once"
+        resetTo={writers ? resetTarget(writers, "destination", "the default") : "default"}
         isPending={isPending}
         onSave={(value) => set("writers", String(value))}
         onReset={() => unset("writers")}
+        hint={WRITERS_HINT}
       />
-      {ADVANCED_CHOICES.map((choice) => {
+      {advancedChoices().map((choice) => {
         const value = settings.data?.[choice.key];
         return (
           <ChoiceSetting
@@ -1156,7 +1114,7 @@ function AdvancedBackupOverridesRows({ flow }: { flow: FlowSummary }) {
               source: value ? scopeLabel(value.effective_source, "destination") : undefined,
             }}
             options={choice.options}
-            unsetText="Uses the engine's default."
+            unsetText={choice.defaultText}
             inheritLabel="Inherit"
             isPending={isPending}
             onSelect={(next) => set(choice.key, next)}
@@ -1240,7 +1198,6 @@ function SettingsTab({
       <section className="flow-detail-section" aria-labelledby="flow-effective-heading">
         <h2 id="flow-effective-heading">Effective values</h2>
         <dl className="flow-detail-settings__list">
-          <StopBehaviorEffectiveRow flow={flow} />
           <PruneDaysEffectiveRow flow={flow} />
           <VerifyAllEffectiveRow flow={flow} />
           <DeleteSourceDaysEffectiveRow flow={flow} />

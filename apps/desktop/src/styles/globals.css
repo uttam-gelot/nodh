@@ -2395,6 +2395,10 @@ a {
   border-bottom: 1px solid var(--border);
 }
 
+.flow-detail-settings__list > .setting-row:last-child {
+  border-bottom: 0;
+}
+
 .flow-detail-settings__list .setting-row dt {
   grid-column: 1;
   color: var(--foreground);
@@ -2510,7 +2514,6 @@ a {
 .setting-row__hint {
   display: grid;
   gap: 2px;
-  max-width: 70ch;
   color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.45;
