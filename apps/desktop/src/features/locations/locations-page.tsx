@@ -1,43 +1,18 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { open } from "@tauri-apps/plugin-dialog";
-import {
-  Cloud,
-  CloudOff,
-  CircleCheck,
-  Folder,
-  FolderX,
-  HardDrive,
-  HardDriveDownload,
-  KeyRound,
-  LayoutGrid,
-  List,
-  RefreshCw,
-} from "lucide-react";
+import { Cloud, CircleCheck, Folder, FolderX, LayoutGrid, List, RefreshCw } from "lucide-react";
 
 import { PageHeader, InspectorLayout } from "@/app/page-shell";
 import {
   useAddLocalLocation,
   useAddS3Location,
-  useLocationAdvancedBackupOverrides,
-  useLocationDeleteSourceDays,
-  useLocationPruneDays,
-  useForgetLocation,
   useLocations,
   usePreviewLocalLocation,
-  useProbeLocation,
   usePreviewS3Location,
-  useSetAdvancedBackupSetting,
-  useSetDeleteSourceDays,
-  useSetPruneDays,
-  useUnsetAdvancedBackupSetting,
-  useUnsetDeleteSourceDays,
-  useUnsetPruneDays,
 } from "@/app/queries";
-import type { AdvancedBackupKey } from "@/app/api";
 import { Button } from "@/components/ui/button";
 import { DataToolbar } from "@/components/ui/data-toolbar";
-import { Disclosure } from "@/components/ui/disclosure";
 import {
   Dialog,
   DialogContent,
@@ -45,26 +20,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { DisabledHint } from "@/components/ui/disabled-hint";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField } from "@/components/ui/form-field";
-import { DangerZone } from "@/components/ui/danger-zone";
-import { InspectorPanel } from "@/components/ui/inspector-panel";
 import { ViewSwitcher, type ViewOption } from "@/components/ui/view-switcher";
-import { EditLocationDialog } from "@/features/locations/edit-location-dialog";
 import { useCheckedName } from "@/features/naming/use-checked-name";
-import { GlobalExcludeSkips } from "@/features/excludes/global-exclude-skips";
-import { ChoiceSetting, NumberSetting, formatDays } from "@/features/settings/inheritable-setting";
+import { LocationDetailsDialog } from "@/features/locations/location-details-dialog";
+import {
+  LocationIcon,
+  Reachability,
+  locationTypeLabel,
+} from "@/features/locations/location-display";
 import { AutoBackupControl } from "@/features/operations/auto-backup-control";
-import { ForgetControl } from "@/features/operations/forget-control";
 import { FilterMenu, matchesAny, toggleValue } from "@/components/ui/filter-menu";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
-import {
-  WRITERS_HINT,
-  WRITERS_LABEL,
-  advancedChoices,
-  formatWriters,
-} from "@/lib/advanced-backup-options";
 import { getUserFacingMessage } from "@/lib/errors";
 import { SkeletonList } from "@/components/ui/skeleton";
 
@@ -83,48 +51,6 @@ const statusFilterLabels: Record<LocationStatusFilter, string> = {
   not_reachable: "Not reachable",
   in_use: "In use",
 };
-
-function Reachability({
-  value,
-  type,
-}: {
-  value: LocationSummary["reachability"];
-  type: LocationSummary["location_type"];
-}) {
-  const state =
-    value === "reachable"
-      ? { label: "Reachable", icon: CircleCheck, className: "location-status--safe" }
-      : value === "missing_folder"
-        ? { label: "Folder not found", icon: FolderX, className: "location-status--danger" }
-        : value === "missing_drive"
-          ? {
-              label: "Drive not connected",
-              icon: HardDriveDownload,
-              className: "location-status--danger",
-            }
-          : {
-              label: "Not reachable",
-              icon: type === "s3" ? CloudOff : KeyRound,
-              className: "location-status--warning",
-            };
-  const Icon = state.icon;
-
-  return (
-    <span className={`location-status ${state.className}`}>
-      <Icon size={14} strokeWidth={2} aria-hidden="true" />
-      <span>{state.label}</span>
-    </span>
-  );
-}
-
-function locationTypeLabel(type: LocationSummary["location_type"]) {
-  return type === "external_drive" ? "External drive" : type === "s3" ? "S3" : "Folder";
-}
-
-function LocationIcon({ type }: { type: LocationSummary["location_type"] }) {
-  const Icon = type === "external_drive" ? HardDrive : type === "s3" ? Cloud : Folder;
-  return <Icon size={17} />;
-}
 
 function LocationTile({
   location,
@@ -162,130 +88,12 @@ function LocationTile({
   );
 }
 
-const LOCATION_RESET = "the global default";
-
 type LocationView = "grid" | "list";
 
 const LOCATION_VIEWS: ViewOption<LocationView>[] = [
   { value: "grid", label: "Grid", icon: LayoutGrid },
   { value: "list", label: "List", icon: List },
 ];
-
-function asNumber(value: string | null | undefined) {
-  return value ? Number(value) : null;
-}
-
-function locationValue(text: string | null) {
-  return { own: text, effective: text };
-}
-
-/**
- * Location-scope defaults. A Flow uses these unless it sets its own value. A Location
- * has no single Flow, so each row shows only what is stored here; when nothing is,
- * Flows fall back to the global default.
- *
- * Delete-source applies when this Location is a Flow's source. The rest apply when it
- * is a Flow's destination. The groups say so, so the rows don't need to.
- */
-function LocationDefaults({ location }: { location: LocationSummary }) {
-  const deleteDays = useLocationDeleteSourceDays(location.id);
-  const pruneDays = useLocationPruneDays(location.id);
-  const overrides = useLocationAdvancedBackupOverrides(location.id);
-  const setDelete = useSetDeleteSourceDays();
-  const unsetDelete = useUnsetDeleteSourceDays();
-  const setPrune = useSetPruneDays();
-  const unsetPrune = useUnsetPruneDays();
-  const setAdvanced = useSetAdvancedBackupSetting();
-  const unsetAdvanced = useUnsetAdvancedBackupSetting();
-  const advancedPending = setAdvanced.isPending || unsetAdvanced.isPending;
-  const scope = { scope: "location" as const, id: location.id };
-  const deleteOwn = deleteDays.data ?? null;
-  const pruneOwn = pruneDays.data ?? null;
-  const writers = asNumber(overrides.data?.writers);
-
-  const setKey = (key: AdvancedBackupKey, value: string) =>
-    setAdvanced.mutateAsync({ ...scope, key, value });
-  const unsetKey = (key: AdvancedBackupKey) => unsetAdvanced.mutateAsync({ ...scope, key });
-
-  return (
-    <section className="inspector-section" aria-labelledby="location-defaults-title">
-      <h3 id="location-defaults-title">Defaults for Flows using this Location</h3>
-      <p className="inspector-section__summary">
-        A Flow can set its own value. Reset uses the global default from Settings.
-      </p>
-
-      <h4 className="inspector-section__group">When this is the source</h4>
-      <dl className="flow-detail-settings__list">
-        <NumberSetting
-          label="Delete source after backup"
-          value={locationValue(deleteOwn === null ? null : formatDays(deleteOwn))}
-          initial={deleteOwn}
-          unsetText="Not set. Flows use the global default, or stay off."
-          min={1}
-          max={3650}
-          unit="days"
-          resetTo={LOCATION_RESET}
-          isPending={setDelete.isPending || unsetDelete.isPending}
-          onSave={(days) => setDelete.mutateAsync({ ...scope, days })}
-          onReset={() => unsetDelete.mutateAsync(scope)}
-        />
-      </dl>
-      <p className="inspector-section__summary">
-        Global exclude rules. Skip a rule to back up those paths in every Flow from this Location.
-      </p>
-      <GlobalExcludeSkips target={scope} />
-
-      <h4 className="inspector-section__group">When this is the destination</h4>
-      <dl className="flow-detail-settings__list">
-        <NumberSetting
-          label="Clean up old deleted files"
-          value={locationValue(pruneOwn === null ? null : formatDays(pruneOwn))}
-          initial={pruneOwn}
-          unsetText="Not set. Flows use the global default."
-          min={1}
-          max={3650}
-          unit="days"
-          resetTo={LOCATION_RESET}
-          isPending={setPrune.isPending || unsetPrune.isPending}
-          onSave={(days) => setPrune.mutateAsync({ ...scope, days })}
-          onReset={() => unsetPrune.mutateAsync(scope)}
-        />
-      </dl>
-
-      <h4 className="inspector-section__group">Advanced</h4>
-      <dl className="flow-detail-settings__list">
-        <NumberSetting
-          label={WRITERS_LABEL}
-          value={locationValue(writers === null ? null : formatWriters(writers))}
-          initial={writers}
-          unsetText="Not set. Flows use the global default."
-          min={1}
-          max={64}
-          unit="at once"
-          resetTo={LOCATION_RESET}
-          isPending={advancedPending}
-          onSave={(value) => setKey("writers", String(value))}
-          onReset={() => unsetKey("writers")}
-          hint={WRITERS_HINT}
-        />
-        {advancedChoices().map((choice) => (
-          <ChoiceSetting
-            key={choice.key}
-            label={choice.label}
-            value={locationValue(overrides.data?.[choice.key] ?? null)}
-            options={choice.options}
-            unsetText="Not set. Flows use the global default."
-            inheritLabel="Global"
-            isPending={advancedPending}
-            onSelect={(value) => setKey(choice.key, value)}
-            onReset={() => unsetKey(choice.key)}
-            hint={choice.hint}
-          />
-        ))}
-      </dl>
-    </section>
-  );
-}
 
 export function LocationsPage() {
   const locations = useLocations();
@@ -342,9 +150,6 @@ export function LocationsPage() {
   const selectedLocation = (locations.data ?? []).find(
     (location) => String(location.id) === selectedId,
   );
-  const forgetLocationHintId = useId();
-  const probeLocation = useProbeLocation();
-  const forgetLocation = useForgetLocation();
 
   const chooseFolder = async () => {
     const path = await open({ directory: true, multiple: false, title: "Choose a Location" });
@@ -444,94 +249,7 @@ export function LocationsPage() {
           </div>
         }
       />
-      <InspectorLayout
-        inspector={
-          selectedLocation ? (
-            <InspectorPanel
-              title={selectedLocation.name}
-              description={`${locationTypeLabel(selectedLocation.location_type)} Location`}
-              onClose={() => setSelectedId(undefined)}
-              actions={<EditLocationDialog location={selectedLocation} />}
-            >
-              <div className="inspector-detail-list">
-                <div>
-                  <dt>Reachability</dt>
-                  <dd>
-                    <Reachability
-                      value={selectedLocation.reachability}
-                      type={selectedLocation.location_type}
-                    />
-                  </dd>
-                </div>
-                <div>
-                  <dt>Target</dt>
-                  <dd className="inspector-detail-list__target">{selectedLocation.target}</dd>
-                </div>
-                <div>
-                  <dt>Flow usage</dt>
-                  <dd>{selectedLocation.in_use ? "Referenced by a Flow" : "Not in use"}</dd>
-                </div>
-              </div>
-              <section className="inspector-section" aria-labelledby="capability-title">
-                <h3 id="capability-title">Capabilities</h3>
-                <p className="inspector-section__summary">{selectedLocation.capability_summary}</p>
-                {selectedLocation.capability_report.length > 0 ? (
-                  <Disclosure title="Show capability report">
-                    <ul className="inspector-section__report">
-                      {selectedLocation.capability_report.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  </Disclosure>
-                ) : null}
-              </section>
-              <LocationDefaults location={selectedLocation} />
-              <div className="inspector-actions">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="small"
-                  disabled={probeLocation.isPending}
-                  onClick={() => probeLocation.mutate(selectedLocation.id)}
-                >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  {probeLocation.isPending ? "Checking…" : "Check Again"}
-                </Button>
-                {probeLocation.isError ? (
-                  <p className="setting-row__error" role="alert">
-                    {getUserFacingMessage(probeLocation.error)}
-                  </p>
-                ) : null}
-              </div>
-              <DangerZone
-                title="Forget this Location"
-                description="Forgetting removes the saved record only. It never deletes files."
-                action={
-                  <DisabledHint
-                    id={forgetLocationHintId}
-                    reason={
-                      selectedLocation.in_use
-                        ? "A Flow uses this Location. Forget that Flow first."
-                        : undefined
-                    }
-                  >
-                    <ForgetControl
-                      label="Forget Location"
-                      title={`Forget ${selectedLocation.name}?`}
-                      description={`nodh stops tracking this Location. The files at ${selectedLocation.target} are not touched.`}
-                      disabled={selectedLocation.in_use}
-                      describedBy={selectedLocation.in_use ? forgetLocationHintId : undefined}
-                      isPending={forgetLocation.isPending}
-                      onConfirm={() => forgetLocation.mutateAsync(selectedLocation.id)}
-                      onDone={() => setSelectedId(undefined)}
-                    />
-                  </DisabledHint>
-                }
-              />
-            </InspectorPanel>
-          ) : null
-        }
-      >
+      <InspectorLayout>
         <DataToolbar
           label="Locations tools"
           search={{
@@ -626,6 +344,12 @@ export function LocationsPage() {
           </div>
         )}
       </InspectorLayout>
+      {selectedLocation ? (
+        <LocationDetailsDialog
+          location={selectedLocation}
+          onClose={() => setSelectedId(undefined)}
+        />
+      ) : null}
       <Dialog open={addOpen} onOpenChange={(open) => !open && closeAddDialog()}>
         <DialogContent aria-describedby="add-location-description" className="location-dialog">
           <DialogHeader>

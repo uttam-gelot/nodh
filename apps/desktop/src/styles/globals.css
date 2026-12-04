@@ -7848,6 +7848,29 @@ textarea {
   background: color-mix(in srgb, var(--danger) 5%, var(--surface));
 }
 
+.danger-zone__text {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* One row: the warning on the left, the action on the right. */
+.danger-zone--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-4);
+}
+
+.danger-zone--inline .danger-zone__text {
+  gap: 2px;
+}
+
+.danger-zone--inline h2 {
+  font-size: 14px;
+}
+
 .danger-zone h2,
 .danger-zone p {
   margin: 0;
@@ -8767,4 +8790,216 @@ textarea {
 
 .schedule-form .dialog__actions {
   margin-top: var(--space-1);
+}
+
+/*
+ * Location details: one modal with the facts and the defaults. A fixed height keeps the
+ * window still when the tab changes. Only the body scrolls, so the title and tabs stay.
+ */
+.dialog__content.location-details {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 48px));
+  height: min(720px, calc(100vh - 48px));
+  padding: 0;
+  overflow: hidden;
+}
+
+.location-details__header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 20px 24px 16px;
+}
+
+.location-details__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.location-details__title {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
+
+.location-details__title h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.location-details__title p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+/* As tall as the icon, so the buttons line up with it and with the name field. */
+.location-details__header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 40px;
+  gap: var(--space-2);
+}
+
+.location-details__tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.location-details__tabs .tabs__list {
+  padding: 0 24px;
+}
+
+.location-details__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px 24px;
+}
+
+.location-details__stack {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.location-details__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+  font-size: 13px;
+}
+
+.location-details__facts > div {
+  display: contents;
+}
+
+.location-details__facts dt {
+  color: var(--muted-foreground);
+}
+
+.location-details__facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.location-details__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.location-details__target {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.location-details__section {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.location-details__section h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.location-details__section h4 {
+  margin: var(--space-3) 0 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.location-details__section p,
+.location-details__note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.location-details__report {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+/* Rename in place: the name field takes the title's spot in the Location window. */
+.rename-location {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.rename-location__row {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  gap: var(--space-2);
+}
+
+.rename-location__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  background: var(--input);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rename-location__input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* Starts where the text in the field starts. */
+.rename-location__hint,
+.rename-location__error {
+  margin: 0;
+  padding-left: calc(var(--space-3) + 1px);
+  font-size: 12px;
+}
+
+.rename-location__hint {
+  color: var(--muted-foreground);
+}
+
+.rename-location__error {
+  color: var(--danger);
+}
+
+/* A secondary action in the brand color: lighter than a filled button, so the status
+   stays the main thing in its row. */
+.location-details__check:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border-strong));
+  color: var(--primary);
+}
+
+.location-details__check:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }

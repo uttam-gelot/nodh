@@ -4,11 +4,14 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LocationsPage } from "@/features/locations/locations-page";
+import { settingRow } from "../../../test/fixtures/setting-row";
 import { nameCheckFailed, nameCheckOk, nativeError } from "../../../test/fixtures/query-results";
 
 const forgetLocation = vi.hoisted(() => vi.fn());
 const probeLocation = vi.hoisted(() => vi.fn());
 const updateLocation = vi.hoisted(() => vi.fn());
+const setDeleteDays = vi.hoisted(() => vi.fn());
+const deleteDays = vi.hoisted(() => ({ current: null as number | null }));
 type NameCheckState = { current: (name: string) => unknown };
 type UpdateState = { isError: boolean; error: unknown };
 const nameCheck = vi.hoisted((): NameCheckState => ({ current: () => ({}) }));
@@ -50,7 +53,11 @@ const locations = [
 vi.mock("@/app/queries", () => ({
   useGlobalExcludes: () => ({ data: ["*.log"], isPending: false, error: null }),
   useSkippedGlobalExcludes: () => ({ data: [], isPending: false, error: null }),
-  useSetSkippedGlobalExcludes: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+  useSetSkippedGlobalExcludes: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+    error: null,
+  }),
   useLocations: () => ({
     data: locations,
     isPending: false,
@@ -107,7 +114,7 @@ vi.mock("@/app/queries", () => ({
     mutateAsync: vi.fn(),
   }),
   useLocationDeleteSourceDays: () => ({
-    data: null,
+    data: deleteDays.current,
     isPending: false,
   }),
   useForgetLocation: () => ({ mutateAsync: forgetLocation, isPending: false }),
@@ -118,7 +125,7 @@ vi.mock("@/app/queries", () => ({
     error: null,
   }),
   useSetDeleteSourceDays: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: setDeleteDays,
     isPending: false,
   }),
   useUnsetDeleteSourceDays: () => ({
@@ -180,6 +187,8 @@ beforeEach(() => {
   nameCheck.current = () => nameCheckOk();
   updateState.isError = false;
   updateState.error = null;
+  deleteDays.current = null;
+  setDeleteDays.mockReset();
 });
 
 afterEach(() => cleanup());
@@ -321,15 +330,15 @@ describe("LocationsPage", () => {
     expect(screen.getByRole("button", { name: "Save Location" })).toBeDisabled();
   });
 
-  it("renames a Location from the inspector", async () => {
+  it("renames a Location in place, without a second window", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(screen.getByText("Archive"));
     await user.click(screen.getByRole("button", { name: "Rename Archive" }));
 
-    const dialog = screen.getByRole("dialog", { name: "Rename Location" });
-    expect(within(dialog).getByText("s3://archive")).toBeTruthy();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    const dialog = screen.getByRole("dialog", { name: "Archive" });
     const field = within(dialog).getByRole("textbox", { name: "Name" });
     await user.clear(field);
     await user.type(field, "Cold storage");
@@ -355,7 +364,7 @@ describe("LocationsPage", () => {
 
     await user.click(screen.getByText("Archive"));
     await user.click(screen.getByRole("button", { name: "Rename Archive" }));
-    const dialog = screen.getByRole("dialog", { name: "Rename Location" });
+    const dialog = screen.getByRole("dialog", { name: "Archive" });
     const field = within(dialog).getByRole("textbox", { name: "Name" });
     await user.clear(field);
     await user.type(field, "Documents");
@@ -368,7 +377,7 @@ describe("LocationsPage", () => {
     expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("shows why a rename failed inside the dialog", async () => {
+  it("shows why a rename failed under the name field", async () => {
     const user = userEvent.setup();
     updateState.isError = true;
     updateState.error = nativeError("nodh could not save the new name. The disk is full.");
@@ -382,5 +391,33 @@ describe("LocationsPage", () => {
         "nodh could not save the new name. The disk is full.",
       ),
     ).toBeTruthy();
+  });
+
+  it("shows a Location's own defaults on the Defaults for Flows tab", async () => {
+    deleteDays.current = 30;
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByText("Documents"));
+    const details = screen.getByRole("dialog", { name: "Documents" });
+    await user.click(within(details).getByRole("tab", { name: "Defaults for Flows" }));
+
+    const row = settingRow("Delete source after backup");
+    expect(within(row).getByText("30 days")).toBeTruthy();
+    expect(within(row).getByText("Set here")).toBeTruthy();
+  });
+
+  it("saves a Location default from its row", async () => {
+    setDeleteDays.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByText("Documents"));
+    await user.click(screen.getByRole("tab", { name: "Defaults for Flows" }));
+    const row = settingRow("Delete source after backup");
+    await user.click(within(row).getByRole("button", { name: "Set" }));
+    await user.type(within(row).getByLabelText("Delete source after backup"), "14{Enter}");
+
+    expect(setDeleteDays).toHaveBeenCalledWith({ scope: "location", id: 1, days: 14 });
   });
 });
