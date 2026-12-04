@@ -842,6 +842,7 @@ describe("FlowDetailPage", () => {
     const user = userEvent.setup();
     renderPage();
 
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Edit" }));
     const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
     expect(within(dialog).getByText("nightly", { exact: false })).toBeTruthy();
@@ -867,6 +868,7 @@ describe("FlowDetailPage", () => {
     const user = userEvent.setup();
     renderPage();
 
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Edit" }));
     const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
     await user.type(within(dialog).getByRole("textbox", { name: "Add a pattern" }), "*.tmp");
@@ -879,6 +881,7 @@ describe("FlowDetailPage", () => {
     const user = userEvent.setup();
     renderPage();
 
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Edit" }));
     const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
     await user.click(within(dialog).getByRole("button", { name: "Remove node_modules/**" }));

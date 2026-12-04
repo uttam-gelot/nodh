@@ -1370,7 +1370,6 @@ function FlowDetailContent({ flow }: { flow: FlowSummary }) {
         action={
           <div className="flow-detail-actions">
             <FlowHeaderStatus flow={flow} />
-            <EditFlowDialog flow={flow} />
             <BackupRunControl flow={flow} surface="detail" showInlineStatus={false} />
             <ActionMenu
               onCheckChanges={() => setActiveTab("changes")}
