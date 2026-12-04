@@ -2286,6 +2286,13 @@ a {
   padding-right: 16px;
 }
 
+/* A line only separates rows: the last row has none, so a section does not end on a
+   line just above its own border. */
+.flow-detail-settings__list > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
 .flow-detail-metrics dt,
 .flow-detail-settings__list dt {
   color: var(--muted-foreground);
@@ -8259,6 +8266,16 @@ textarea {
 .flow-detail-page--changes .changes-preview > * {
   flex: 0 0 auto;
 }
+/* An error is one short message: it keeps its height instead of filling the tab. */
+.flow-detail-page--changes .changes-preview--error {
+  align-self: start;
+}
+
+/* The message takes the free width, so the icon stays next to it and the button at the end. */
+.changes-preview__state > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .flow-detail-page--changes .changes-preview > .changes-browser {
   flex: 1 1 0;
   min-height: 240px;
@@ -8554,17 +8571,19 @@ textarea {
  */
 .schedule-summary {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid var(--border);
 }
 
 .schedule-summary > div {
   align-content: start;
-  padding-right: var(--space-4);
+  padding: 0 var(--space-4) 0 0;
+  border-bottom: 0;
 }
 
 .schedule-summary > div:nth-child(4) {
   grid-column: 1 / -1;
-  border-bottom: 0;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
 .schedule-summary__value {
