@@ -8,12 +8,24 @@ type PageHeaderProps = {
   description?: string;
   flowContext?: string;
   action?: ReactNode;
+  /**
+   * Tabs for the page. They sit at the bottom of the header, so they stay at the top
+   * of the window with it while the page scrolls.
+   */
+  nav?: ReactNode;
 };
 
 /** Shared title block for work screens so actions and context align consistently. */
-export function PageHeader({ eyebrow, title, description, flowContext, action }: PageHeaderProps) {
+export function PageHeader({
+  eyebrow,
+  title,
+  description,
+  flowContext,
+  action,
+  nav,
+}: PageHeaderProps) {
   return (
-    <header className="page-header" data-tauri-drag-region>
+    <header className={cn("page-header", nav && "page-header--with-nav")} data-tauri-drag-region>
       <div className="page-header__copy" data-tauri-drag-region>
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title}</h1>
@@ -21,6 +33,7 @@ export function PageHeader({ eyebrow, title, description, flowContext, action }:
         {description && <p className="page-header__description">{description}</p>}
       </div>
       {action && <div className="page-header__action">{action}</div>}
+      {nav && <div className="page-header__nav">{nav}</div>}
     </header>
   );
 }

@@ -245,4 +245,17 @@ describe("SettingsPage", () => {
       }),
     ).toBeDisabled();
   });
+  it("says first on the Backups tab that a Location or a Flow can change each default", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Backups" }));
+
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("These settings are the defaults for every Flow.");
+    expect(within(note).getByRole("link", { name: "Locations" })).toHaveAttribute(
+      "href",
+      "/locations",
+    );
+  });
 });
