@@ -1072,3 +1072,26 @@ impl From<nodh_engine::stats::CatalogStats> for CatalogStatsSummary {
         }
     }
 }
+
+/// The part of a drive one Flow's backup copies use.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DriveFlowUsage {
+    pub flow_id: i64,
+    pub bytes: i64,
+}
+
+/// One external drive Location: its size and free space, live when it is connected
+/// and the last saved reading when it is not.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DriveSpaceSummary {
+    pub location_id: i64,
+    pub name: String,
+    pub connected: bool,
+    /// Bytes. `None` when the drive was never measured.
+    pub total: Option<u64>,
+    pub free: Option<u64>,
+    /// When `total` and `free` were measured, RFC 3339.
+    pub measured_at: Option<String>,
+    /// Backup copies of each Flow that writes to this drive.
+    pub flows: Vec<DriveFlowUsage>,
+}

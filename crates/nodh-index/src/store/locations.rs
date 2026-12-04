@@ -1,6 +1,6 @@
 //! Queries against `locations`.
 
-use crate::models::{LOCATION_COLUMNS, LocationRow, path_to_bytes};
+use crate::models::{LOCATION_COLUMNS, LocationRow, i64_from_u64, path_to_bytes};
 use nodh_core::{Location, NodhError, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
@@ -380,6 +380,78 @@ pub fn remove(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// A drive's size and free space, as last measured.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedSpace {
+    /// Size of the drive, in bytes.
+    pub total: u64,
+    /// Space this user could write, in bytes.
+    pub free: u64,
+    /// When it was measured, RFC 3339.
+    pub seen_at: String,
+}
+
+/// Saves a measurement of a Location's drive, replacing the one before. A drive cannot
+/// be measured while it is unplugged, so the saved one is what the app shows then.
+///
+/// # Errors
+///
+/// Returns [`NodhError::NotFound`] if no Location has this id, or
+/// [`NodhError::Catalog`] if the update fails.
+pub fn record_space(
+    conn: &Connection,
+    id: i64,
+    total: u64,
+    free: u64,
+    seen_at: &str,
+) -> Result<()> {
+    let changed = conn
+        .execute(
+            "UPDATE locations SET space_total = ?2, space_free = ?3, space_seen_at = ?4
+              WHERE id = ?1",
+            params![id, i64_from_u64(total), i64_from_u64(free), seen_at],
+        )
+        .map_err(|e| NodhError::catalog("locations_record_space", e))?;
+    if changed == 0 {
+        return Err(NodhError::NotFound {
+            entity: "location",
+            id: id.to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// The last saved measurement of a Location's drive, or `None` if it was never measured.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Catalog`] if the query fails.
+pub fn saved_space(conn: &Connection, id: i64) -> Result<Option<SavedSpace>> {
+    conn.query_row(
+        "SELECT space_total, space_free, space_seen_at FROM locations WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok(
+                match (
+                    row.get::<_, Option<i64>>(0)?,
+                    row.get::<_, Option<i64>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ) {
+                    (Some(total), Some(free), Some(seen_at)) => Some(SavedSpace {
+                        total: u64::try_from(total).unwrap_or(0),
+                        free: u64::try_from(free).unwrap_or(0),
+                        seen_at,
+                    }),
+                    _ => None,
+                },
+            )
+        },
+    )
+    .optional()
+    .map(Option::flatten)
+    .map_err(|e| NodhError::catalog("locations_saved_space", e))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -409,6 +481,29 @@ pub(crate) mod tests {
             probed_at: None,
             created_at: "2026-08-07T00:00:00Z".to_owned(),
         }
+    }
+
+    #[test]
+    fn a_space_reading_is_saved_and_replaced_by_the_next_one() {
+        let conn = seeded();
+        let id = insert(&conn, &location("hdd", "/Volumes/HDD")).unwrap();
+        assert_eq!(saved_space(&conn, id).unwrap(), None);
+
+        record_space(&conn, id, 1_000, 400, "2026-12-01T00:00:00Z").unwrap();
+        record_space(&conn, id, 1_000, 300, "2026-12-02T00:00:00Z").unwrap();
+
+        assert_eq!(
+            saved_space(&conn, id).unwrap(),
+            Some(SavedSpace {
+                total: 1_000,
+                free: 300,
+                seen_at: "2026-12-02T00:00:00Z".to_owned(),
+            })
+        );
+        assert_eq!(
+            record_space(&conn, 404, 1, 1, "t").unwrap_err().exit_code(),
+            5
+        );
     }
 
     #[test]

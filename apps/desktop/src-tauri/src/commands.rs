@@ -8,10 +8,11 @@ use crate::{
         BrowseFilesRequest, BrowseFilesResult, CatalogStatsSummary, CheckChangesEntry,
         CheckChangesGroup, CheckChangesPreview, CheckChangesRequest, CheckNameRequest,
         DeleteSourceCandidate, DeleteSourceDaysSettings, DeleteSourcePreview,
-        DeleteSourceRunResult, FileNoteRequest, FileTagRequest, FlowRunSummary, FlowSummary,
-        ForgetFlowRequest, GetAdvancedBackupSettingsRequest, GetDeleteSourceDaysSettingsRequest,
-        GetLocationAdvancedBackupOverridesRequest, GetLocationDeleteSourceDaysRequest,
-        GetLocationPruneDaysRequest, GetLocationStopBehaviorRequest, GetPruneDaysSettingsRequest,
+        DeleteSourceRunResult, DriveFlowUsage, DriveSpaceSummary, FileNoteRequest, FileTagRequest,
+        FlowRunSummary, FlowSummary, ForgetFlowRequest, GetAdvancedBackupSettingsRequest,
+        GetDeleteSourceDaysSettingsRequest, GetLocationAdvancedBackupOverridesRequest,
+        GetLocationDeleteSourceDaysRequest, GetLocationPruneDaysRequest,
+        GetLocationStopBehaviorRequest, GetPruneDaysSettingsRequest,
         GetSkippedGlobalExcludesRequest, GetStopBehaviorSettingsRequest, GlobalBackupSchedule,
         KeptFile, LifecycleState, ListFlowRunsRequest, ListRecentRunsRequest, LocationIdRequest,
         LocationSummary, OpenFileOutcome, OperationOutcome, PreviewDeleteSourceRequest,
@@ -4306,6 +4307,9 @@ pub fn probe_location(input: LocationIdRequest) -> Result<LocationSummary, AppEr
         .map_err(map_location_error)?;
     let row = nodh_engine::locations::reprobe(&connection, &row.location.name)
         .map_err(map_location_error)?;
+    if Current::is_volume_path(&row.location.path) {
+        measure_and_save_space(&connection, row.id, &row.location.path)?;
+    }
     summarize_location(&connection, row)
 }
 
@@ -4454,16 +4458,119 @@ pub fn get_catalog_stats(
         return Ok(nodh_engine::stats::CatalogStats::default().into());
     }
     let connection = catalog_connection()?;
+    Ok(cached_catalog_stats(&state, &connection)?.into())
+}
+
+/// The catalog stats, from the cache when no run or Flow changed them since.
+fn cached_catalog_stats(
+    state: &AppState,
+    connection: &nodh_index::Connection,
+) -> Result<nodh_engine::stats::CatalogStats, AppError> {
     let read_failed = |error: nodh_core::NodhError| {
         AppError::failed("nodh could not read the backup totals.", &error)
     };
-    let marker = nodh_engine::stats::change_marker(&connection).map_err(read_failed)?;
+    let marker = nodh_engine::stats::change_marker(connection).map_err(read_failed)?;
     if let Some(cached) = state.cached_catalog_stats(&marker) {
-        return Ok(cached.into());
+        return Ok(cached);
     }
-    let totals = nodh_engine::stats::catalog_stats(&connection).map_err(read_failed)?;
+    let totals = nodh_engine::stats::catalog_stats(connection).map_err(read_failed)?;
     state.cache_catalog_stats(marker, totals.clone());
-    Ok(totals.into())
+    Ok(totals)
+}
+
+/// Measures a connected drive and saves the reading, so it can be shown while the drive
+/// is unplugged. Returns `None` when the drive is not connected or cannot be measured.
+fn measure_and_save_space(
+    connection: &nodh_index::Connection,
+    location_id: i64,
+    path: &Path,
+) -> Result<Option<nodh_index::store::locations::SavedSpace>, AppError> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let Some(space) = Current::disk_space(path) else {
+        return Ok(None);
+    };
+    let measured_at = nodh_core::time::now_rfc3339();
+    nodh_index::store::locations::record_space(
+        connection,
+        location_id,
+        space.capacity,
+        space.free,
+        &measured_at,
+    )
+    .map_err(|error| AppError::failed("nodh could not save the drive space.", &error))?;
+    Ok(Some(nodh_index::store::locations::SavedSpace {
+        total: space.capacity,
+        free: space.free,
+        seen_at: measured_at,
+    }))
+}
+
+/// Returns size and free space of every external drive Location, sources included.
+///
+/// A connected drive is measured now and the reading saved. An unplugged one shows its
+/// last saved reading. S3 has no fixed size and a folder on the computer's own disk is
+/// the computer's disk, so neither is listed.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+pub fn get_drive_space(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<DriveSpaceSummary>, AppError> {
+    let path = catalog::catalog_path();
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let connection = catalog_connection()?;
+    let locations = nodh_index::store::locations::list(&connection)
+        .map_err(|error| AppError::failed("nodh could not read saved locations.", &error))?;
+    let flows = nodh_engine::flows::list(&connection).map_err(map_location_error)?;
+    let totals = cached_catalog_stats(&state, &connection)?;
+    let kept_bytes = |flow_id: i64| {
+        totals
+            .flows
+            .iter()
+            .find(|flow| flow.flow_id == flow_id)
+            .map_or(0, |flow| {
+                flow.verified.bytes + flow.copied.bytes + flow.deleted_from_source.bytes
+            })
+    };
+
+    let mut drives = Vec::new();
+    for row in locations {
+        let location = &row.location;
+        if location.kind != nodh_core::LocationKind::Local
+            || !Current::is_volume_path(&location.path)
+        {
+            continue;
+        }
+        let connected = location.path.exists();
+        let live = measure_and_save_space(&connection, row.id, &location.path)?;
+        let space =
+            match live {
+                Some(space) => Some(space),
+                None => nodh_index::store::locations::saved_space(&connection, row.id).map_err(
+                    |error| AppError::failed("nodh could not read the saved drive space.", &error),
+                )?,
+            };
+        drives.push(DriveSpaceSummary {
+            location_id: row.id,
+            name: location.name.clone(),
+            connected,
+            total: space.as_ref().map(|space| space.total),
+            free: space.as_ref().map(|space| space.free),
+            measured_at: space.map(|space| space.seen_at),
+            flows: flows
+                .iter()
+                .filter(|detail| detail.flow.dst_id == row.id)
+                .map(|detail| DriveFlowUsage {
+                    flow_id: detail.id,
+                    bytes: kept_bytes(detail.id),
+                })
+                .collect(),
+        });
+    }
+    Ok(drives)
 }
 
 /// Returns a capped read-only view of backed-up files for the Files route.
