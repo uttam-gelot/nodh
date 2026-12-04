@@ -303,6 +303,8 @@ nodh backup --auto                        # back up every flow whose drive is pl
 nodh settings set backup_every_hours 24 --flow <flow>  # back up a flow once a day
 nodh schedule show                        # each flow's schedule and when it runs next
 nodh schedule run-due                     # back up each flow that is due now
+nodh schedule install                     # run schedule run-due every hour (macOS, Linux)
+nodh schedule uninstall                   # stop the hourly job; schedules are kept
 nodh diff <flow>                          # what the next run would do
 nodh status                               # last run, what is left, whether it is stale
 nodh verify <flow>                        # re-read the destination and check every hash
