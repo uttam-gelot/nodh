@@ -8622,12 +8622,10 @@ textarea {
   min-width: 0;
 }
 
-.schedule-form__kind {
-  min-width: 240px;
-}
-
-.schedule-form__time {
-  min-width: 132px;
+/* Every menu in the form has one width, so the fields line up. */
+.schedule-form__control .select__trigger {
+  width: 240px;
+  max-width: 100%;
 }
 
 .schedule-form__hint {
@@ -8752,8 +8750,7 @@ textarea {
   font-size: 12px;
 }
 
-.schedule-preview,
-.schedule-form__inherited {
+.schedule-preview {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
@@ -8765,20 +8762,8 @@ textarea {
   line-height: 1.45;
 }
 
-.schedule-form__inherited {
-  display: grid;
-  gap: 2px;
-  margin-left: calc(88px + var(--space-3));
-}
-
-.schedule-form__inherited p,
 .schedule-preview p {
   margin: 0;
-}
-
-.schedule-form__inherited p + p,
-.schedule-form__inherited span {
-  color: var(--muted-foreground);
 }
 
 .schedule-preview svg {

@@ -181,7 +181,7 @@ describe("BackupScheduleSection", () => {
     const dialog = await openDialog(user);
 
     await pickKind(user, "Use the default");
-    expect(within(dialog).getByText(/· from Settings/)).toBeTruthy();
+    expect(within(dialog).getByText(/Every day at .*, from Settings\./)).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(unsetSchedule.mutate).toHaveBeenCalledWith({ scope: "flow", id: 7 }, expect.anything());

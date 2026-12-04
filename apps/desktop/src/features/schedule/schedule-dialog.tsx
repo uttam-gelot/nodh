@@ -87,6 +87,17 @@ function sameConditions(a: ScheduleConditions, b: ScheduleConditions) {
   return a.skip_on_battery === b.skip_on_battery && a.catch_up === b.catch_up;
 }
 
+/** The line under the "Back up" menu: what the default is, or what manual means. */
+function kindHint(choice: ScheduleChoice, inherited: InheritedSchedule | undefined) {
+  if (choice.kind === "off") return "Only when you click Run Backup.";
+  if (choice.kind !== "inherit" || !inherited) return undefined;
+  const lines = [
+    `${scheduleText(inherited.schedule)}, from ${inherited.source}.`,
+    ...conditionsText(inherited.schedule, inherited.conditions),
+  ];
+  return lines.join(" ");
+}
+
 function Field({
   label,
   htmlFor,
@@ -168,7 +179,6 @@ function KindFields({
           <Field label="At" htmlFor={id} hint="This computer's time.">
             <Select
               id={id}
-              className="schedule-form__time"
               value={String(value.hour)}
               options={HOURS_OF_DAY}
               onValueChange={(next) => onChange({ ...value, hour: Number(next) })}
@@ -389,14 +399,9 @@ export function ScheduleDialogContent({
           if (changed && !noDays) onSave(choice, conditions);
         }}
       >
-        <Field
-          label="Back up"
-          htmlFor={kindId}
-          hint={choice.kind === "off" ? "Only when you click Run Backup." : undefined}
-        >
+        <Field label="Back up" htmlFor={kindId} hint={kindHint(choice, inherited)}>
           <Select
             id={kindId}
-            className="schedule-form__kind"
             value={choice.kind}
             options={kindOptions}
             disabled={isPending}
@@ -409,18 +414,6 @@ export function ScheduleDialogContent({
             }
           />
         </Field>
-
-        {choice.kind === "inherit" && inherited ? (
-          <div className="schedule-form__inherited">
-            <p>
-              <strong>{scheduleText(inherited.schedule)}</strong>
-              <span> · from {inherited.source}</span>
-            </p>
-            {conditionsText(inherited.schedule, inherited.conditions).map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </div>
-        ) : null}
 
         {choice.kind !== "inherit" ? (
           <>
