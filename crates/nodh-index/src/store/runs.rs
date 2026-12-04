@@ -253,6 +253,28 @@ pub fn first_backup_at(conn: &Connection, flow_id: i64) -> Result<Option<String>
     .map_err(|e| NodhError::catalog("runs_first_backup_at", e))
 }
 
+/// When this flow's last backup that ran to its end started, if one ever did.
+///
+/// The scheduled backup counts its interval from here. A run that ended `failed` counts:
+/// a flow with one unreadable file ends `failed` every time, and a schedule that ignored
+/// it would start that flow again every hour. A run that was stopped, or whose process
+/// died, does not count, so the schedule tries again at its next check.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Catalog`] if the query fails.
+pub fn last_backup_attempt_at(conn: &Connection, flow_id: i64) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT started_at FROM runs
+          WHERE flow_id = ?1 AND kind = ?2 AND status IN (?3, ?4)
+          ORDER BY id DESC LIMIT 1",
+        params![flow_id, KIND_BACKUP, STATUS_COMPLETE, STATUS_FAILED],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|e| NodhError::catalog("runs_last_backup_attempt_at", e))
+}
+
 /// Runs of one flow still marked `running` — that is, runs whose process died.
 ///
 /// # Errors
@@ -454,5 +476,29 @@ mod tests {
             first_backup_at(&conn, nightly).unwrap().as_deref(),
             Some("2026-01-02T00:00:00Z")
         );
+    }
+
+    #[test]
+    fn last_backup_attempt_counts_failed_runs_but_not_stopped_ones() {
+        let (conn, nightly, weekly) = seeded();
+        let run = |kind: &str, status: &str, at: &str| {
+            let id = start_kind(&conn, nightly, kind, "laptop", at).unwrap();
+            if status != STATUS_RUNNING {
+                finish(&conn, id, status, at, 0, 0).unwrap();
+            }
+        };
+        assert_eq!(last_backup_attempt_at(&conn, nightly).unwrap(), None);
+
+        run(KIND_BACKUP, STATUS_COMPLETE, "2026-01-01T00:00:00Z");
+        run(KIND_BACKUP, STATUS_FAILED, "2026-01-02T00:00:00Z");
+        run(KIND_BACKUP, STATUS_INTERRUPTED, "2026-01-03T00:00:00Z");
+        run(KIND_BACKUP, STATUS_RUNNING, "2026-01-04T00:00:00Z");
+        run(KIND_VERIFY, STATUS_COMPLETE, "2026-01-05T00:00:00Z");
+
+        assert_eq!(
+            last_backup_attempt_at(&conn, nightly).unwrap().as_deref(),
+            Some("2026-01-02T00:00:00Z")
+        );
+        assert_eq!(last_backup_attempt_at(&conn, weekly).unwrap(), None);
     }
 }
