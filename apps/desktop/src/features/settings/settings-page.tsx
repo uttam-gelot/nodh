@@ -27,12 +27,13 @@ import {
   WRITERS_LABEL,
   formatWriters,
 } from "@/lib/advanced-backup-options";
+import { AiAssistantsSettings } from "@/features/settings/ai-assistants";
 import { CommandLineToolSetting } from "@/features/settings/command-line-tool";
 import { ThemePicker } from "@/features/settings/theme-picker";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
 
-type SettingsTab = "general" | "backups" | "exclusions" | "s3-credentials";
+type SettingsTab = "general" | "backups" | "exclusions" | "s3-credentials" | "advanced";
 
 /** A row that is not inherited: a label and hint on the left, a control on the right. */
 function PlainSettingRow({
@@ -68,7 +69,7 @@ function GeneralTab() {
       <div className="flow-detail-section__header">
         <div>
           <h2 id="settings-general-heading">General</h2>
-          <p>How nodh looks on this Mac, and the command-line tool.</p>
+          <p>How nodh looks, and which version runs.</p>
         </div>
       </div>
       <dl className="flow-detail-settings__list">
@@ -81,9 +82,40 @@ function GeneralTab() {
         <PlainSettingRow label="Version" hint="The version of this app and its backup engine.">
           <span className="setting-row__static">{version}</span>
         </PlainSettingRow>
-        <CommandLineToolSetting />
       </dl>
     </section>
+  );
+}
+
+function AdvancedTab() {
+  return (
+    <>
+      <section className="flow-detail-section" aria-labelledby="settings-cli-heading">
+        <div className="flow-detail-section__header">
+          <div>
+            <h2 id="settings-cli-heading">Command line</h2>
+            <p>Run nodh from a terminal or a script. AI tools need it too.</p>
+          </div>
+        </div>
+        <dl className="flow-detail-settings__list">
+          <CommandLineToolSetting />
+        </dl>
+      </section>
+      <section className="flow-detail-section" aria-labelledby="settings-ai-heading">
+        <div className="flow-detail-section__header">
+          <div>
+            <h2 id="settings-ai-heading">AI assistants</h2>
+            <p>
+              Let an AI tool check your backups, find files, and start a backup. It cannot
+              delete or overwrite files.
+            </p>
+          </div>
+        </div>
+        <dl className="flow-detail-settings__list">
+          <AiAssistantsSettings />
+        </dl>
+      </section>
+    </>
   );
 }
 
@@ -354,6 +386,7 @@ export function SettingsPage() {
           <TabsTrigger value="backups">Backups</TabsTrigger>
           <TabsTrigger value="exclusions">Exclusions</TabsTrigger>
           <TabsTrigger value="s3-credentials">S3 credentials</TabsTrigger>
+          <TabsTrigger value="advanced">Advanced</TabsTrigger>
         </TabsList>
         <TabsContent value="general">
           <GeneralTab />
@@ -366,6 +399,9 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="s3-credentials">
           <S3CredentialsTab />
+        </TabsContent>
+        <TabsContent value="advanced">
+          <AdvancedTab />
         </TabsContent>
       </Tabs>
     </main>

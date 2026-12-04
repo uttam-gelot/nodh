@@ -334,11 +334,15 @@ The AI tool starts `nodh mcp` as a child process and talks to it over stdin and 
 The server opens no network port. It uses the same catalog as the `nodh` command.
 
 The `nodh` binary must be on your `PATH`, or you must give its full path below. If you
-installed only the desktop app, open **Settings › General › Command-line tool** and click
+installed only the desktop app, open **Settings › Advanced › Command-line tool** and click
 **Install**. On macOS and with the Linux `.deb` package, the app links its own copy of
 `nodh` at `~/.local/bin/nodh`. Add `~/.local/bin` to your `PATH` if your shell does not
 find `nodh`. On Windows, the app adds its own folder to your user `PATH`. Open a new
 terminal after you install. The Linux AppImage cannot do this, so use `install.sh`.
+
+The desktop app can write this setup for you. Open **Settings › Advanced › AI assistants**
+and click **Copy setup** next to your AI tool. The copied text uses the full path of
+`nodh`, so it works in apps that do not read your shell's `PATH`.
 
 **Claude Code:**
 

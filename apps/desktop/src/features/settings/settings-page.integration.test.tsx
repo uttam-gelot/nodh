@@ -231,4 +231,18 @@ describe("SettingsPage", () => {
     expect(screen.getByText("No S3 credential prefixes yet")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Go to Locations" })).toBeTruthy();
   });
+  it("puts the command-line tool and the AI assistants on the Advanced tab", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.queryByText("Command-line tool", { selector: "dt" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Advanced" }));
+
+    expect(settingRow("Command-line tool")).toBeTruthy();
+    expect(
+      within(settingRow("Claude Desktop")).getByRole("button", {
+        name: "Copy setup for Claude Desktop",
+      }),
+    ).toBeDisabled();
+  });
 });
