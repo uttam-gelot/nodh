@@ -6213,7 +6213,6 @@ textarea {
   color: var(--primary);
 }
 
-.filter-drawer__header,
 .inspector-panel__header {
   display: flex;
   align-items: flex-start;
@@ -6221,38 +6220,17 @@ textarea {
   gap: 16px;
 }
 
-.filter-drawer__header {
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.filter-drawer__header h2,
 .inspector-panel__header h2 {
   margin: 0;
   font-size: 18px;
   line-height: 1.25;
 }
 
-.filter-drawer__header p,
 .inspector-panel__header p {
   max-width: 38ch;
   margin: var(--space-2) 0 0;
   color: var(--muted-foreground);
   font-size: 13px;
-}
-
-.filter-drawer__body {
-  display: grid;
-  gap: var(--space-5);
-  padding: 20px 0;
-}
-
-.filter-drawer__footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
 }
 
 .inspector-panel {
