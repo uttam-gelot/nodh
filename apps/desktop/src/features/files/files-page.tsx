@@ -581,12 +581,12 @@ function TreeView({
 }
 
 /**
- * Whether a double-click can open `entry`: a folder opens in Browse, and a file opens
- * from its backup when that is on a local drive that is connected now.
+ * Whether a double-click can open `entry`. A folder opens in Browse. A file opens in its
+ * app: the native side picks the original on this computer first, then the backup copy,
+ * and says why when it can reach neither.
  */
 function canOpenEntry(entry: BrowseFileEntry) {
-  if (entry.kind === "folder") return true;
-  return entry.kind === "file" && Boolean(entry.destination_path) && entry.destination_reachable;
+  return entry.kind === "folder" || entry.kind === "file";
 }
 
 /**
@@ -1524,7 +1524,8 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
         ) : (
           <p className="file-browser__footer-note">
             <ShieldCheck size={15} aria-hidden="true" />
-            Double-click a file to open its backup copy. Nothing is restored or deleted here.
+            Double-click a file to open it. nodh opens the original on this computer, or the backup
+            copy if the original is gone. Nothing is restored or deleted here.
           </p>
         )}
       </section>

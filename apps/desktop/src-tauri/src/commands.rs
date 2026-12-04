@@ -492,24 +492,12 @@ fn require_file_row(
 }
 
 fn reveal_path(path: &Path) -> Result<(), AppError> {
-    let status = Current::reveal_in_file_manager(path).map_err(|error| {
+    Current::reveal_in_file_manager(path).map_err(|error| {
         AppError::failed(
-            "nodh could not open the destination in the file browser.",
+            &format!("The file browser did not open {}.", path.display()),
             &error,
         )
-    })?;
-
-    if !status.success() {
-        return Err(AppError::Catalog {
-            message: format!(
-                "The file browser did not open {}. Check that the drive is connected, then try again.",
-                path.display()
-            ),
-            details: Some(status.to_string()),
-        });
-    }
-
-    Ok(())
+    })
 }
 
 fn path_contains_query(path: &Path, normalized_query: &str) -> bool {
@@ -4455,13 +4443,11 @@ pub fn save_file_note(input: FileNoteRequest) -> Result<(), AppError> {
 }
 
 /// The path of a tracked entry's copy on a local destination that is connected now.
-/// Reveal and Open both need it, and both refuse an S3 or unplugged destination the
-/// same way.
-fn reachable_destination_path(file_id: i64, action: &str) -> Result<PathBuf, AppError> {
-    let connection = catalog_connection()?;
-    let row = require_file_row(&connection, file_id)?;
-    let detail = flow_detail_by_id(&connection, row.flow_id)?;
-
+fn reachable_destination_path(
+    detail: &nodh_engine::flows::FlowDetail,
+    rel_path: &Path,
+    action: &str,
+) -> Result<PathBuf, AppError> {
     if !matches!(detail.dst.kind, nodh_core::LocationKind::Local) {
         return Err(AppError::Catalog {
             message: format!("{action} is only available for local destination Locations."),
@@ -4469,7 +4455,7 @@ fn reachable_destination_path(file_id: i64, action: &str) -> Result<PathBuf, App
         });
     }
 
-    let destination_path = detail.dest_path(&row.rel_path);
+    let destination_path = detail.dest_path(rel_path);
     if !destination_path.exists() {
         return Err(AppError::Catalog {
             message: format!(
@@ -4487,14 +4473,46 @@ fn reachable_destination_path(file_id: i64, action: &str) -> Result<PathBuf, App
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub fn reveal_file_in_destination(input: RevealFileRequest) -> Result<(), AppError> {
-    reveal_path(&reachable_destination_path(input.file_id, "Reveal")?)
+    let connection = catalog_connection()?;
+    let row = require_file_row(&connection, input.file_id)?;
+    let detail = flow_detail_by_id(&connection, row.flow_id)?;
+    reveal_path(&reachable_destination_path(
+        &detail,
+        &row.rel_path,
+        "Reveal",
+    )?)
 }
 
-/// Opens the backed-up copy of a tracked file in the app the OS uses for its type.
+/// Where Open reads a tracked file: the original on this computer when it is still
+/// there, else the backup copy when its drive is connected. The original comes first,
+/// so an app that saves on open changes the user's file and not the checked backup.
+fn path_to_open(
+    detail: &nodh_engine::flows::FlowDetail,
+    rel_path: &Path,
+) -> Result<PathBuf, AppError> {
+    if matches!(detail.src.kind, nodh_core::LocationKind::Local) {
+        let source_path = detail.src.path.join(rel_path);
+        if source_path.is_file() {
+            return Ok(source_path);
+        }
+    }
+    reachable_destination_path(detail, rel_path, "Open").map_err(|_| AppError::Catalog {
+        message: "The original file is not on this computer, and its backup drive is not \
+                  connected. Connect the backup drive, then try again."
+            .to_owned(),
+        details: None,
+    })
+}
+
+/// Opens a tracked file in the app the OS uses for its type: the original if it is on
+/// this computer, else the backup copy.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub fn open_file_in_destination(input: RevealFileRequest) -> Result<(), AppError> {
-    let path = reachable_destination_path(input.file_id, "Open")?;
+    let connection = catalog_connection()?;
+    let row = require_file_row(&connection, input.file_id)?;
+    let detail = flow_detail_by_id(&connection, row.flow_id)?;
+    let path = path_to_open(&detail, &row.rel_path)?;
     Current::open_with_default_app(&path).map_err(|error| {
         AppError::failed(&format!("nodh could not open {}.", path.display()), &error)
     })

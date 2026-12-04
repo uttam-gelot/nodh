@@ -5,7 +5,7 @@ use super::ffi::{from_wide, volume_root, wide};
 use std::ffi::OsString;
 use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::Command;
 use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
@@ -82,11 +82,12 @@ pub fn is_volume_path(path: &Path) -> bool {
 ///
 /// `raw_arg`, because Explorer parses `/select,"<path>"` itself and the standard
 /// quoting would break a path with spaces. Explorer exits with 1 even on success, so
-/// callers must not treat the status as an error report.
-pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
+/// only a failure to start Explorer is an error.
+pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
     Command::new("explorer.exe")
         .raw_arg(format!("/select,\"{}\"", path.display()))
         .status()
+        .map(|_| ())
 }
 
 /// `ShellExecuteW` with the `open` verb: Windows starts the app registered for the

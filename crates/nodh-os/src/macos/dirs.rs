@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::Command;
 
 /// Where removable and network volumes are mounted.
 const VOLUMES_DIR: &str = "/Volumes";
@@ -35,8 +35,8 @@ pub fn is_volume_path(path: &Path) -> bool {
 }
 
 /// `open -R`: opens a Finder window with `path` selected.
-pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
-    Command::new("open").arg("-R").arg(path).status()
+pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
+    crate::unix::status_ok("open", Command::new("open").arg("-R").arg(path).status()?)
 }
 
 /// `open`: Launch Services picks the app for the file's type.

@@ -326,7 +326,7 @@ describe("FilesPage", () => {
     expect(screen.getByRole("heading", { name: "raw.nef" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sort backed-up files" })).toHaveTextContent("Size");
   });
-  it("opens a file from its connected backup on double-click", async () => {
+  it("opens a file on double-click", async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -335,13 +335,13 @@ describe("FilesPage", () => {
     expect(openFile).toHaveBeenCalledWith(102, expect.anything());
   });
 
-  it("does not open a file whose drive is unplugged", async () => {
+  it("asks to open a file whose backup drive is unplugged, so the original can open", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.dblClick(screen.getByRole("button", { name: /raw.nef/ }));
 
-    expect(openFile).not.toHaveBeenCalled();
+    expect(openFile).toHaveBeenCalledWith(103, expect.anything());
     expect(screen.getByRole("heading", { name: "raw.nef" })).toBeTruthy();
   });
 });
