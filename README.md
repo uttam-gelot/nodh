@@ -191,9 +191,9 @@ you to the guide.
 |---|---|
 | **Dashboard** | See the state of each flow. Act first on the flows that need attention. |
 | **Flows** | Back up, verify, restore and check changes. Set the retention and verify schedules. |
-| **Locations** | Add, probe and forget locations. Start a backup when you connect a known drive. |
-| **Browse** | Search all files that nodh tracks in all flows, with tags and notes. |
-| **Settings** | Theme, backup defaults, retention, S3 credential prefixes, and the command-line tool. |
+| **Locations** | Add, probe and forget locations. When you connect a known drive, back up its flows with one click. |
+| **Browse** | Search all files that nodh tracks in all flows, with tags and notes on files and folders. Double-click a file to open it. |
+| **Settings** | Theme, backup defaults, retention, files to skip in every backup, S3 credential prefixes, the command-line tool and AI tool setup. A location or a flow can change each default. |
 
 The app does not run the scheduled full verify by itself yet.
 
@@ -212,7 +212,7 @@ The app does not run the scheduled full verify by itself yet.
 | Remove source files only after a verified copy | Yes | Partial | Partial | No | No |
 | Tags and notes on each file | Yes | No | No | No | No |
 | Search files by name, tag or note | Yes | No | No | Partial, by name | No |
-| Start a backup when you connect a known drive | Yes | No | No | No | No |
+| Offer a backup when you connect a known drive | Yes, one click | No | No | No | No |
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
 | Desktop app | Yes | No | Partial, web GUI | No | Yes |
 | MCP server for AI tools | [Yes](#use-with-ai-tools) | No | Partial, third-party | Partial, third-party | No |
