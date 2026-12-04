@@ -14,7 +14,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 targets=(aarch64-apple-darwin x86_64-apple-darwin)
 
 for target in "${targets[@]}"; do
-  cargo build --release --locked --manifest-path "$root/Cargo.toml" -p nodh-cli --target "$target"
+  cargo build --release --locked --manifest-path "$root/Cargo.toml" -p nodh --target "$target"
 done
 
 mkdir -p "$out"

@@ -3,10 +3,17 @@
 # The CLI, the app bundle and the app frontend each carry a version, and a
 # release with two different numbers in it cannot be traced back to one commit.
 #
+# A tag is always vX.Y.Z: a "v" and three numbers, nothing after them. npm, crates.io
+# and Homebrew take the X.Y.Z part as the version.
+#
 # Usage: scripts/release/check-version.sh v0.1.0
 set -euo pipefail
 
 tag="${1:?usage: check-version.sh <tag, for example v0.1.0>}"
+if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+  echo "error: tag '$tag' is not vX.Y.Z, for example v0.1.0" >&2
+  exit 1
+fi
 want="${tag#v}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 

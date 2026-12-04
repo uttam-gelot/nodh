@@ -2,7 +2,13 @@ name: Release
 
 # A tag such as v0.1.0 tests the code, builds the CLI and the desktop app for macOS,
 # Linux and Windows, and puts every file on a draft GitHub Release. A person reads
-# the draft and publishes it. This workflow never publishes on its own.
+# the draft and publishes it. This workflow never publishes on its own. Publishing
+# the draft starts publish.yml, which sends the same files to npm, crates.io and
+# the Homebrew tap.
+#
+# Run it by hand (Actions > Release > Run workflow) for a dry run: it builds and
+# packs everything the same way, but makes no draft. The files are kept as the
+# run's artifacts.
 #
 # Nothing is signed with a paid certificate yet. The macOS app is ad-hoc signed, so
 # Apple silicon opens it after the steps in the release notes. Windows shows a
@@ -13,6 +19,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,10 +41,17 @@ jobs:
         with:
           persist-credentials: false
 
+      # A dry run has no tag, so it takes the version from the manifests.
       - id: version
         run: |
-          scripts/release/check-version.sh "$GITHUB_REF_NAME"
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            scripts/release/check-version.sh "$GITHUB_REF_NAME"
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/nodh-cli/Cargo.toml | head -n 1)"
+            scripts/release/check-version.sh "v$version"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -47,6 +61,8 @@ jobs:
             libayatana-appindicator3-dev
       - run: mkdir -p apps/desktop/dist
       - run: cargo test --workspace --locked
+      # The crates publish.yml sends to crates.io must package and build on their own.
+      - run: cargo publish --workspace --dry-run --locked
 
   macos:
     needs: check
@@ -92,7 +108,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: macos
+          name: files-macos
           path: dist/
           if-no-files-found: error
 
@@ -142,7 +158,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-${{ matrix.arch }}
+          name: files-linux-${{ matrix.arch }}
           path: dist/
           if-no-files-found: error
 
@@ -177,12 +193,62 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
+          name: files-windows
           path: dist/
           if-no-files-found: error
 
-  release:
+  # Builds the npm packages and the Homebrew files from the release files, as
+  # publish.yml will, and checks that the npm launcher runs the Linux binary.
+  packages:
     needs: [check, macos, linux, windows]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: files-*
+          path: dist
+          merge-multiple: true
+
+      - name: npm packages
+        run: |
+          scripts/release/npm-packages.sh "$VERSION" dist build/npm
+          for dir in build/npm/*/; do
+            npm publish --dry-run --access public "$dir"
+          done
+
+      - name: Run the launcher
+        run: |
+          mkdir -p build/try/node_modules/@uge
+          cp -R build/npm/nodh build/try/node_modules/@uge/nodh
+          cp -R build/npm/nodh-linux-x64 build/try/node_modules/@uge/nodh-linux-x64
+          node build/try/node_modules/@uge/nodh/bin/nodh.js --version | tee version.txt
+          grep -q "$VERSION" version.txt
+
+      - name: Homebrew
+        run: scripts/release/render-homebrew.sh "$VERSION" dist build/homebrew
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: build/npm/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: homebrew
+          path: build/homebrew/
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: [check, packages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -194,6 +260,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
+          pattern: files-*
           path: dist
           merge-multiple: true
 

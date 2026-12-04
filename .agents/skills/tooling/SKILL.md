@@ -17,7 +17,7 @@ This project is a Rust Cargo workspace for a CLI that manages backups. Keep tool
 - Format the package you changed when the change is local to one crate:
 
 ```bash
-cargo fmt -p nodh-cli
+cargo fmt -p nodh
 ```
 
 - Format the workspace when editing shared APIs, workspace configuration, or multiple crates:

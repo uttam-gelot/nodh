@@ -60,7 +60,7 @@ OUT=$B/results.csv
 NODH=${NODH:-$REPO/target/release/nodh$EXE}
 if [ ! -x "$NODH" ]; then
   echo "Building nodh (release)..."
-  cargo build --release -p nodh-cli --manifest-path "$REPO/Cargo.toml"
+  cargo build --release -p nodh --manifest-path "$REPO/Cargo.toml"
 fi
 RSYNC=$(command -v rsync || true)
 

@@ -6,7 +6,6 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "SQLite catalog for the nodh backup tool"
-publish = false
 
 [dependencies]
 base64 = "0.22.1"

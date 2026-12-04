@@ -26,6 +26,19 @@ regex = true
 search = '^version = "{current_version}"'
 replace = 'version = "{new_version}"'
 
+# The workspace crates depend on each other by path and by version. crates.io needs
+# the version, and only these dependencies have a path. nodh-core has none.
+[[tool.bumpversion.files]]
+glob = "crates/*/Cargo.toml"
+search = 'version = "{current_version}", path = "'
+replace = 'version = "{new_version}", path = "'
+ignore_missing_version = true
+
+[[tool.bumpversion.files]]
+filename = "apps/desktop/src-tauri/Cargo.toml"
+search = 'version = "{current_version}", path = "'
+replace = 'version = "{new_version}", path = "'
+
 [[tool.bumpversion.files]]
 filename = "apps/desktop/src-tauri/tauri.conf.json"
 search = '"version": "{current_version}"'

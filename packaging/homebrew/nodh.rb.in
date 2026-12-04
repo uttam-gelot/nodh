@@ -1,0 +1,32 @@
+# Template. scripts/release/render-homebrew.sh fills the @...@ fields and writes
+# Formula/nodh.rb in the tap repository uttam-gelot/homebrew-nodh.
+class Nodh < Formula
+  desc "Backups as plain files, with every copy checked"
+  homepage "https://github.com/uttam-gelot/nodh"
+  version "@VERSION@"
+  license "MIT"
+
+  on_macos do
+    url "https://github.com/uttam-gelot/nodh/releases/download/v@VERSION@/nodh-universal-apple-darwin.tar.gz"
+    sha256 "@SHA256_MACOS@"
+  end
+
+  on_linux do
+    on_intel do
+      url "https://github.com/uttam-gelot/nodh/releases/download/v@VERSION@/nodh-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "@SHA256_LINUX_X86_64@"
+    end
+    on_arm do
+      url "https://github.com/uttam-gelot/nodh/releases/download/v@VERSION@/nodh-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "@SHA256_LINUX_AARCH64@"
+    end
+  end
+
+  def install
+    bin.install "nodh"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/nodh --version")
+  end
+end
