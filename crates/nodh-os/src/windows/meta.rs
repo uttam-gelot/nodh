@@ -12,16 +12,16 @@ use windows_sys::Win32::Foundation::FILETIME;
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_ARCHIVE, FILE_ATTRIBUTE_HIDDEN,
     FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM, FILE_BASIC_INFO,
-    FileBasicInfo, GetFileInformationByHandle, GetFileInformationByHandleEx, SetFileAttributesW,
-    SetFileTime,
+    FILE_ID_INFO, FileBasicInfo, FileIdInfo, GetFileInformationByHandle,
+    GetFileInformationByHandleEx, SetFileAttributesW, SetFileTime,
 };
 
 /// Reads what [`EntryStat`] needs that `std::fs::Metadata` does not expose on Windows:
 /// the change time (which drives change detection, as `st_ctime` does on Unix), the
 /// volume serial number and file ID (hard-link identity), and the link count.
 ///
-/// One handle per entry. Reading a whole folder per call
-/// (`FileIdExtdDirectoryInfo`) is the follow-up if the benchmark shows the open costs.
+/// One handle per entry. The walk reads a whole folder per call instead (see
+/// `listing`), so this runs for single paths: a restore check, a verify, the root.
 ///
 /// # Errors
 ///
@@ -48,6 +48,9 @@ pub fn entry_stat(path: &Path, md: &Metadata) -> Result<EntryStat> {
         return Err(NodhError::source_io(path, std::io::Error::last_os_error()));
     }
 
+    let file_index = file_id(handle)
+        .unwrap_or((u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow));
+
     let read_only = basic.FileAttributes & FILE_ATTRIBUTE_READONLY != 0;
     Ok(EntryStat {
         mtime_ns: filetime_to_unix_ns(basic.LastWriteTime),
@@ -57,14 +60,33 @@ pub fn entry_stat(path: &Path, md: &Metadata) -> Result<EntryStat> {
         uid: 0,
         gid: 0,
         dev: u64::from(info.dwVolumeSerialNumber),
-        ino: (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+        ino: file_index,
         nlink: u64::from(info.nNumberOfLinks),
     })
 }
 
+/// The low 64 bits of the 128-bit file ID, the same value the folder listing gives.
+/// On NTFS this equals the 64-bit file index. On `ReFS` the 64-bit index can differ,
+/// and a mismatch would make every file look changed between a walk and a check.
+fn file_id(handle: std::os::windows::io::RawHandle) -> Option<u64> {
+    // SAFETY: plain C data, valid when zeroed, read only after the call succeeds.
+    let mut id: FILE_ID_INFO = unsafe { std::mem::zeroed() };
+    let size = u32::try_from(std::mem::size_of::<FILE_ID_INFO>()).ok()?;
+    // SAFETY: `handle` is open for the caller's whole call, and `id` is a live struct
+    // of exactly `size` bytes.
+    let ok =
+        unsafe { GetFileInformationByHandleEx(handle, FileIdInfo, (&raw mut id).cast(), size) };
+    if ok == 0 {
+        return None;
+    }
+    let mut low = [0u8; 8];
+    low.copy_from_slice(&id.FileId.Identifier[..8]);
+    Some(u64::from_le_bytes(low))
+}
+
 /// The attributes `nodh` keeps: the ones a user sets or relies on. Others, such as
 /// `COMPRESSED` or `REPARSE_POINT`, describe how the file is stored, not the file.
-const KEPT_ATTRS: u32 = FILE_ATTRIBUTE_READONLY
+pub(super) const KEPT_ATTRS: u32 = FILE_ATTRIBUTE_READONLY
     | FILE_ATTRIBUTE_HIDDEN
     | FILE_ATTRIBUTE_SYSTEM
     | FILE_ATTRIBUTE_ARCHIVE;

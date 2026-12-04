@@ -12,10 +12,11 @@ mod dirs;
 mod env;
 mod ffi;
 mod fs;
+mod listing;
 mod meta;
 mod volumes;
 
-use crate::types::{CliInstall, DiskSpace, EntryStat, ExtraStat, TimesApplied};
+use crate::types::{CliInstall, DirListing, DiskSpace, EntryStat, ExtraStat, TimesApplied};
 use crate::{Platform, common};
 use nodh_core::{NodhError, Result};
 use std::ffi::OsString;
@@ -51,6 +52,10 @@ impl Platform for Os {
 
     fn entry_stat(path: &Path, md: &Metadata) -> Result<EntryStat> {
         meta::entry_stat(path, md)
+    }
+
+    fn read_dir_stats(dir: &Path) -> std::io::Result<Option<DirListing>> {
+        listing::read_dir_stats(dir)
     }
 
     /// Decodes the WTF-8 the catalog stores, with `/` turned back into `\\`. Bytes

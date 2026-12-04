@@ -182,7 +182,8 @@ impl From<LocationKindArg> for nodh_core::LocationKind {
 /// What to do with source files after they are verified at the destination.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum DeleteMode {
-    /// Move them to ~/.Trash, where they can still be recovered.
+    /// Move them to the system trash (Trash, or the Recycle Bin on Windows), where they
+    /// can still be recovered.
     Trash,
     /// Unlink them permanently.
     Permanent,
