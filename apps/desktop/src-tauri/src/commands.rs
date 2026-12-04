@@ -4,11 +4,12 @@ use crate::{
     dto::{
         AdvancedBackupOverrides, AdvancedBackupSettings, AdvancedSettingValue, AppBootstrap,
         AutoBackupFlowResult, AutoBackupPreview, AutoBackupResult, AutoBackupSkip,
-        AutoBackupTarget, BackupRunResult, BrowseFileEntry, BrowseFilesRequest, BrowseFilesResult,
-        CheckChangesEntry, CheckChangesGroup, CheckChangesPreview, CheckChangesRequest,
-        CheckNameRequest, DeleteSourceCandidate, DeleteSourceDaysSettings, DeleteSourcePreview,
-        DeleteSourceRunResult, FileNoteRequest, FileTagRequest, FlowRunSummary, FlowSummary,
-        ForgetFlowRequest, GetAdvancedBackupSettingsRequest, GetDeleteSourceDaysSettingsRequest,
+        AutoBackupTarget, BackupRunResult, BackupScheduleSettings, BrowseFileEntry,
+        BrowseFilesRequest, BrowseFilesResult, CheckChangesEntry, CheckChangesGroup,
+        CheckChangesPreview, CheckChangesRequest, CheckNameRequest, DeleteSourceCandidate,
+        DeleteSourceDaysSettings, DeleteSourcePreview, DeleteSourceRunResult, FileNoteRequest,
+        FileTagRequest, FlowRunSummary, FlowSummary, ForgetFlowRequest,
+        GetAdvancedBackupSettingsRequest, GetDeleteSourceDaysSettingsRequest,
         GetLocationAdvancedBackupOverridesRequest, GetLocationDeleteSourceDaysRequest,
         GetLocationPruneDaysRequest, GetLocationStopBehaviorRequest, GetPruneDaysSettingsRequest,
         GetSkippedGlobalExcludesRequest, GetStopBehaviorSettingsRequest, KeptFile, LifecycleState,
@@ -17,12 +18,12 @@ use crate::{
         PruneDaysSettings, PrunePreview, PruneRunResult, ReindexPreview, ReindexRunResult,
         RestoreRunResult, RevealFileRequest, RunBackupRequest, RunDeleteSourceRequest,
         RunPruneRequest, RunReindexRequest, RunRestoreRequest, RunVerifyRequest,
-        SetAdvancedBackupSettingRequest, SetDeleteSourceDaysRequest, SetGlobalExcludesRequest,
-        SetPruneDaysRequest, SetSkippedGlobalExcludesRequest, SetStopBehaviorRequest,
-        SetVerifyAllDaysRequest, StopBehaviorSettings, StopOperationRequest,
-        UnsetAdvancedBackupSettingRequest, UnsetDeleteSourceDaysRequest, UnsetPruneDaysRequest,
-        UnsetStopBehaviorRequest, UpdateFlowRequest, UpdateLocationRequest, VerifyAllSettings,
-        VerifyIssue, VerifyRunResult,
+        SetAdvancedBackupSettingRequest, SetBackupEveryHoursRequest, SetDeleteSourceDaysRequest,
+        SetGlobalExcludesRequest, SetPruneDaysRequest, SetSkippedGlobalExcludesRequest,
+        SetStopBehaviorRequest, SetVerifyAllDaysRequest, StopBehaviorSettings,
+        StopOperationRequest, UnsetAdvancedBackupSettingRequest, UnsetDeleteSourceDaysRequest,
+        UnsetPruneDaysRequest, UnsetStopBehaviorRequest, UpdateFlowRequest, UpdateLocationRequest,
+        VerifyAllSettings, VerifyIssue, VerifyRunResult,
     },
     errors::AppError,
     events, lifecycle,
@@ -3250,6 +3251,94 @@ pub fn unset_verify_all_days(input: UnsetPruneDaysRequest) -> Result<(), AppErro
         nodh_core::settings::KEY_VERIFY_ALL_DAYS,
     )
     .map_err(|error| AppError::failed("nodh could not clear the full-verify schedule.", &error))
+}
+
+/// Reads `backup_every_hours` at Flow, destination-Location, and global scope, plus the
+/// schedule that applies and when this Flow runs next. Resolution is the same as
+/// `nodh schedule run-due`: unset everywhere means off.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn get_backup_schedule_settings(
+    input: GetPruneDaysSettingsRequest,
+) -> Result<BackupScheduleSettings, AppError> {
+    let connection = catalog_connection()?;
+    let detail = flow_detail_by_id(&connection, input.flow_id)?;
+    let read_error =
+        |error: NodhError| AppError::failed("nodh could not read the backup schedule.", &error);
+    let read = |location_id: Option<i64>, flow_id: Option<i64>| {
+        nodh_index::store::settings::get(
+            &connection,
+            location_id,
+            flow_id,
+            nodh_core::settings::KEY_BACKUP_EVERY_HOURS,
+        )
+        .map_err(read_error)
+    };
+
+    let flow_override = read(None, Some(input.flow_id))?;
+    let location_override = read(Some(detail.flow.dst_id), None)?;
+    let global_value = read(None, None)?;
+    let effective_source = match (&flow_override, &location_override, &global_value) {
+        (Some(_), _, _) => "flow",
+        (None, Some(_), _) => "location",
+        (None, None, Some(_)) => "global",
+        (None, None, None) => "default",
+    };
+
+    let schedule =
+        nodh_engine::schedule::of(&connection, &detail).map_err(|error| AppError::Catalog {
+            message: desktop_message(&error),
+            details: Some(error.to_string()),
+        })?;
+    Ok(BackupScheduleSettings {
+        flow_override,
+        location_override,
+        global_value,
+        effective_hours: schedule.every_hours,
+        effective_source: effective_source.to_owned(),
+        last_attempt_at: schedule.last_attempt_at,
+        next_due_at: schedule.next_due_secs.map(nodh_core::time::format_rfc3339),
+        present: schedule.present,
+    })
+}
+
+/// Sets `backup_every_hours` (an hour count or `"off"`) at Global, Flow, or Location
+/// scope.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn set_backup_every_hours(input: SetBackupEveryHoursRequest) -> Result<(), AppError> {
+    let value = input.value.trim();
+    nodh_core::settings::parse_backup_every_hours(value).map_err(|error| AppError::Catalog {
+        message: desktop_message(&error),
+        details: Some(error.to_string()),
+    })?;
+    let (location_id, flow_id) = resolve_prune_days_scope(&input.scope, input.id)?;
+
+    let connection = catalog_connection()?;
+    nodh_index::store::settings::set(
+        &connection,
+        location_id,
+        flow_id,
+        nodh_core::settings::KEY_BACKUP_EVERY_HOURS,
+        value,
+    )
+    .map_err(|error| AppError::failed("nodh could not save the backup schedule.", &error))
+}
+
+/// Clears a `backup_every_hours` override at Global, Flow, or Location scope.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn unset_backup_every_hours(input: UnsetPruneDaysRequest) -> Result<(), AppError> {
+    let (location_id, flow_id) = resolve_prune_days_scope(&input.scope, input.id)?;
+
+    let connection = catalog_connection()?;
+    nodh_index::store::settings::unset(
+        &connection,
+        location_id,
+        flow_id,
+        nodh_core::settings::KEY_BACKUP_EVERY_HOURS,
+    )
+    .map_err(|error| AppError::failed("nodh could not clear the backup schedule.", &error))
 }
 
 /// Reads `stop_behavior` at Flow, destination-Location, and global scope, plus the

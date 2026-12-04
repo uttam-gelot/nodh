@@ -77,7 +77,7 @@ pub(crate) struct CliPaths {
 
 impl CliPaths {
     /// The paths for this app and this user.
-    fn current() -> Result<Self, AppError> {
+    pub(crate) fn current() -> Result<Self, AppError> {
         let exe = std::env::current_exe()
             .map_err(|e| AppError::failed("nodh could not find its own app folder.", &e))?;
         let dir = exe
@@ -103,7 +103,7 @@ impl CliPaths {
     }
 
     /// Whether there is a bundled tool that a link can point at.
-    fn has_tool(&self) -> bool {
+    pub(crate) fn has_tool(&self) -> bool {
         self.linkable && self.sidecar.is_file()
     }
 }

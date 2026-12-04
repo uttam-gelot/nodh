@@ -12,6 +12,7 @@ pub mod lifecycle;
 /// The one place the desktop app writes log lines.
 pub mod logger;
 mod platform;
+mod schedule_job;
 mod setup;
 mod stale_runs;
 mod state;

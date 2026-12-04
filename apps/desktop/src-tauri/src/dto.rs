@@ -719,6 +719,36 @@ pub struct SetVerifyAllDaysRequest {
     pub value: String,
 }
 
+/// `backup_every_hours` at each scope, the schedule that applies, and when this Flow
+/// runs next. Overrides are the stored text: an hour count or `"off"`.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct BackupScheduleSettings {
+    pub flow_override: Option<String>,
+    pub location_override: Option<String>,
+    pub global_value: Option<String>,
+    /// Hours between scheduled backups, or `None` when the schedule is off.
+    pub effective_hours: Option<u32>,
+    /// "flow" | "location" | "global" | "default".
+    pub effective_source: String,
+    /// RFC 3339 start time of the last backup attempt, if any.
+    pub last_attempt_at: Option<String>,
+    /// RFC 3339 time the next scheduled backup is due, or `None` when off.
+    pub next_due_at: Option<String>,
+    /// Whether the source and destination are there now.
+    pub present: bool,
+}
+
+/// Request payload for setting `backup_every_hours` at one scope.
+#[derive(Debug, serde::Deserialize)]
+pub struct SetBackupEveryHoursRequest {
+    /// "global", "location", or "flow".
+    pub scope: String,
+    /// The Flow or Location id the scope refers to. Ignored when `scope` is "global".
+    pub id: Option<i64>,
+    /// A whole number of hours from 1 to 8784, or `"off"`.
+    pub value: String,
+}
+
 /// Request payload for reading `stop_behavior` at every scope reachable from one Flow.
 #[derive(Debug, Clone, Copy, serde::Deserialize)]
 pub struct GetStopBehaviorSettingsRequest {
