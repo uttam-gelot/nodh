@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Square,
   TriangleAlert,
+  X,
 } from "lucide-react";
 
 import { useBackupOperation } from "@/app/backup-operations";
@@ -15,12 +16,13 @@ import { Button } from "@/components/ui/button";
 import { DisabledHint } from "@/components/ui/disabled-hint";
 import { ProgressRow } from "@/components/ui/progress-row";
 import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { IconButton } from "@/components/ui/icon-button";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { getUserFacingMessage } from "@/lib/errors";
 import type {
@@ -184,142 +186,154 @@ export function AutoBackupControl({ variant }: AutoBackupControlProps) {
         </Button>
       )}
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="auto-backup-sheet" aria-describedby="auto-backup-description">
-          <div className="auto-backup-sheet__header">
-            <div>
-              <SheetTitle>Back Up Plugged-In Drives</SheetTitle>
-              <SheetDescription id="auto-backup-description">
-                nodh will run each matching Flow once. Source cleanup is not available in this
-                batch.
-              </SheetDescription>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          className="auto-backup-dialog"
+          aria-describedby="auto-backup-description"
+          // Focus the window, not Close. The list is what to read first.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
+        >
+          <header className="auto-backup-dialog__header">
+            <span className="auto-backup-dialog__icon" aria-hidden="true">
+              <HardDriveDownload size={20} />
+            </span>
+            <div className="auto-backup-dialog__title">
+              <DialogTitle>Back Up Plugged-In Drives</DialogTitle>
+              <DialogDescription id="auto-backup-description">
+                nodh runs each ready Flow once. This batch does not delete source files.
+              </DialogDescription>
             </div>
-            <SheetClose asChild>
-              <Button type="button" variant="secondary">
-                Close
-              </Button>
-            </SheetClose>
+            <DialogClose asChild>
+              <IconButton label="Close" type="button">
+                <X size={16} aria-hidden="true" />
+              </IconButton>
+            </DialogClose>
+          </header>
+
+          <div className="auto-backup-dialog__body">
+            {preview.isPending ? (
+              <section className="auto-backup-state" aria-live="polite">
+                <RefreshCw size={17} aria-hidden="true" />
+                <p>Checking mounted destination drives…</p>
+              </section>
+            ) : preview.isError ? (
+              <section className="auto-backup-state auto-backup-state--error" role="alert">
+                <TriangleAlert size={17} aria-hidden="true" />
+                <div>
+                  <h3>Plugged-in drives cannot be checked</h3>
+                  <p>{getUserFacingMessage(preview.error)}</p>
+                </div>
+              </section>
+            ) : (
+              <div className="auto-backup-dialog__stack">
+                <dl className="auto-backup-summary" aria-label="Batch summary">
+                  <div>
+                    <dt>Runnable</dt>
+                    <dd>{preview.data.runnable_flows}</dd>
+                  </div>
+                  <div>
+                    <dt>Mounted</dt>
+                    <dd>{preview.data.mounted_devices}</dd>
+                  </div>
+                  <div>
+                    <dt>Skipped</dt>
+                    <dd>{preview.data.skipped.length}</dd>
+                  </div>
+                </dl>
+
+                {preview.data.targets.length > 0 ? (
+                  <section className="auto-backup-section" aria-labelledby="auto-targets-heading">
+                    <div className="auto-backup-section__header">
+                      <h3 id="auto-targets-heading">Ready to back up</h3>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => void preview.refetch()}
+                        disabled={preview.isFetching || runAutoBackup.isPending}
+                      >
+                        <RefreshCw size={15} aria-hidden="true" /> Refresh
+                      </Button>
+                    </div>
+                    <div className="auto-backup-list">
+                      {preview.data.targets.map((target) => (
+                        <AutoTargetRow key={target.flow_id} target={target} />
+                      ))}
+                    </div>
+                  </section>
+                ) : (
+                  <section className="auto-backup-state">
+                    <HardDriveDownload size={17} aria-hidden="true" />
+                    <div>
+                      <h3>No plugged-in Flow is ready</h3>
+                      <p>Connect a registered destination drive, then refresh this check.</p>
+                    </div>
+                  </section>
+                )}
+
+                {preview.data.targets.some((target) => target.warnings.length > 0) ? (
+                  <section className="auto-backup-warnings" role="alert">
+                    <h3>Warnings</h3>
+                    <ul>
+                      {preview.data.targets.flatMap((target) =>
+                        target.warnings.map((warning) => (
+                          <li key={`${target.flow_id}-${warning}`}>
+                            <TriangleAlert size={15} aria-hidden="true" />
+                            <span>
+                              <strong>{target.flow_name}</strong>
+                              {warning}
+                            </span>
+                          </li>
+                        )),
+                      )}
+                    </ul>
+                  </section>
+                ) : null}
+
+                {preview.data.skipped.length > 0 ? (
+                  <section className="auto-backup-section" aria-labelledby="auto-skipped-heading">
+                    <h3 id="auto-skipped-heading">Skipped</h3>
+                    <div className="auto-backup-skips">
+                      {preview.data.skipped.map((item) => (
+                        <article key={`${item.label}-${item.reason}`}>
+                          <strong>{item.label}</strong>
+                          <p>{item.reason}</p>
+                          {item.target ? <small>{item.target}</small> : null}
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+
+                {result ? (
+                  <section className={`auto-backup-result auto-backup-result--${result.status}`}>
+                    <div className="auto-backup-result__header">
+                      <div>
+                        <h3>Batch result</h3>
+                        <p>{result.message}</p>
+                      </div>
+                      <StatusBadge tone={result.status === "success" ? "safe" : "needs-backup"}>
+                        {result.status === "success" ? "Complete" : "Review"}
+                      </StatusBadge>
+                    </div>
+                    <div className="auto-backup-list">
+                      {result.flows.map((flow) => (
+                        <AutoResultRow
+                          key={`${flow.flow_id}-${flow.flow_name}`}
+                          result={flow}
+                          target={targetsByFlow.get(flow.flow_id)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+              </div>
+            )}
           </div>
 
-          {preview.isPending ? (
-            <section className="auto-backup-state" aria-live="polite">
-              <RefreshCw size={17} aria-hidden="true" />
-              <p>Checking mounted destination drives…</p>
-            </section>
-          ) : preview.isError ? (
-            <section className="auto-backup-state auto-backup-state--error" role="alert">
-              <TriangleAlert size={17} aria-hidden="true" />
-              <div>
-                <h3>Plugged-in drives cannot be checked</h3>
-                <p>{getUserFacingMessage(preview.error)}</p>
-              </div>
-            </section>
-          ) : (
-            <div className="auto-backup-sheet__body">
-              <dl className="auto-backup-summary" aria-label="Batch summary">
-                <div>
-                  <dt>Runnable</dt>
-                  <dd>{preview.data.runnable_flows}</dd>
-                </div>
-                <div>
-                  <dt>Mounted</dt>
-                  <dd>{preview.data.mounted_devices}</dd>
-                </div>
-                <div>
-                  <dt>Skipped</dt>
-                  <dd>{preview.data.skipped.length}</dd>
-                </div>
-              </dl>
-
-              {preview.data.targets.length > 0 ? (
-                <section className="auto-backup-section" aria-labelledby="auto-targets-heading">
-                  <div className="auto-backup-section__header">
-                    <h3 id="auto-targets-heading">Ready to back up</h3>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => void preview.refetch()}
-                      disabled={preview.isFetching || runAutoBackup.isPending}
-                    >
-                      <RefreshCw size={15} aria-hidden="true" /> Refresh
-                    </Button>
-                  </div>
-                  <div className="auto-backup-list">
-                    {preview.data.targets.map((target) => (
-                      <AutoTargetRow key={target.flow_id} target={target} />
-                    ))}
-                  </div>
-                </section>
-              ) : (
-                <section className="auto-backup-state">
-                  <HardDriveDownload size={17} aria-hidden="true" />
-                  <div>
-                    <h3>No plugged-in Flow is ready</h3>
-                    <p>Connect a registered destination drive, then refresh this check.</p>
-                  </div>
-                </section>
-              )}
-
-              {preview.data.targets.some((target) => target.warnings.length > 0) ? (
-                <section className="auto-backup-warnings" role="alert">
-                  <h3>Warnings</h3>
-                  <ul>
-                    {preview.data.targets.flatMap((target) =>
-                      target.warnings.map((warning) => (
-                        <li key={`${target.flow_id}-${warning}`}>
-                          <TriangleAlert size={15} aria-hidden="true" />
-                          <span>
-                            <strong>{target.flow_name}</strong>
-                            {warning}
-                          </span>
-                        </li>
-                      )),
-                    )}
-                  </ul>
-                </section>
-              ) : null}
-
-              {preview.data.skipped.length > 0 ? (
-                <section className="auto-backup-section" aria-labelledby="auto-skipped-heading">
-                  <h3 id="auto-skipped-heading">Skipped</h3>
-                  <div className="auto-backup-skips">
-                    {preview.data.skipped.map((item) => (
-                      <article key={`${item.label}-${item.reason}`}>
-                        <strong>{item.label}</strong>
-                        <p>{item.reason}</p>
-                        {item.target ? <small>{item.target}</small> : null}
-                      </article>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-
-              {result ? (
-                <section className={`auto-backup-result auto-backup-result--${result.status}`}>
-                  <div className="auto-backup-result__header">
-                    <div>
-                      <h3>Batch result</h3>
-                      <p>{result.message}</p>
-                    </div>
-                    <StatusBadge tone={result.status === "success" ? "safe" : "needs-backup"}>
-                      {result.status === "success" ? "Complete" : "Review"}
-                    </StatusBadge>
-                  </div>
-                  <div className="auto-backup-list">
-                    {result.flows.map((flow) => (
-                      <AutoResultRow
-                        key={`${flow.flow_id}-${flow.flow_name}`}
-                        result={flow}
-                        target={targetsByFlow.get(flow.flow_id)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-            </div>
-          )}
-
-          <div className="auto-backup-sheet__actions">
+          <footer className="auto-backup-dialog__actions">
             {runAutoBackup.isPending ? (
               <Button
                 type="button"
@@ -337,12 +351,13 @@ export function AutoBackupControl({ variant }: AutoBackupControlProps) {
                 disabled={!canRun}
                 aria-describedby={runDisabledReason ? runDisabledHintId : undefined}
               >
-                <Play size={15} aria-hidden="true" /> Back Up Plugged-In Drives
+                <Play size={15} aria-hidden="true" />
+                {runAutoBackup.isPending ? "Backing Up…" : "Start Backup"}
               </Button>
             </DisabledHint>
-          </div>
-        </SheetContent>
-      </Sheet>
+          </footer>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

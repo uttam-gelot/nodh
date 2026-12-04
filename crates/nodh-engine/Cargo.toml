@@ -16,6 +16,9 @@ nodh-os = { version = "0.1.0", path = "../nodh-os" }
 blake3 = "1.8.2"
 crossbeam-channel = "0.5.15"
 globset = "0.4.16"
+# Local time for daily and weekly schedules. No bundled time zone data: macOS and
+# Linux read /usr/share/zoneinfo, and Windows has no schedule job yet.
+jiff = { version = "1.0.3", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 serde_json = "1.0.151"
 uuid = { version = "1.18.1", features = ["v4"] }
 

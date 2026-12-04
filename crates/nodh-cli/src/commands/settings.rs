@@ -85,6 +85,12 @@ fn set(args: &SettingsSetArgs, config: &Config) -> Result<()> {
         nodh_core::settings::parse_durability(&args.value)?;
     } else if args.key == nodh_core::settings::KEY_VERIFY_ALL_DAYS {
         nodh_core::settings::parse_verify_all_days(&args.value)?;
+    } else if args.key == nodh_core::settings::KEY_BACKUP_SCHEDULE {
+        nodh_core::settings::parse_backup_schedule(&args.value)?;
+    } else if args.key == nodh_core::settings::KEY_SCHEDULE_SKIP_ON_BATTERY {
+        nodh_core::settings::parse_schedule_skip_on_battery(&args.value)?;
+    } else if args.key == nodh_core::settings::KEY_SCHEDULE_CATCH_UP {
+        nodh_core::settings::parse_schedule_catch_up(&args.value)?;
     } else if args.key == nodh_core::settings::KEY_EXCLUDES
         || args.key == nodh_core::settings::KEY_SKIP_GLOBAL_EXCLUDES
     {

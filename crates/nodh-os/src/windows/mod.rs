@@ -16,7 +16,9 @@ mod listing;
 mod meta;
 mod volumes;
 
-use crate::types::{CliInstall, DirListing, DiskSpace, EntryStat, ExtraStat, TimesApplied};
+use crate::types::{
+    CliInstall, DirListing, DiskSpace, EntryStat, ExtraStat, ScheduleJob, TimesApplied,
+};
 use crate::{Platform, common};
 use nodh_core::{NodhError, Result};
 use std::ffi::OsString;
@@ -76,6 +78,10 @@ impl Platform for Os {
     /// Developer Mode or administrator rights; without them the caps probe reports
     /// `symlinks: false` and links go to the sidecar.
     const CLI_INSTALL: CliInstall = CliInstall::UserPath;
+
+    // `nodh.exe` is a console program: a Task Scheduler job that starts it every hour
+    // would open a console window every hour.
+    const SCHEDULE_JOB: bool = false;
 
     fn user_path() -> std::io::Result<Option<String>> {
         env::user_path()
@@ -247,5 +253,33 @@ impl Platform for Os {
 
     fn open_with_default_app(path: &Path) -> std::io::Result<()> {
         dirs::open_with_default_app(path)
+    }
+
+    // Not built yet. `nodh.exe` is a console program, so a Task Scheduler job that
+    // starts it every hour would open a console window on the desktop every hour.
+    fn install_schedule_job(
+        _job: &ScheduleJob,
+        _var: impl Fn(&str) -> Option<OsString>,
+    ) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "scheduled backups are not available on Windows yet",
+        ))
+    }
+
+    fn remove_schedule_job(_var: impl Fn(&str) -> Option<OsString>) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn schedule_job_installed(_var: impl Fn(&str) -> Option<OsString>) -> bool {
+        false
+    }
+
+    fn notify(_title: &str, _body: &str) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn on_battery() -> bool {
+        false
     }
 }

@@ -244,7 +244,7 @@ pub const KEY_VERIFY_ALL_DAYS: &str = "verify_all_days";
 pub const DEFAULT_VERIFY_ALL_DAYS: u32 = 30;
 
 /// The [`KEY_VERIFY_ALL_DAYS`] value that turns the scheduled full verify off.
-pub const VERIFY_ALL_OFF: &str = "off";
+pub const VERIFY_ALL_OFF: &str = OFF;
 
 /// Parses a `verify_all_days` value: a positive number of days, or `off`.
 ///
@@ -255,15 +255,68 @@ pub const VERIFY_ALL_OFF: &str = "off";
 /// Returns [`NodhError::Validation`] for anything else, `0` included: "verify on every
 /// run" is `nodh backup` followed by `nodh verify --all`, said explicitly.
 pub fn parse_verify_all_days(raw: &str) -> Result<Option<u32>> {
-    if raw == VERIFY_ALL_OFF {
+    parse_count_or_off(KEY_VERIFY_ALL_DAYS, "days", raw, u32::MAX)
+}
+
+/// When a flow backs up on its own: see [`crate::backup_schedule`] for the forms.
+///
+/// `nodh schedule run-due` starts a backup of each flow that is due. The operating
+/// system runs that command at the start of each hour (see `nodh schedule install`).
+/// No value at any scope means off: a flow is backed up only when someone asks until a
+/// person turns its schedule on.
+pub const KEY_BACKUP_SCHEDULE: &str = "backup_schedule";
+
+/// Parses a `backup_schedule` value. Returns `None` for `off`.
+///
+/// # Errors
+///
+/// As [`crate::backup_schedule::parse`].
+pub fn parse_backup_schedule(raw: &str) -> Result<Option<crate::backup_schedule::BackupSchedule>> {
+    crate::backup_schedule::parse(raw)
+}
+
+/// Whether a scheduled backup waits while a laptop runs on battery. Default `false`.
+///
+/// A manual backup always runs. Only the hourly job checks this.
+pub const KEY_SCHEDULE_SKIP_ON_BATTERY: &str = "schedule_skip_on_battery";
+
+/// Parses a `schedule_skip_on_battery` value.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] if `raw` is not `"true"` or `"false"`.
+pub fn parse_schedule_skip_on_battery(raw: &str) -> Result<bool> {
+    parse_bool_setting(KEY_SCHEDULE_SKIP_ON_BATTERY, raw)
+}
+
+/// Whether a daily or weekly backup that was missed, because the computer was off or
+/// asleep at its time, runs as soon as the job next starts. Default `true`.
+///
+/// With `false`, a missed backup is skipped and the flow waits for its next time.
+pub const KEY_SCHEDULE_CATCH_UP: &str = "schedule_catch_up";
+
+/// Parses a `schedule_catch_up` value.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] if `raw` is not `"true"` or `"false"`.
+pub fn parse_schedule_catch_up(raw: &str) -> Result<bool> {
+    parse_bool_setting(KEY_SCHEDULE_CATCH_UP, raw)
+}
+
+/// The value that turns off a setting that repeats on an interval.
+const OFF: &str = "off";
+
+/// Parses [`OFF`] as `None`, or a whole number from 1 to `max` as `Some`.
+fn parse_count_or_off(key: &str, unit: &str, raw: &str, max: u32) -> Result<Option<u32>> {
+    if raw == OFF {
         return Ok(None);
     }
     match raw.parse::<u32>() {
-        Ok(days) if days > 0 => Ok(Some(days)),
+        Ok(count) if (1..=max).contains(&count) => Ok(Some(count)),
         _ => Err(NodhError::Validation {
             message: format!(
-                "{KEY_VERIFY_ALL_DAYS} must be a positive whole number of days or \"off\", \
-                 got {raw:?}"
+                "{key} must be a whole number of {unit} from 1 to {max} or \"{OFF}\", got {raw:?}"
             ),
         }),
     }

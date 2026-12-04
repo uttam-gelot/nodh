@@ -42,3 +42,29 @@ export function SegmentedControlItem({
 }: ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Item>) {
   return <ToggleGroupPrimitive.Item {...props} className={cn("segmented__item", className)} />;
 }
+
+type ToggleChipsProps = Omit<
+  ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Root>,
+  "type" | "value" | "defaultValue" | "onValueChange"
+> & {
+  value: string[];
+  onValueChange: (value: string[]) => void;
+};
+
+/**
+ * Several choices out of a few, shown side by side, such as weekdays. Unlike
+ * {@link SegmentedControl}, any number of items can be on, none included.
+ */
+export function ToggleChips({ className, ...props }: ToggleChipsProps) {
+  return (
+    <ToggleGroupPrimitive.Root {...props} type="multiple" className={cn("chips", className)} />
+  );
+}
+
+/** One item of {@link ToggleChips}. Pressed items fill with the primary color. */
+export function ToggleChip({
+  className,
+  ...props
+}: ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Item>) {
+  return <ToggleGroupPrimitive.Item {...props} className={cn("chips__item", className)} />;
+}

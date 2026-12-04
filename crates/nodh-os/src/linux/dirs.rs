@@ -74,6 +74,19 @@ pub fn open_with_default_app(path: &Path) -> std::io::Result<()> {
     crate::unix::status_ok("xdg-open", Command::new("xdg-open").arg(path).status()?)
 }
 
+/// Shows a notification through `notify-send`, which most desktops ship.
+pub fn notify(title: &str, body: &str) -> std::io::Result<()> {
+    crate::unix::status_ok(
+        "notify-send",
+        Command::new("notify-send")
+            .arg("--app-name=nodh")
+            .arg("--")
+            .arg(title)
+            .arg(body)
+            .status()?,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

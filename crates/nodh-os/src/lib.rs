@@ -49,7 +49,8 @@ compile_error!("nodh supports macOS, Linux and Windows.");
 
 pub use common::subdirs;
 pub use types::{
-    CliInstall, DirEntryStat, DirListing, DiskSpace, EntryStat, ExtraStat, TimesApplied,
+    CliInstall, DirEntryStat, DirListing, DiskSpace, EntryStat, ExtraStat, ScheduleJob,
+    TimesApplied,
 };
 
 use nodh_core::Result;
@@ -137,6 +138,10 @@ pub trait Platform {
 
     /// How the desktop app puts its command-line tool on `PATH` on this OS.
     const CLI_INSTALL: CliInstall = CliInstall::Symlink;
+
+    /// Whether [`Platform::install_schedule_job`] works on this OS. False on Windows,
+    /// which has no job yet.
+    const SCHEDULE_JOB: bool = true;
 
     /// The filesystem that stores every metadata field `nodh` records on this OS, for
     /// the advice to reformat a drive that loses some. `None` where none does.
@@ -450,4 +455,47 @@ pub trait Platform {
     ///
     /// Returns an error if the OS could not start an app for `path`.
     fn open_with_default_app(path: &Path) -> std::io::Result<()>;
+
+    /// Registers `job` with the operating system, replacing the job an earlier call
+    /// registered: a launchd agent on macOS, a systemd user timer on Linux.
+    ///
+    /// The job runs once an hour while the user is logged in, and once soon after login
+    /// when a run was missed while the computer was off or asleep. `var` reads the
+    /// environment (`HOME`, `XDG_CONFIG_HOME`) to find where the job's files go.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error from writing the job's files or from the system tool that loads
+    /// them. Returns [`std::io::ErrorKind::Unsupported`] on Windows, which has no job yet.
+    fn install_schedule_job(
+        job: &ScheduleJob,
+        var: impl Fn(&str) -> Option<OsString>,
+    ) -> std::io::Result<()>;
+
+    /// Removes the job [`Platform::install_schedule_job`] registered. Removing a job
+    /// that is not there is not an error.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error from removing the job's files.
+    fn remove_schedule_job(var: impl Fn(&str) -> Option<OsString>) -> std::io::Result<()>;
+
+    /// Whether the job's files are in place.
+    fn schedule_job_installed(var: impl Fn(&str) -> Option<OsString>) -> bool;
+
+    /// Shows a desktop notification, for a scheduled backup that no window reports.
+    ///
+    /// Does nothing on Windows, which has no scheduled job yet.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the notification tool could not start or reported a failure,
+    /// for example on a Linux system without `notify-send`.
+    fn notify(title: &str, body: &str) -> std::io::Result<()>;
+
+    /// Whether the computer runs on battery now, for a schedule that waits for power.
+    ///
+    /// `false` when the answer is unknown, so a check that fails never stops a backup.
+    /// Always `false` on Windows, which has no scheduled job yet.
+    fn on_battery() -> bool;
 }

@@ -138,6 +138,27 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+/* One focus style for every text field: the same 1px border turns a soft teal. No ring
+   and no glow, so focus reads as a quiet hint. A field that wraps its input (search,
+   units) shows it on the wrapper. */
+input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible,
+textarea:focus-visible,
+.form-field__control:focus-within,
+.data-toolbar__search:focus-within,
+.dashboard-search-dialog__input:focus-within,
+.setting-row__input:focus-within {
+  border-color: color-mix(in srgb, var(--focus-ring) 50%, var(--border));
+  outline: 0;
+}
+
+/* An error stays red while the field has focus. */
+input[aria-invalid="true"]:focus-visible,
+textarea[aria-invalid="true"]:focus-visible,
+.form-field__control--error:focus-within,
+.setting-row__input:has(input[aria-invalid="true"]):focus-within {
+  border-color: var(--danger);
+}
+
 button:focus:not(:focus-visible),
 input:focus:not(:focus-visible),
 select:focus:not(:focus-visible),
@@ -589,12 +610,6 @@ a {
   background: var(--input);
 }
 
-.dashboard-search-dialog__input:focus-within {
-  border-color: var(--focus-ring);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .dashboard-search-dialog__input input {
   min-width: 0;
   border: 0;
@@ -1036,43 +1051,72 @@ a {
   line-height: 1.35;
 }
 
-.auto-backup-sheet {
-  width: min(760px, calc(100vw - 32px));
+.dialog__content.auto-backup-dialog {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  width: min(640px, calc(100vw - 48px));
+  max-height: min(720px, calc(100vh - 48px));
+  padding: 0;
   overflow: hidden;
 }
 
-.auto-backup-sheet__header,
-.auto-backup-section__header,
-.auto-backup-result__header {
+.auto-backup-dialog__header {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-5);
+  gap: var(--space-3);
+  padding: 20px 24px 16px;
 }
 
-.auto-backup-sheet__header h2 {
+.auto-backup-dialog__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.auto-backup-dialog__title {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
+
+.auto-backup-dialog__title h2 {
   margin: 0;
-  color: var(--foreground);
-  font-size: 21px;
-  line-height: 1.2;
+  font-size: 18px;
+  line-height: 1.3;
 }
 
-.auto-backup-sheet__header p {
-  max-width: 62ch;
-  margin: var(--space-2) 0 0;
+.auto-backup-dialog__title p {
+  margin: 0;
   color: var(--muted-foreground);
+  font-size: 13px;
   line-height: 1.45;
 }
 
-.auto-backup-sheet__body {
-  display: grid;
+.auto-backup-dialog__body {
+  flex: 1 1 auto;
   min-height: 0;
-  gap: var(--space-5);
   overflow-y: auto;
-  padding-right: 4px;
+  overscroll-behavior: contain;
+  padding: 4px 24px 24px;
+}
+
+.auto-backup-dialog__stack {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.auto-backup-section__header,
+.auto-backup-result__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
 }
 
 .auto-backup-summary {
@@ -1331,11 +1375,12 @@ a {
   font-weight: 700;
 }
 
-.auto-backup-sheet__actions {
+.auto-backup-dialog__actions {
   display: flex;
+  flex: none;
   justify-content: flex-end;
   gap: var(--space-3);
-  padding-top: var(--space-4);
+  padding: var(--space-4) 24px;
   border-top: 1px solid var(--border);
 }
 
@@ -1985,9 +2030,7 @@ a {
   overflow-wrap: anywhere;
 }
 
-.flow-excludes textarea:focus-visible,
-.flow-select-trigger:focus-visible,
-.flow-excludes textarea:focus-visible {
+.flow-select-trigger:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -2286,6 +2329,13 @@ a {
   padding-right: 16px;
 }
 
+/* A line only separates rows: the last row has none, so a section does not end on a
+   line just above its own border. */
+.flow-detail-settings__list > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
 .flow-detail-metrics dt,
 .flow-detail-settings__list dt {
   color: var(--muted-foreground);
@@ -2496,16 +2546,11 @@ a {
   gap: var(--space-2);
   min-height: 32px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--muted-foreground);
   background: var(--input);
   font-size: 13px;
-}
-
-.setting-row__input:focus-within {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 
 .setting-row__input input {
@@ -3554,11 +3599,6 @@ a {
   font: inherit;
 }
 
-.restore-target__field input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .restore-dialog__mode {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -3867,12 +3907,6 @@ a {
 
 .prune-dialog__retention input {
   width: 88px;
-}
-
-.prune-dialog__retention input:focus-visible,
-.prune-confirm input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .prune-dialog__state {
@@ -4248,12 +4282,6 @@ a {
 
 .delete-source-dialog__age input {
   width: 88px;
-}
-
-.delete-source-dialog__age input:focus-visible,
-.delete-source-confirm__typed input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .delete-source-dialog__state {
@@ -5415,10 +5443,6 @@ a {
   transition: border-color var(--motion-fast) ease;
 }
 
-.form-field__control:focus-within {
-  border-color: var(--focus-ring);
-}
-
 .form-field__control--error {
   border-color: var(--danger);
 }
@@ -5562,8 +5586,7 @@ textarea {
   background: rgb(7 16 18 / 52%);
 }
 
-.dialog__content,
-.sheet__content {
+.dialog__content {
   position: fixed;
   z-index: var(--z-dialog);
   border: 1px solid var(--border);
@@ -5629,38 +5652,6 @@ textarea {
 
 .dialog__content[data-state="closed"] {
   animation: dialog-content-out var(--motion-standard) ease-in;
-}
-
-.sheet__content {
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(420px, calc(100vw - 32px));
-  padding: 24px;
-  border-top: 0;
-  border-right: 0;
-  border-bottom: 0;
-  border-radius: var(--radius-panel) 0 0 var(--radius-panel);
-}
-
-@keyframes sheet-in {
-  from {
-    transform: translateX(100%);
-  }
-}
-
-@keyframes sheet-out {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-.sheet__content[data-state="open"] {
-  animation: sheet-in var(--motion-standard) ease-out;
-}
-
-.sheet__content[data-state="closed"] {
-  animation: sheet-out var(--motion-standard) ease-in;
 }
 
 .dialog__header {
@@ -6142,12 +6133,6 @@ textarea {
   background: var(--input);
 }
 
-.data-toolbar__search:focus-within {
-  border-color: var(--focus-ring);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .data-toolbar__search input {
   width: 100%;
   min-width: 0;
@@ -6225,7 +6210,6 @@ textarea {
   color: var(--primary);
 }
 
-.filter-drawer__header,
 .inspector-panel__header {
   display: flex;
   align-items: flex-start;
@@ -6233,38 +6217,17 @@ textarea {
   gap: 16px;
 }
 
-.filter-drawer__header {
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.filter-drawer__header h2,
 .inspector-panel__header h2 {
   margin: 0;
   font-size: 18px;
   line-height: 1.25;
 }
 
-.filter-drawer__header p,
 .inspector-panel__header p {
   max-width: 38ch;
   margin: var(--space-2) 0 0;
   color: var(--muted-foreground);
   font-size: 13px;
-}
-
-.filter-drawer__body {
-  display: grid;
-  gap: var(--space-5);
-  padding: 20px 0;
-}
-
-.filter-drawer__footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
 }
 
 .inspector-panel {
@@ -6306,6 +6269,97 @@ textarea {
   height: 28px;
 }
 
+/* What the Flow is, in one row: each fact is short, so a list would waste height. */
+.flow-detail-section__header p.flow-settings__note {
+  max-width: none;
+}
+
+.flow-settings__facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+}
+
+.flow-settings__facts > div {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 4px;
+}
+
+/* The name field fits in the Name cell, so the other facts stay where they are. */
+.inline-rename--compact .inline-rename__row {
+  min-height: 0;
+  gap: var(--space-1);
+}
+
+.inline-rename--compact .inline-rename__input {
+  height: 28px;
+  padding: 0 var(--space-2);
+  font-size: 13px;
+}
+
+.inline-rename--compact .icon-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.inline-rename__save:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.inline-rename--compact .inline-rename__error {
+  padding-left: calc(var(--space-2) + 1px);
+}
+
+.flow-settings__facts dt {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.flow-settings__facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 24px;
+}
+
+.flow-settings__name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.flow-settings__name-text {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-button.flow-settings__rename {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.icon-button.flow-settings__rename:hover {
+  border-color: var(--border);
+}
+
 /* Edit dialogs: editable fields first, then the fixed facts that need a new item. */
 .edit-dialog__body {
   display: grid;
@@ -6313,39 +6367,11 @@ textarea {
   margin-top: var(--space-4);
 }
 
-.edit-dialog__note,
 .pattern-list__note {
   margin: 0;
   color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.45;
-}
-
-.edit-dialog__fixed {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-}
-
-.edit-dialog__fixed > div {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: var(--space-2);
-  font-size: 13px;
-}
-
-.edit-dialog__fixed dt {
-  color: var(--muted-foreground);
-}
-
-.edit-dialog__fixed dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .pattern-list {
@@ -6814,12 +6840,6 @@ textarea {
   background: var(--input);
   font: inherit;
   font-size: 13px;
-}
-
-.file-filter-menu__fields input:focus {
-  border-color: var(--focus-ring);
-  outline: 2px solid color-mix(in srgb, var(--focus-ring) 22%, transparent);
-  outline-offset: 1px;
 }
 
 .file-filter-menu__field .select__trigger {
@@ -7617,44 +7637,48 @@ textarea {
 .file-inspector {
   display: grid;
   min-width: 0;
-  gap: 16px;
+  gap: var(--space-5);
 }
 
-.file-inspector__status-row {
+/* Right after the note, so the actions sit with the details they act on. */
+.file-inspector__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+}
+
+.file-inspector__details dd.file-inspector__status {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-
-.file-inspector__status-row > span:last-child {
+  gap: var(--space-2);
   color: var(--muted-foreground);
   font-size: 12px;
-  font-weight: 650;
 }
 
+/* The badge sits in a text row here, so it takes the row's height instead of its own. */
+.file-inspector__status .status-badge {
+  min-height: 20px;
+  padding: 0 6px;
+}
+
+/* Label and value side by side, no lines: four short facts read as one block. */
 .file-inspector__details {
   display: grid;
-  gap: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
   margin: 0;
-  border-top: 1px solid var(--border);
+  font-size: 13px;
 }
 
 .file-inspector__details div {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
+  display: contents;
 }
 
 .file-inspector__details dt {
   color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .file-inspector__details dd {
@@ -7665,102 +7689,44 @@ textarea {
   line-height: 1.4;
 }
 
-/* Pinned to the bottom of the inspector, so the actions stay in view however long the
-   details are. */
-.file-inspector__actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: auto;
-  padding: var(--space-3) 0 var(--space-4);
-  border-top: 1px solid var(--border);
-  background: var(--background);
-}
-
-.file-inspector__note,
-.file-inspector__message,
-.file-inspector__error {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px;
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--muted-foreground);
-  background: var(--surface-subtle);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.file-inspector__note svg {
-  margin-top: 1px;
-  color: var(--primary);
+/* A problem reads as part of the facts, in the danger color, not as a banner. */
+.file-inspector__details dd.file-inspector__problem {
+  color: var(--danger);
 }
 
 .file-inspector__section {
   display: grid;
   min-width: 0;
-  gap: var(--space-3);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
+  gap: var(--space-2);
 }
 
-.file-inspector__section--primary {
-  gap: var(--space-3);
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
-  border-radius: var(--radius-panel);
-  background: color-mix(in srgb, var(--primary) 3%, var(--surface));
-}
-
-.file-inspector__section-header {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.file-inspector__section-header h3 {
+.file-inspector__section h3 {
   margin: 0;
-  color: var(--foreground);
-  font-size: 14px;
-  line-height: 1.25;
-}
-
-.file-inspector__section-header span {
   color: var(--muted-foreground);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .file-inspector__tags {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .file-inspector__tag {
   display: inline-flex;
   max-width: 100%;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  gap: 2px;
+  padding: 2px 2px 2px var(--space-2);
   border-radius: 999px;
   color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
   font-size: 12px;
-  font-weight: 750;
-}
-
-.file-inspector__tag > svg {
-  flex: 0 0 auto;
+  font-weight: 650;
 }
 
 .file-inspector__tag > span {
@@ -7785,47 +7751,18 @@ textarea {
 
 .file-inspector__tag button:hover,
 .file-inspector__tag button:focus-visible {
-  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
-.file-inspector__empty-line,
-.file-inspector__field-error {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.file-inspector__field-error,
-.file-inspector__error {
-  color: var(--danger);
-}
-
-.file-inspector__tag-form,
-.file-inspector__note-editor {
+.file-inspector__tag-form {
   display: grid;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2);
-}
-
-.file-inspector__tag-form label,
-.file-inspector__note-editor > span {
-  color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.file-inspector__tag-form > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(70px, auto);
-  gap: 8px;
   align-items: center;
 }
 
 .file-inspector__tag-form input,
-.file-inspector__note-editor textarea {
+.file-inspector__note {
   min-width: 0;
   width: 100%;
   border: 1px solid var(--border);
@@ -7833,31 +7770,33 @@ textarea {
   color: var(--foreground);
   background: var(--surface);
   font: inherit;
+  font-size: 13px;
 }
 
 .file-inspector__tag-form input {
-  height: 34px;
+  /* Matches the small button next to it. */
+  height: 32px;
   padding: 0 var(--space-3);
 }
 
-.file-inspector__note-editor textarea {
+.file-inspector__note {
   resize: vertical;
-  min-height: 92px;
+  min-height: 72px;
   padding: var(--space-2) var(--space-3);
   line-height: 1.45;
-}
-
-.file-inspector__tag-form input:focus,
-.file-inspector__note-editor textarea:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-ring) 24%, transparent);
-  outline: 0;
 }
 
 .file-inspector__note-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
+}
+
+.file-inspector__field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .file-inspector__undo {
@@ -7865,7 +7804,6 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 30px;
   padding: 0;
   border: 0;
   color: var(--primary);
@@ -7875,15 +7813,19 @@ textarea {
   font-weight: 750;
 }
 
+.file-inspector__message,
+.file-inspector__error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .file-inspector__message {
-  border-color: color-mix(in srgb, var(--success) 34%, var(--border));
   color: var(--success);
-  background: color-mix(in srgb, var(--success) 8%, var(--surface));
 }
 
 .file-inspector__error {
-  border-color: color-mix(in srgb, var(--danger) 34%, var(--border));
-  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+  color: var(--danger);
 }
 
 /* 100% / 35% = 286%: the bar's left edge reaches the track's right edge. */
@@ -7912,6 +7854,29 @@ textarea {
   background: color-mix(in srgb, var(--danger) 5%, var(--surface));
 }
 
+.danger-zone__text {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* One row: the warning on the left, the action on the right. */
+.danger-zone--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-4);
+}
+
+.danger-zone--inline .danger-zone__text {
+  gap: 2px;
+}
+
+.danger-zone--inline h2 {
+  font-size: 14px;
+}
+
 .danger-zone h2,
 .danger-zone p {
   margin: 0;
@@ -7934,7 +7899,6 @@ textarea {
 
   .dialog__overlay,
   .dialog__content,
-  .sheet__content,
   .menu__content {
     animation: none;
   }
@@ -8198,7 +8162,8 @@ textarea {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-3);
-  min-height: 36px;
+  /* Rows with and without a Skip button keep one height. */
+  min-height: 42px;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -8229,6 +8194,21 @@ textarea {
   padding-right: var(--space-2);
 }
 
+/* Exclude rules on a Flow: its own rules first, then the global rules it can skip. */
+.exclude-rules__group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.exclude-rules__group h3 {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 /* Changes tab: the Browse layout inside a tab, so the list gets a fixed height to
    scroll in instead of the whole page. */
 /* The Changes tab fills the window like Files. The summary keeps its height and the
@@ -8242,6 +8222,16 @@ textarea {
 }
 .flow-detail-page--changes .changes-preview > * {
   flex: 0 0 auto;
+}
+/* An error is one short message: it keeps its height instead of filling the tab. */
+.flow-detail-page--changes .changes-preview--error {
+  align-self: start;
+}
+
+/* The message takes the free width, so the icon stays next to it and the button at the end. */
+.changes-preview__state > div {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .flow-detail-page--changes .changes-preview > .changes-browser {
   flex: 1 1 0;
@@ -8530,4 +8520,493 @@ textarea {
   .button:active:not(:disabled) {
     transform: none;
   }
+}
+
+/*
+ * Backup schedule. The Flow section shows a summary strip; the dialog edits it as a
+ * sentence: when, the fields that choice needs, the conditions, then the next times.
+ */
+.schedule-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.schedule-summary > div {
+  align-content: start;
+  padding: 0 var(--space-4) 0 0;
+  border-bottom: 0;
+}
+
+.schedule-summary > div:nth-child(4) {
+  grid-column: 1 / -1;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.schedule-summary__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.schedule-summary__value strong {
+  font-weight: 650;
+}
+
+.schedule-summary__loading {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.flow-detail-section .schedule-summary__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.schedule-summary__warning svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.schedule-summary__warning a {
+  color: inherit;
+  font-weight: 650;
+  text-underline-offset: 2px;
+}
+
+.dialog__content.schedule-dialog {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.schedule-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.schedule-form__field {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.schedule-form__label {
+  padding-top: 7px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.schedule-form__control {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Every menu in the form has one width, so the fields line up. */
+.schedule-form__control .select__trigger {
+  width: 240px;
+  max-width: 100%;
+}
+
+.schedule-form__hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.schedule-form__invalid {
+  color: var(--danger);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chips__item {
+  min-width: 46px;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--foreground);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) ease,
+    background var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+.chips__item:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.chips__item[data-state="on"] {
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.chips__item:focus-visible,
+.schedule-form__preset:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.schedule-form__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.schedule-form__preset {
+  padding: 2px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.schedule-form__preset:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+.schedule-form__preset[aria-pressed="true"] {
+  color: var(--primary);
+}
+
+.schedule-form__conditions {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.schedule-form__conditions legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-3);
+  padding: 0;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.schedule-form__check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.schedule-form__check .checkbox {
+  margin-top: 1px;
+}
+
+.schedule-form__check > span {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.schedule-form__check strong {
+  font-weight: 600;
+}
+
+.schedule-form__check > span > span {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.schedule-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.schedule-preview p {
+  margin: 0;
+}
+
+.schedule-preview svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--primary);
+}
+
+.schedule-preview__title {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.schedule-preview__runs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-5);
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.schedule-form__footnote {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chips__item {
+    transition: none;
+  }
+}
+
+.schedule-form .dialog__actions {
+  margin-top: var(--space-1);
+}
+
+/*
+ * Location details: one modal with the facts and the defaults. A fixed height keeps the
+ * window still when the tab changes. Only the body scrolls, so the title and tabs stay.
+ */
+.dialog__content.location-details {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 48px));
+  height: min(720px, calc(100vh - 48px));
+  padding: 0;
+  overflow: hidden;
+}
+
+.location-details__header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 20px 24px 16px;
+}
+
+.location-details__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.location-details__title {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
+
+.location-details__title h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.location-details__title p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+/* As tall as the icon, so the buttons line up with it and with the name field. */
+.location-details__header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 40px;
+  gap: var(--space-2);
+}
+
+.location-details__tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.location-details__tabs .tabs__list {
+  padding: 0 24px;
+}
+
+.location-details__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px 24px;
+}
+
+.location-details__stack {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.location-details__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+  font-size: 13px;
+}
+
+.location-details__facts > div {
+  display: contents;
+}
+
+.location-details__facts dt {
+  color: var(--muted-foreground);
+}
+
+.location-details__facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.location-details__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.location-details__target {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.location-details__section {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.location-details__section h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.location-details__section h4 {
+  margin: var(--space-3) 0 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.location-details__section p,
+.location-details__note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.location-details__report {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+/* Rename in place: the name field takes the spot where the name shows. */
+.inline-rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+.inline-rename__row {
+  display: flex;
+  /* Save and Cancel are icons, here and in a row of facts, so both places look the same. */
+  align-items: center;
+  min-height: 40px;
+  gap: var(--space-2);
+}
+
+.inline-rename__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  background: var(--input);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.inline-rename__input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* Starts where the text in the field starts. */
+.inline-rename__hint,
+.inline-rename__error {
+  margin: 0;
+  padding-left: calc(var(--space-3) + 1px);
+  font-size: 12px;
+}
+
+.inline-rename__hint {
+  color: var(--muted-foreground);
+}
+
+.inline-rename__error {
+  color: var(--danger);
+}
+
+/* A secondary action in the brand color: lighter than a filled button, so the status
+   stays the main thing in its row. */
+.location-details__check:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border-strong));
+  color: var(--primary);
+}
+
+.location-details__check:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }

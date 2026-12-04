@@ -58,6 +58,15 @@ import {
   type StaleRunSweep,
 } from "@/schemas/flow-runs";
 import { cliInstallStatusSchema, type CliInstallStatus } from "@/schemas/cli-install";
+import {
+  backupScheduleSettingsSchema,
+  globalBackupScheduleSchema,
+  scheduleJobStatusSchema,
+  type BackupScheduleSettings,
+  type GlobalBackupSchedule,
+  type ScheduleConditions,
+  type ScheduleJobStatus,
+} from "@/schemas/backup-schedule";
 import { platformSchema, type Platform } from "@/schemas/platform";
 import { invokeCommand } from "@/lib/tauri/command";
 import { z } from "zod";
@@ -408,6 +417,38 @@ export function unsetVerifyAllDays(scope: PruneDaysScope, id: number | null): Pr
   }).then(() => undefined);
 }
 
+export function getBackupScheduleSettings(flowId: number): Promise<BackupScheduleSettings> {
+  return invokeCommand("get_backup_schedule_settings", backupScheduleSettingsSchema, {
+    input: { flow_id: flowId },
+  });
+}
+
+/**
+ * Saves a schedule and its conditions at one scope. `value` is `backup_schedule` text,
+ * such as `"daily:21"` or `"off"`.
+ */
+export function saveBackupSchedule(
+  scope: PruneDaysScope,
+  id: number | null,
+  value: string,
+  conditions: ScheduleConditions,
+): Promise<void> {
+  return invokeCommand("set_backup_schedule", z.unknown(), {
+    input: { scope, id, value, conditions },
+  }).then(() => undefined);
+}
+
+/** Clears the schedule and its conditions at one scope, so it follows the wider one. */
+export function unsetBackupSchedule(scope: PruneDaysScope, id: number | null): Promise<void> {
+  return invokeCommand("unset_backup_schedule", z.unknown(), {
+    input: { scope, id },
+  }).then(() => undefined);
+}
+
+export function getGlobalBackupSchedule(): Promise<GlobalBackupSchedule> {
+  return invokeCommand("get_global_backup_schedule", globalBackupScheduleSchema);
+}
+
 export function getStopBehaviorSettings(flowId: number): Promise<StopBehaviorSettings> {
   return invokeCommand("get_stop_behavior_settings", stopBehaviorSettingsSchema, {
     input: { flow_id: flowId },
@@ -542,6 +583,21 @@ export function getPlatform(): Promise<Platform> {
 }
 
 /** Where the bundled `nodh` command-line tool is: linked onto `PATH`, or not. */
+/** Whether the hourly job that runs scheduled backups is in place. */
+export function getScheduleJobStatus(): Promise<ScheduleJobStatus> {
+  return invokeCommand("get_schedule_job_status", scheduleJobStatusSchema);
+}
+
+/** Adds the hourly job. Returns the new status. */
+export function installScheduleJob(): Promise<ScheduleJobStatus> {
+  return invokeCommand("install_schedule_job", scheduleJobStatusSchema);
+}
+
+/** Removes the hourly job. Flow schedules stay. Returns the new status. */
+export function removeScheduleJob(): Promise<ScheduleJobStatus> {
+  return invokeCommand("remove_schedule_job", scheduleJobStatusSchema);
+}
+
 export function getCliInstallStatus(): Promise<CliInstallStatus> {
   return invokeCommand("get_cli_install_status", cliInstallStatusSchema);
 }

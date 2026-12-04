@@ -26,6 +26,13 @@ import {
   getLocationStopBehavior,
   getPruneDaysSettings,
   getVerifyAllSettings,
+  getBackupScheduleSettings,
+  getScheduleJobStatus,
+  installScheduleJob,
+  removeScheduleJob,
+  getGlobalBackupSchedule,
+  saveBackupSchedule,
+  unsetBackupSchedule,
   getStopBehaviorSettings,
   initializeCatalog,
   listFlowRuns,
@@ -88,6 +95,7 @@ import {
 import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 import type { PrunePreview } from "@/schemas/backup-operation";
+import type { ScheduleConditions } from "@/schemas/backup-schedule";
 
 export function useAppBootstrap() {
   return useQuery({
@@ -1067,6 +1075,82 @@ export function useUnsetVerifyAllDays() {
     mutationFn: ({ scope, id }: { scope: PruneDaysScope; id: number | null }) =>
       unsetVerifyAllDays(scope, id),
     onSuccess: () => invalidateAllVerifyAllQueries(queryClient),
+  });
+}
+
+/** One Flow's backup schedule and when it runs next. */
+export function useBackupScheduleSettings(flowId: number) {
+  return useQuery({
+    queryKey: ["flows", flowId, "backup-schedule"],
+    queryFn: () => getBackupScheduleSettings(flowId),
+    staleTime: 10_000,
+  });
+}
+
+/** Mirrors {@link invalidateAllPruneDaysQueries}: a global edit can move every Flow. */
+function invalidateAllBackupScheduleQueries(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({
+    predicate: (query) => query.queryKey.includes("backup-schedule"),
+  });
+}
+
+/** Saves a schedule and its conditions together at one scope. */
+export function useSaveBackupSchedule() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      scope,
+      id,
+      value,
+      conditions,
+    }: {
+      scope: PruneDaysScope;
+      id: number | null;
+      value: string;
+      conditions: ScheduleConditions;
+    }) => saveBackupSchedule(scope, id, value, conditions),
+    onSuccess: () => invalidateAllBackupScheduleQueries(queryClient),
+  });
+}
+
+export function useUnsetBackupSchedule() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ scope, id }: { scope: PruneDaysScope; id: number | null }) =>
+      unsetBackupSchedule(scope, id),
+    onSuccess: () => invalidateAllBackupScheduleQueries(queryClient),
+  });
+}
+
+/** The global default schedule and its conditions. */
+export function useGlobalBackupSchedule() {
+  return useQuery({
+    queryKey: ["settings", "backup-schedule"],
+    queryFn: () => getGlobalBackupSchedule(),
+    staleTime: 10_000,
+  });
+}
+
+const scheduleJobKey = ["settings", "schedule-job"] as const;
+
+/** Whether the hourly job that runs scheduled backups is in place. */
+export function useScheduleJobStatus() {
+  return useQuery({
+    queryKey: scheduleJobKey,
+    queryFn: () => getScheduleJobStatus(),
+    staleTime: 10_000,
+  });
+}
+
+/**
+ * Adds or removes the hourly job. The native command returns the new status, so the
+ * cache takes it directly and no refetch is needed.
+ */
+export function useSetScheduleJobOn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => (on ? installScheduleJob() : removeScheduleJob()),
+    onSuccess: (status) => queryClient.setQueryData(scheduleJobKey, status),
   });
 }
 

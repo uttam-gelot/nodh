@@ -719,6 +719,59 @@ pub struct SetVerifyAllDaysRequest {
     pub value: String,
 }
 
+/// `backup_schedule` at each scope, the schedule that applies, and when this Flow runs
+/// next. Overrides are the stored text, such as `"daily:21"` or `"off"`.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct BackupScheduleSettings {
+    pub flow_override: Option<String>,
+    pub location_override: Option<String>,
+    pub global_value: Option<String>,
+    /// The canonical text of the schedule that applies, or `None` when it is off.
+    pub effective: Option<String>,
+    /// "flow" | "location" | "global" | "default".
+    pub effective_source: String,
+    /// RFC 3339 start time of the last backup attempt, if any.
+    pub last_attempt_at: Option<String>,
+    /// RFC 3339 time the next scheduled backup is due, or `None` when off.
+    pub next_due_at: Option<String>,
+    /// Whether the source and destination are there now.
+    pub present: bool,
+    /// The conditions this Flow's scheduled backups check, resolved the same way.
+    pub conditions: ScheduleConditions,
+    /// The conditions without the Flow's own values: what "use the default" gives.
+    pub inherited_conditions: ScheduleConditions,
+}
+
+/// Request payload for saving a schedule and its conditions at one scope.
+#[derive(Debug, serde::Deserialize)]
+pub struct SetBackupScheduleRequest {
+    /// "global", "location", or "flow".
+    pub scope: String,
+    /// The Flow or Location id the scope refers to. Ignored when `scope` is "global".
+    pub id: Option<i64>,
+    /// Any `backup_schedule` form, such as `"weekly:mon,thu:21"`, or `"off"`.
+    pub value: String,
+    /// Stored at the same scope, so a schedule and its conditions always change together.
+    pub conditions: ScheduleConditions,
+}
+
+/// The global default schedule and its conditions, for Flows that set neither.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct GlobalBackupSchedule {
+    /// The canonical stored text, or `None` when no default is set (off).
+    pub value: Option<String>,
+    pub conditions: ScheduleConditions,
+}
+
+/// The conditions a scheduled backup checks before it starts.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct ScheduleConditions {
+    /// Wait while the computer runs on battery.
+    pub skip_on_battery: bool,
+    /// Run a missed daily or weekly backup as soon as the computer is back on.
+    pub catch_up: bool,
+}
+
 /// Request payload for reading `stop_behavior` at every scope reachable from one Flow.
 #[derive(Debug, Clone, Copy, serde::Deserialize)]
 pub struct GetStopBehaviorSettingsRequest {

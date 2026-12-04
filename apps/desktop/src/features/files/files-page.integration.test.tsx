@@ -285,6 +285,22 @@ describe("FilesPage", () => {
     );
     expect(screen.getByText("Keep for accountant")).toBeTruthy();
     expect(screen.getAllByText("important").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText("/Volumes/Travel Drive/data/Photo Archive/2026/report.pdf"),
+    ).toBeTruthy();
+    expect(screen.getByText("Flow", { selector: "dt" })).toBeTruthy();
+    expect(screen.queryByText(/Metadata stored in index|Full metadata/)).toBeNull();
+  });
+
+  it("shows Save note only after the note changes", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: /report.pdf/ }));
+    expect(screen.queryByRole("button", { name: "Save note" })).toBeNull();
+
+    await user.type(screen.getByRole("textbox", { name: "Note" }), " soon");
+    expect(screen.getByRole("button", { name: "Save note" })).toBeEnabled();
   });
 
   it("keeps duplicate tags from being submitted", async () => {

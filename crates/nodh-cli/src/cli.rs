@@ -222,6 +222,16 @@ pub enum Commands {
     Settings(SettingsCmd),
     /// Run a flow, resuming if a previous run stopped
     Backup(BackupArgs),
+    /// Show and run scheduled backups
+    ///
+    /// A flow's schedule is the `backup_schedule` setting, set at flow, location or
+    /// global scope with `nodh settings set backup_schedule <VALUE>`. VALUE is `off`,
+    /// `every:<hours>`, `daily:<hour>`, `weekly:<days>:<hour>` such as
+    /// `weekly:mon,thu:21`, or `connect:<hours>` (when the drive is connected, at most
+    /// once in that many hours). `schedule_skip_on_battery` and `schedule_catch_up` are
+    /// `true` or `false`.
+    #[command(subcommand)]
+    Schedule(ScheduleCmd),
     /// Show the last run, what is left, and whether the backup is stale
     Status(StatusArgs),
     /// Re-read the destination and confirm every file matches the index
@@ -421,6 +431,12 @@ impl Commands {
                 SettingsCmd::Ls(_) => "settings ls",
             },
             Self::Backup(_) => "backup",
+            Self::Schedule(sub) => match sub {
+                ScheduleCmd::Show(_) => "schedule show",
+                ScheduleCmd::RunDue => "schedule run-due",
+                ScheduleCmd::Install(_) => "schedule install",
+                ScheduleCmd::Uninstall => "schedule uninstall",
+            },
             Self::Status(_) => "status",
             Self::Verify(_) => "verify",
             Self::Restore(_) => "restore",
@@ -578,6 +594,41 @@ pub struct FlowRefArgs {
 /// Arguments for a listing command.
 #[derive(Debug, Args)]
 pub struct ListArgs {
+    /// Output format
+    #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
+    pub format: OutputFormat,
+}
+
+/// `nodh schedule` subcommands.
+#[derive(Debug, Subcommand)]
+pub enum ScheduleCmd {
+    /// Show each flow's schedule, its last backup, and when the next one is due
+    Show(ScheduleShowArgs),
+    /// Back up every flow that is due and whose drives are plugged in
+    ///
+    /// The job the operating system starts once an hour runs this command. A due flow
+    /// whose source or destination is not there now is skipped until the next check.
+    RunDue,
+    /// Add the hourly job that runs `nodh schedule run-due` to the operating system
+    ///
+    /// A launchd agent on macOS, a systemd user timer on Linux. Run it again after
+    /// moving the nodh program. The job uses the same catalog as this command.
+    Install(ScheduleInstallArgs),
+    /// Remove the hourly job; flow schedules stay as they are
+    Uninstall,
+}
+
+/// Arguments for `nodh schedule install`.
+#[derive(Debug, Args)]
+pub struct ScheduleInstallArgs {
+    /// The nodh program the job starts; defaults to this one
+    #[arg(long, value_name = "PATH")]
+    pub exe: Option<PathBuf>,
+}
+
+/// Arguments for `nodh schedule show`.
+#[derive(Debug, Args)]
+pub struct ScheduleShowArgs {
     /// Output format
     #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
     pub format: OutputFormat,
@@ -906,6 +957,30 @@ mod tests {
         // Catches duplicate short flags, bad `conflicts_with` targets and unreachable
         // defaults at test time rather than on a user's first run.
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn schedule_has_show_and_run_due() {
+        let cli = Cli::try_parse_from(["nodh", "schedule", "run-due"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Commands::Schedule(ScheduleCmd::RunDue)
+        ));
+
+        let cli = Cli::try_parse_from(["nodh", "schedule", "show", "--format", "json"]).unwrap();
+        let Commands::Schedule(ScheduleCmd::Show(args)) = &cli.command else {
+            panic!("expected schedule show, got {:?}", cli.command);
+        };
+        assert!(matches!(args.format, OutputFormat::Json));
+
+        let cli =
+            Cli::try_parse_from(["nodh", "schedule", "install", "--exe", "/opt/nodh"]).unwrap();
+        let Commands::Schedule(ScheduleCmd::Install(args)) = &cli.command else {
+            panic!("expected schedule install, got {:?}", cli.command);
+        };
+        assert_eq!(args.exe.as_deref(), Some(std::path::Path::new("/opt/nodh")));
+
+        assert!(Cli::try_parse_from(["nodh", "schedule"]).is_err());
     }
 
     #[test]

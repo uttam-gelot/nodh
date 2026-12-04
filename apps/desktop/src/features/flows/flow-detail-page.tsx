@@ -76,8 +76,9 @@ import {
   WRITERS_LABEL,
   formatWriters,
 } from "@/lib/advanced-backup-options";
-import { GlobalExcludeSkips } from "@/features/excludes/global-exclude-skips";
-import { EditFlowDialog } from "@/features/flows/edit-flow-dialog";
+import { BackupScheduleSection } from "@/features/flows/backup-schedule-section";
+import { FlowSettingsSection } from "@/features/flows/flow-settings-section";
+import { FlowExcludesSection } from "@/features/flows/flow-excludes-section";
 import { ChoiceSetting, NumberSetting, formatDays } from "@/features/settings/inheritable-setting";
 import type { PruneRunResult } from "@/schemas/backup-operation";
 import type { FlowRunSummary } from "@/schemas/flow-runs";
@@ -1152,48 +1153,11 @@ function SettingsTab({
 }) {
   return (
     <div className="flow-detail-settings">
-      <section className="flow-detail-section" aria-labelledby="flow-settings-heading">
-        <div className="flow-detail-section__header">
-          <div>
-            <h2 id="flow-settings-heading">Flow settings</h2>
-            <p>Stored with this Flow. Use Edit to change the name or the exclude list.</p>
-          </div>
-          <EditFlowDialog flow={flow} />
-        </div>
-        <dl className="flow-detail-settings__list">
-          <div>
-            <dt>Destination folder</dt>
-            <dd>{flow.destination_prefix}</dd>
-          </div>
-          <div>
-            <dt>Always exclude for this Flow</dt>
-            <dd>
-              {flow.excludes.length ? (
-                <ul>
-                  {flow.excludes.map((exclude) => (
-                    <li key={exclude}>{exclude}</li>
-                  ))}
-                </ul>
-              ) : (
-                "No rules"
-              )}
-            </dd>
-          </div>
-        </dl>
-      </section>
+      <FlowSettingsSection flow={flow} />
 
-      <section className="flow-detail-section" aria-labelledby="flow-global-skips-heading">
-        <div className="flow-detail-section__header">
-          <div>
-            <h2 id="flow-global-skips-heading">Global exclude rules</h2>
-            <p>Rules from Settings that apply to every Flow. Skip a rule to back up those paths.</p>
-          </div>
-        </div>
-        <GlobalExcludeSkips
-          target={{ scope: "flow", id: flow.id }}
-          source={{ id: flow.source.id, name: flow.source.name }}
-        />
-      </section>
+      <FlowExcludesSection flow={flow} />
+
+      <BackupScheduleSection flow={flow} />
 
       <section className="flow-detail-section" aria-labelledby="flow-effective-heading">
         <h2 id="flow-effective-heading">Effective values</h2>
@@ -1215,8 +1179,8 @@ function SettingsTab({
               diverged.
             </p>
           </div>
+          <AdvancedRepairControl onOpen={onOpenAdvancedRepair} />
         </div>
-        <AdvancedRepairControl onOpen={onOpenAdvancedRepair} />
       </section>
 
       <DangerZone
@@ -1286,7 +1250,6 @@ function FlowDetailContent({ flow }: { flow: FlowSummary }) {
         action={
           <div className="flow-detail-actions">
             <FlowHeaderStatus flow={flow} />
-            <EditFlowDialog flow={flow} />
             <BackupRunControl flow={flow} surface="detail" showInlineStatus={false} />
             <ActionMenu
               onCheckChanges={() => setActiveTab("changes")}

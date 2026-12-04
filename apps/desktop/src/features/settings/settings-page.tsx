@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { PageHeader } from "@/app/page-shell";
 import {
@@ -29,6 +29,10 @@ import {
 } from "@/lib/advanced-backup-options";
 import { AiAssistantsSettings } from "@/features/settings/ai-assistants";
 import { CommandLineToolSetting } from "@/features/settings/command-line-tool";
+import {
+  DefaultScheduleSetting,
+  ScheduledBackupsSetting,
+} from "@/features/settings/scheduled-backups";
 import { ThemePicker } from "@/features/settings/theme-picker";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
@@ -237,6 +241,8 @@ function BackupsTab() {
       </h2>
       <ScopeNote />
       <dl className="flow-detail-settings__list">
+        <ScheduledBackupsSetting />
+        <DefaultScheduleSetting />
         <GlobalPruneDaysControl />
         <GlobalAdvancedBackupControls />
       </dl>
@@ -374,7 +380,9 @@ function S3CredentialsTab() {
 }
 
 export function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<SettingsTab>("general");
+  // A link such as "Settings › Backups" opens the tab it names.
+  const linkedTab = (useLocation().state as { tab?: SettingsTab } | null)?.tab;
+  const [activeTab, setActiveTab] = useState<SettingsTab>(linkedTab ?? "general");
 
   return (
     <main className="page" id="main-content">

@@ -54,6 +54,8 @@ let flows: FlowSummary[] = [flow];
 let runs: FlowRunSummary[] = [];
 const forgetFlow = vi.hoisted(() => vi.fn());
 const setVerifyAllDays = vi.hoisted(() => vi.fn());
+const setBackupSchedule = vi.hoisted(() => vi.fn());
+let scheduleJobState: "unavailable" | "off" | "on" = "on";
 const updateFlow = vi.hoisted(() => vi.fn());
 let activeOperation: BackupProgress | undefined;
 const runBackup = vi.fn();
@@ -108,6 +110,10 @@ const changesPreview: CheckChangesPreview = {
   ],
 };
 
+vi.mock("@/components/ui/select", async () => ({
+  Select: (await import("../../../test/fixtures/native-select")).NativeSelect,
+}));
+
 vi.mock("@/app/queries", () => ({
   useFlowRuns: () => ({
     data: runs,
@@ -121,7 +127,13 @@ vi.mock("@/app/queries", () => ({
   useSetSkippedGlobalExcludes: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useOpenFileInDestination: () => ({ mutate: vi.fn() }),
   useNameCheck: () => ({ isFetching: false, isError: false, error: null }),
-  useUpdateFlow: () => ({ mutate: updateFlow, isPending: false, isError: false, error: null }),
+  useUpdateFlow: () => ({
+    mutate: updateFlow,
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
   useFlows: () => ({
     data: flows,
     isPending: false,
@@ -272,6 +284,39 @@ vi.mock("@/app/queries", () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   }),
+  useBackupScheduleSettings: () => ({
+    data: {
+      flow_override: "every:6",
+      location_override: null,
+      global_value: null,
+      effective: "every:6",
+      effective_source: "flow",
+      last_attempt_at: null,
+      next_due_at: "2000-01-01T00:00:00Z",
+      present: false,
+      conditions: { skip_on_battery: false, catch_up: true },
+      inherited_conditions: { skip_on_battery: false, catch_up: true },
+    },
+    isPending: false,
+    isError: false,
+  }),
+  useScheduleJobStatus: () => ({
+    data: { state: scheduleJobState },
+    isPending: false,
+    isError: false,
+  }),
+  useSaveBackupSchedule: () => ({
+    mutate: setBackupSchedule,
+    reset: vi.fn(),
+    isPending: false,
+    error: null,
+  }),
+  useUnsetBackupSchedule: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    error: null,
+  }),
   useStopBehaviorSettings: () => ({
     data: {
       flow_override: null,
@@ -394,6 +439,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 
 afterEach(() => {
   cleanup();
+  scheduleJobState = "on";
+  setBackupSchedule.mockReset();
   flows = [flow];
   runs = [];
   runBackup.mockReset();
@@ -667,6 +714,41 @@ describe("FlowDetailPage", () => {
     expect(setVerifyAllDays).toHaveBeenCalledWith({ scope: "flow", id: 7, value: "off" });
   });
 
+  it("shows the backup schedule section on the Settings tab and can turn it off", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+
+    const section = screen.getByRole("region", { name: "Schedule" });
+    expect(within(section).getByText("Every 6 hours")).toBeTruthy();
+    expect(within(section).getByText(/Waiting for the source and the backup drive/)).toBeTruthy();
+
+    await user.click(within(section).getByRole("button", { name: "Change schedule" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Back up" }), "Manually");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(setBackupSchedule).toHaveBeenCalledWith(
+      {
+        scope: "flow",
+        id: 7,
+        value: "off",
+        conditions: { skip_on_battery: false, catch_up: true },
+      },
+      expect.anything(),
+    );
+  });
+
+  it("says nothing runs the schedule while scheduled backups are off in Settings", async () => {
+    scheduleJobState = "off";
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+
+    const section = screen.getByRole("region", { name: "Schedule" });
+    expect(within(section).getByRole("note")).toHaveTextContent(/Scheduled backups are off/);
+  });
+
   it("opens the Clean Up Old Deleted Files dialog from the Danger Zone", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -778,27 +860,54 @@ describe("FlowDetailPage", () => {
     expect(screen.getByRole("link", { name: /Back to Flows/ })).toHaveAttribute("href", "/flows");
   });
 
-  it("edits the Flow name and exclude list in one save", async () => {
+  it("renames the Flow in place, without a window", async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
-    expect(within(dialog).getByText("nightly", { exact: false })).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    const section = screen.getByRole("region", { name: "Flow settings" });
+    await user.click(within(section).getByRole("button", { name: /^Rename / }));
+    expect(screen.queryByRole("dialog")).toBeNull();
 
-    const name = within(dialog).getByRole("textbox", { name: "Name" });
+    const name = within(section).getByRole("textbox", { name: "Name" });
     await user.clear(name);
     await user.type(name, "nightly photos");
-    await user.click(within(dialog).getByRole("button", { name: "Remove *.tmp" }));
-    await user.type(within(dialog).getByRole("textbox", { name: "Add a pattern" }), "*.log{Enter}");
-    expect(within(dialog).getByText("*.log")).toBeTruthy();
-
-    const save = within(dialog).getByRole("button", { name: "Save" });
+    const save = within(section).getByRole("button", { name: "Save" });
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
 
     expect(updateFlow).toHaveBeenCalledWith(
-      { flowId: 7, name: "nightly photos", excludes: ["node_modules/**", "*.log"] },
+      { flowId: 7, name: "nightly photos" },
+      expect.anything(),
+    );
+  });
+
+  it("shows the Flow's own and the global exclude rules in one section", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+
+    const section = screen.getByRole("region", { name: "Exclude rules" });
+    const own = within(section).getByRole("list", { name: "This Flow's exclude rules" });
+    expect(within(own).getByText("node_modules/**")).toBeTruthy();
+    const global = within(section).getByRole("list", { name: "Global exclude rules" });
+    expect(within(global).getByText("*.log")).toBeTruthy();
+  });
+
+  it("edits the Flow's own exclude rules", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Edit rules" }));
+    const dialog = screen.getByRole("dialog", { name: "Exclude rules" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove *.tmp" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Add a pattern" }), "*.log{Enter}");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(updateFlow).toHaveBeenCalledWith(
+      { flowId: 7, excludes: ["node_modules/**", "*.log"] },
       expect.anything(),
     );
   });
@@ -807,26 +916,12 @@ describe("FlowDetailPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Edit rules" }));
+    const dialog = screen.getByRole("dialog", { name: "Exclude rules" });
     await user.type(within(dialog).getByRole("textbox", { name: "Add a pattern" }), "*.tmp");
 
     expect(within(dialog).getByText('"*.tmp" is already in the list.')).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
-  });
-
-  it("sends only the changed field", async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit Flow" });
-    await user.click(within(dialog).getByRole("button", { name: "Remove node_modules/**" }));
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-
-    expect(updateFlow).toHaveBeenCalledWith(
-      { flowId: 7, name: undefined, excludes: ["*.tmp"] },
-      expect.anything(),
-    );
   });
 });

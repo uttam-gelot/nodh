@@ -14,3 +14,12 @@ if (!Element.prototype.scrollIntoView) {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+// Radix measures some controls, such as the checkbox, with ResizeObserver. jsdom has none.
+if (!globalThis.ResizeObserver) {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}

@@ -141,13 +141,13 @@ pub enum NodhError {
         total: usize,
     },
 
-    /// `nodh backup --auto` finished with some flows failed.
+    /// `nodh backup --auto` or `nodh schedule run-due` finished with some flows failed.
     ///
     /// Distinct from [`NodhError::PartialRun`], which counts files within one flow — this
-    /// counts flows within one `--auto` batch. A batch where every failure was a busy
+    /// counts flows within one batch. A batch where every failure was a busy
     /// flow being skipped is not this: only flows that actually errored count toward
     /// `failed`.
-    #[error("{failed} of {total} flows failed during the auto run")]
+    #[error("{failed} of {total} flows failed")]
     AutoRunPartial {
         /// How many flows failed.
         failed: usize,
@@ -231,6 +231,17 @@ pub enum NodhError {
         source: BoxedCause,
     },
 
+    /// The hourly job that runs scheduled backups could not be added to or removed from
+    /// the operating system.
+    #[error("cannot {op} the scheduled backup job")]
+    ScheduleJob {
+        /// What was asked: `"install"` or `"remove"`.
+        op: &'static str,
+        /// The error from writing the job's files or from the system tool.
+        #[source]
+        source: std::io::Error,
+    },
+
     /// A command exists in the CLI surface but its implementation is a later milestone.
     #[error("`nodh {command}` is not implemented yet (planned for {milestone})")]
     NotImplemented {
@@ -239,6 +250,17 @@ pub enum NodhError {
         /// The milestone from `PLAN.md` Part 6 that will deliver it, e.g. `"M1"`.
         milestone: &'static str,
     },
+}
+
+/// What to tell the user when the hourly scheduled-backup job cannot be changed.
+fn schedule_job_message(op: &str, source: &std::io::Error) -> String {
+    if source.kind() == std::io::ErrorKind::Unsupported {
+        "Scheduled backups are not available on this operating system yet. Run \
+         `nodh schedule run-due` from a task you set up yourself."
+            .to_owned()
+    } else {
+        format!("nodh could not {op} the hourly job that runs scheduled backups: {source}.")
+    }
 }
 
 /// The user-facing sentence for a [`NodhError::Source`].
@@ -397,7 +419,7 @@ impl NodhError {
                  to finish, or stop it with Ctrl-C."
             ),
             Self::AutoRunPartial { failed, total } => format!(
-                "{failed} of {total} flows failed during the auto run. The rest finished \
+                "{failed} of {total} flows failed. The rest finished \
                  successfully: see the log above for which ones failed."
             ),
             Self::IndexDiverged {
@@ -435,6 +457,7 @@ impl NodhError {
             Self::NotImplemented { command, milestone } => {
                 format!("`nodh {command}` isn't built yet. It's planned for milestone {milestone}.")
             }
+            Self::ScheduleJob { op, source } => schedule_job_message(op, source),
         }
     }
 
@@ -461,6 +484,7 @@ impl NodhError {
             Self::NotImplemented { .. } => 7,
             Self::Interrupted { .. } => 8,
             Self::Protocol { .. } => 9,
+            Self::ScheduleJob { .. } => 10,
         }
     }
 }
@@ -607,6 +631,22 @@ mod tests {
         for (err, want) in cases {
             assert_eq!(err.exit_code(), want, "wrong exit code for {err:?}");
         }
+    }
+
+    #[test]
+    fn a_schedule_job_failure_has_its_own_exit_code_and_says_what_failed() {
+        let err = NodhError::ScheduleJob {
+            op: "install",
+            source: IoError::other("launchctl bootstrap exited with exit status: 5"),
+        };
+        assert_eq!(err.exit_code(), 10);
+        assert!(err.user_message().contains("could not install"), "{err}");
+
+        let err = NodhError::ScheduleJob {
+            op: "install",
+            source: IoError::from(ErrorKind::Unsupported),
+        };
+        assert!(err.user_message().contains("not available"), "{err}");
     }
 
     #[test]

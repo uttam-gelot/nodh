@@ -6,7 +6,7 @@
 use crate::cli::{GlobalArgs, OutputFormat, StatusArgs};
 use crate::config::Config;
 use crate::logger;
-use crate::output::{format_for, human_bytes, json_string, write_table};
+use crate::output::{format_for, human_bytes, humanise, json_string, write_table};
 use nodh_core::Result;
 use nodh_engine::status::{self, Status};
 use std::io::Write;
@@ -123,44 +123,5 @@ fn write_json(out: &mut impl Write, statuses: &[Status]) {
             s.bytes,
         )
         .ok();
-    }
-}
-
-/// Renders a duration the way someone reads it aloud.
-fn humanise(secs: u64) -> String {
-    const MINUTE: u64 = 60;
-    const HOUR: u64 = 60 * MINUTE;
-    const DAY: u64 = 24 * HOUR;
-
-    match secs {
-        s if s < MINUTE => "moments".to_owned(),
-        s if s < HOUR => plural(s / MINUTE, "minute"),
-        s if s < DAY => plural(s / HOUR, "hour"),
-        s => plural(s / DAY, "day"),
-    }
-}
-
-/// `1 day` but `2 days`.
-fn plural(n: u64, unit: &str) -> String {
-    if n == 1 {
-        format!("1 {unit}")
-    } else {
-        format!("{n} {unit}s")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn durations_read_the_way_someone_says_them() {
-        assert_eq!(humanise(5), "moments");
-        assert_eq!(humanise(60), "1 minute");
-        assert_eq!(humanise(180), "3 minutes");
-        assert_eq!(humanise(3_600), "1 hour");
-        assert_eq!(humanise(7_200), "2 hours");
-        assert_eq!(humanise(86_400), "1 day");
-        assert_eq!(humanise(9 * 86_400), "9 days");
     }
 }
