@@ -79,6 +79,10 @@ impl Platform for Os {
     /// `symlinks: false` and links go to the sidecar.
     const CLI_INSTALL: CliInstall = CliInstall::UserPath;
 
+    // `nodh.exe` is a console program: a Task Scheduler job that starts it every hour
+    // would open a console window every hour.
+    const SCHEDULE_JOB: bool = false;
+
     fn user_path() -> std::io::Result<Option<String>> {
         env::user_path()
     }

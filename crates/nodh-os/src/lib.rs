@@ -139,6 +139,10 @@ pub trait Platform {
     /// How the desktop app puts its command-line tool on `PATH` on this OS.
     const CLI_INSTALL: CliInstall = CliInstall::Symlink;
 
+    /// Whether [`Platform::install_schedule_job`] works on this OS. False on Windows,
+    /// which has no job yet.
+    const SCHEDULE_JOB: bool = true;
+
     /// The filesystem that stores every metadata field `nodh` records on this OS, for
     /// the advice to reformat a drive that loses some. `None` where none does.
     const NATIVE_FS: Option<&'static str> = None;
