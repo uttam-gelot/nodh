@@ -274,4 +274,8 @@ impl Platform for Os {
     fn schedule_job_installed(_var: impl Fn(&str) -> Option<OsString>) -> bool {
         false
     }
+
+    fn notify(_title: &str, _body: &str) -> std::io::Result<()> {
+        Ok(())
+    }
 }

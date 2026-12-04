@@ -482,4 +482,14 @@ pub trait Platform {
 
     /// Whether the job's files are in place.
     fn schedule_job_installed(var: impl Fn(&str) -> Option<OsString>) -> bool;
+
+    /// Shows a desktop notification, for a scheduled backup that no window reports.
+    ///
+    /// Does nothing on Windows, which has no scheduled job yet.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the notification tool could not start or reported a failure,
+    /// for example on a Linux system without `notify-send`.
+    fn notify(title: &str, body: &str) -> std::io::Result<()>;
 }

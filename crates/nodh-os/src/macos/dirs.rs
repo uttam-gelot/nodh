@@ -44,9 +44,44 @@ pub fn open_with_default_app(path: &Path) -> std::io::Result<()> {
     crate::unix::status_ok("open", Command::new("open").arg(path).status()?)
 }
 
+/// The AppleScript for [`notify`]. The title and body arrive as `argv`, never inside
+/// the script text, so no quote or backslash in them can change what the script does.
+const NOTIFY_SCRIPT: [&str; 3] = [
+    "on run argv",
+    "display notification (item 2 of argv) with title (item 1 of argv)",
+    "end run",
+];
+
+/// The `osascript` arguments that show one notification.
+fn notify_args<'a>(title: &'a str, body: &'a str) -> Vec<&'a str> {
+    let mut args = Vec::with_capacity(8);
+    for line in NOTIFY_SCRIPT {
+        args.extend(["-e", line]);
+    }
+    args.extend([title, body]);
+    args
+}
+
+/// Shows a notification through `osascript`, which needs no app bundle.
+pub fn notify(title: &str, body: &str) -> std::io::Result<()> {
+    crate::unix::status_ok(
+        "osascript",
+        Command::new("osascript")
+            .args(notify_args(title, body))
+            .status()?,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notification_text_is_passed_as_arguments_not_as_script() {
+        let args = notify_args("nodh", "\"A\" & B");
+        assert_eq!(&args[args.len() - 2..], ["nodh", "\"A\" & B"]);
+        assert!(args[..args.len() - 2].iter().all(|a| !a.contains("& B")));
+    }
 
     #[test]
     fn data_dir_is_under_application_support() {

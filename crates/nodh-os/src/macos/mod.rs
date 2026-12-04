@@ -183,4 +183,8 @@ impl Platform for Os {
     fn schedule_job_installed(var: impl Fn(&str) -> Option<OsString>) -> bool {
         schedule::installed(var)
     }
+
+    fn notify(title: &str, body: &str) -> std::io::Result<()> {
+        dirs::notify(title, body)
+    }
 }
