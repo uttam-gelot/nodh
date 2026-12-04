@@ -443,4 +443,12 @@ pub trait Platform {
     ///
     /// Returns the error from starting the file manager.
     fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus>;
+
+    /// Opens `path` in the app the OS uses for its type, as a double-click in the file
+    /// manager does.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the OS could not start an app for `path`.
+    fn open_with_default_app(path: &Path) -> std::io::Result<()>;
 }

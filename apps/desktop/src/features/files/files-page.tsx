@@ -32,6 +32,7 @@ import {
   useBrowseFiles,
   useFlows,
   useRemoveFileTag,
+  useOpenFileInDestination,
   useRevealFileInDestination,
   useSaveFileNote,
 } from "@/app/queries";
@@ -477,7 +478,7 @@ function FileRow({
       expanded={canExpand ? expanded : undefined}
       onToggle={canExpand ? onToggle : undefined}
       onSelect={onSelect}
-      onOpen={entry.kind === "folder" ? onOpen : undefined}
+      onOpen={canOpenEntry(entry) ? onOpen : undefined}
       size={formatBytes(entry.size)}
       badge={
         <StatusBadge tone={fileStateTone(entry.state)}>{stateLabels[entry.state]}</StatusBadge>
@@ -511,7 +512,7 @@ function TreeView({
   showFlow,
   onSelect,
   onToggleFolder,
-  onOpenFolder,
+  onOpenEntry,
 }: {
   entries: BrowseFileEntry[];
   selectedId: number | undefined;
@@ -519,7 +520,7 @@ function TreeView({
   showFlow: boolean;
   onSelect: (entry: BrowseFileEntry) => void;
   onToggleFolder: (entry: BrowseFileEntry) => void;
-  onOpenFolder: (entry: BrowseFileEntry) => void;
+  onOpenEntry: (entry: BrowseFileEntry) => void;
 }) {
   const entryByPath = useMemo(() => {
     const nextEntries = new Map<string, BrowseFileEntry>();
@@ -572,7 +573,7 @@ function TreeView({
           hasChildren={(childCounts.get(fileEntryKey(entry)) ?? 0) > 0}
           onToggle={() => onToggleFolder(entry)}
           onSelect={() => onSelect(entry)}
-          onOpen={() => onOpenFolder(entry)}
+          onOpen={() => onOpenEntry(entry)}
         />
       )}
     />
@@ -580,23 +581,32 @@ function TreeView({
 }
 
 /**
+ * Whether a double-click can open `entry`: a folder opens in Browse, and a file opens
+ * from its backup when that is on a local drive that is connected now.
+ */
+function canOpenEntry(entry: BrowseFileEntry) {
+  if (entry.kind === "folder") return true;
+  return entry.kind === "file" && Boolean(entry.destination_path) && entry.destination_reachable;
+}
+
+/**
  * Click handlers for a list row or card. A single click selects the entry so the
- * inspector can tag or note it, folders included. Double-click or Enter opens a
- * folder, as in Finder and Explorer.
+ * inspector can tag or note it, folders included. Double-click or Enter opens it, as
+ * in Finder and Explorer.
  */
 function entryActivation(
   entry: BrowseFileEntry,
   onSelect: (entry: BrowseFileEntry) => void,
-  onOpenFolder: (entry: BrowseFileEntry) => void,
+  onOpenEntry: (entry: BrowseFileEntry) => void,
 ) {
-  if (entry.kind !== "folder") return { onClick: () => onSelect(entry) };
+  if (!canOpenEntry(entry)) return { onClick: () => onSelect(entry) };
   return {
     onClick: () => onSelect(entry),
-    onDoubleClick: () => onOpenFolder(entry),
+    onDoubleClick: () => onOpenEntry(entry),
     onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
       if (event.key !== "Enter") return;
       event.preventDefault();
-      onOpenFolder(entry);
+      onOpenEntry(entry);
     },
   };
 }
@@ -606,7 +616,7 @@ function ListView({
   selectedId,
   showFlow,
   onSelect,
-  onOpenFolder,
+  onOpenEntry,
   sortKey,
   sortDirection,
   onSort,
@@ -615,7 +625,7 @@ function ListView({
   selectedId: number | undefined;
   showFlow: boolean;
   onSelect: (entry: BrowseFileEntry) => void;
-  onOpenFolder: (entry: BrowseFileEntry) => void;
+  onOpenEntry: (entry: BrowseFileEntry) => void;
   sortKey: FileSortKey;
   sortDirection: SortDirection;
   onSort: (key: FileSortKey) => void;
@@ -695,7 +705,7 @@ function ListView({
           className={`file-list-row${entry.id === selectedId ? " file-list-row--selected" : ""}`}
           role="row"
           aria-pressed={entry.id === selectedId}
-          {...entryActivation(entry, onSelect, onOpenFolder)}
+          {...entryActivation(entry, onSelect, onOpenEntry)}
         >
           <span className="file-list-row__name" role="cell">
             <span className="file-row__icon">
@@ -735,12 +745,12 @@ function GridView({
   entries,
   selectedId,
   onSelect,
-  onOpenFolder,
+  onOpenEntry,
 }: {
   entries: BrowseFileEntry[];
   selectedId: number | undefined;
   onSelect: (entry: BrowseFileEntry) => void;
-  onOpenFolder: (entry: BrowseFileEntry) => void;
+  onOpenEntry: (entry: BrowseFileEntry) => void;
 }) {
   return (
     <div className="file-card-grid" role="list" aria-label="Backed-up files">
@@ -750,7 +760,7 @@ function GridView({
           key={entry.id}
           className={`file-card${entry.id === selectedId ? " file-card--selected" : ""}`}
           aria-pressed={entry.id === selectedId}
-          {...entryActivation(entry, onSelect, onOpenFolder)}
+          {...entryActivation(entry, onSelect, onOpenEntry)}
         >
           <span className="file-card__icon">
             <FileTypeIcon entry={entry} />
@@ -1118,6 +1128,8 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [expandedFolderKeys, setExpandedFolderKeys] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<number | undefined>();
+  const [openError, setOpenError] = useState<string | undefined>();
+  const openFile = useOpenFileInDestination();
 
   const selectedFlow = lockedFlow ?? flows.data?.find((flow) => flow.id === selectedFlowId);
   const browseInput = useMemo(
@@ -1262,6 +1274,17 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
 
   const selectEntry = (entry: BrowseFileEntry) => {
     setSelectedId(entry.id);
+  };
+
+  const openEntry = (entry: BrowseFileEntry) => {
+    setOpenError(undefined);
+    if (entry.kind === "folder") {
+      openFolder(entry);
+      return;
+    }
+    openFile.mutate(entry.id, {
+      onError: (error) => setOpenError(getUserFacingMessage(error)),
+    });
   };
 
   const folderKeys = sortedEntries.filter((entry) => entry.kind === "folder").map(fileEntryKey);
@@ -1461,7 +1484,7 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
                 showFlow={showFlow}
                 onSelect={selectEntry}
                 onToggleFolder={toggleTreeFolder}
-                onOpenFolder={openFolder}
+                onOpenEntry={openEntry}
               />
             ) : view === "list" ? (
               <ListView
@@ -1469,7 +1492,7 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
                 selectedId={selectedId}
                 showFlow={showFlow}
                 onSelect={selectEntry}
-                onOpenFolder={openFolder}
+                onOpenEntry={openEntry}
                 sortKey={sortKey}
                 sortDirection={sortDirection}
                 onSort={chooseSort}
@@ -1479,11 +1502,17 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
                 entries={sortedEntries}
                 selectedId={selectedId}
                 onSelect={selectEntry}
-                onOpenFolder={openFolder}
+                onOpenEntry={openEntry}
               />
             )}
           </div>
         )}
+        {openError ? (
+          <p className="file-browser__footer-note file-browser__footer-note--warning" role="alert">
+            <CircleAlert size={15} aria-hidden="true" />
+            {openError}
+          </p>
+        ) : null}
         {files.data?.truncated ? (
           <p className="file-browser__footer-note file-browser__footer-note--warning">
             <CircleAlert size={15} aria-hidden="true" />
@@ -1495,7 +1524,7 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
         ) : (
           <p className="file-browser__footer-note">
             <ShieldCheck size={15} aria-hidden="true" />
-            Read-only browse. Files are never opened, restored, or deleted here.
+            Double-click a file to open its backup copy. Nothing is restored or deleted here.
           </p>
         )}
       </section>

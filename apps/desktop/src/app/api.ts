@@ -202,6 +202,13 @@ export function revealFileInDestination(fileId: number): Promise<void> {
   }).then(() => undefined);
 }
 
+/** Opens the backed-up copy of a file in the app the OS uses for its type. */
+export function openFileInDestination(fileId: number): Promise<void> {
+  return invokeCommand("open_file_in_destination", z.unknown(), {
+    input: { file_id: fileId },
+  }).then(() => undefined);
+}
+
 export type FlowInput = {
   name?: string;
   source: string;

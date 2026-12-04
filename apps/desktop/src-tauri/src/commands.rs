@@ -4454,17 +4454,17 @@ pub fn save_file_note(input: FileNoteRequest) -> Result<(), AppError> {
     }
 }
 
-/// Reveals a tracked file or directory in its local destination when available.
-#[tauri::command]
-#[allow(clippy::needless_pass_by_value)]
-pub fn reveal_file_in_destination(input: RevealFileRequest) -> Result<(), AppError> {
+/// The path of a tracked entry's copy on a local destination that is connected now.
+/// Reveal and Open both need it, and both refuse an S3 or unplugged destination the
+/// same way.
+fn reachable_destination_path(file_id: i64, action: &str) -> Result<PathBuf, AppError> {
     let connection = catalog_connection()?;
-    let row = require_file_row(&connection, input.file_id)?;
+    let row = require_file_row(&connection, file_id)?;
     let detail = flow_detail_by_id(&connection, row.flow_id)?;
 
     if !matches!(detail.dst.kind, nodh_core::LocationKind::Local) {
         return Err(AppError::Catalog {
-            message: "Reveal is only available for local destination Locations.".to_owned(),
+            message: format!("{action} is only available for local destination Locations."),
             details: None,
         });
     }
@@ -4480,7 +4480,24 @@ pub fn reveal_file_in_destination(input: RevealFileRequest) -> Result<(), AppErr
         });
     }
 
-    reveal_path(&destination_path)
+    Ok(destination_path)
+}
+
+/// Reveals a tracked file or directory in its local destination when available.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn reveal_file_in_destination(input: RevealFileRequest) -> Result<(), AppError> {
+    reveal_path(&reachable_destination_path(input.file_id, "Reveal")?)
+}
+
+/// Opens the backed-up copy of a tracked file in the app the OS uses for its type.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn open_file_in_destination(input: RevealFileRequest) -> Result<(), AppError> {
+    let path = reachable_destination_path(input.file_id, "Open")?;
+    Current::open_with_default_app(&path).map_err(|error| {
+        AppError::failed(&format!("nodh could not open {}.", path.display()), &error)
+    })
 }
 
 fn flow_run_summary(run: nodh_index::Run) -> Result<FlowRunSummary, AppError> {

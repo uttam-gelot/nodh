@@ -269,6 +269,18 @@ pub(crate) fn to_timespec(ns: i128) -> libc::timespec {
     }
 }
 
+/// Turns the exit status of an opener command (`open`, `xdg-open`) into a result, so a
+/// file with no app for its type reports an error instead of failing silently.
+pub fn status_ok(program: &str, status: std::process::ExitStatus) -> std::io::Result<()> {
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "{program} exited with {status}"
+        )))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

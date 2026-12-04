@@ -122,6 +122,8 @@ const fixtures = vi.hoisted(() => {
   };
 });
 
+const openFile = vi.hoisted(() => vi.fn());
+
 vi.mock("@/app/queries", () => ({
   useFlows: () => ({
     data: fixtures.flows,
@@ -154,11 +156,16 @@ vi.mock("@/app/queries", () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   }),
+  useOpenFileInDestination: () => ({
+    mutate: openFile,
+    isPending: false,
+  }),
 }));
 
 afterEach(() => {
   cleanup();
   fixtures.browseInput = undefined;
+  openFile.mockClear();
 });
 
 function renderPage() {
@@ -318,5 +325,23 @@ describe("FilesPage", () => {
 
     expect(screen.getByRole("heading", { name: "raw.nef" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sort backed-up files" })).toHaveTextContent("Size");
+  });
+  it("opens a file from its connected backup on double-click", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.dblClick(screen.getByRole("button", { name: /report.pdf/ }));
+
+    expect(openFile).toHaveBeenCalledWith(102, expect.anything());
+  });
+
+  it("does not open a file whose drive is unplugged", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.dblClick(screen.getByRole("button", { name: /raw.nef/ }));
+
+    expect(openFile).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "raw.nef" })).toBeTruthy();
   });
 });

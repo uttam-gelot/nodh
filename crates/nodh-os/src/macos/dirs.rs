@@ -39,6 +39,11 @@ pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
     Command::new("open").arg("-R").arg(path).status()
 }
 
+/// `open`: Launch Services picks the app for the file's type.
+pub fn open_with_default_app(path: &Path) -> std::io::Result<()> {
+    crate::unix::status_ok("open", Command::new("open").arg(path).status()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

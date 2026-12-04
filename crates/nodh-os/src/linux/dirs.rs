@@ -69,6 +69,11 @@ pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
     Command::new("xdg-open").arg(folder).status()
 }
 
+/// `xdg-open` on the file: the desktop picks the app for its type.
+pub fn open_with_default_app(path: &Path) -> std::io::Result<()> {
+    crate::unix::status_ok("xdg-open", Command::new("xdg-open").arg(path).status()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

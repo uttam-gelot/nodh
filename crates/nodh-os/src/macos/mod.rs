@@ -164,4 +164,8 @@ impl Platform for Os {
     fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
         dirs::reveal_in_file_manager(path)
     }
+
+    fn open_with_default_app(path: &Path) -> std::io::Result<()> {
+        dirs::open_with_default_app(path)
+    }
 }

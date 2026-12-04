@@ -1,13 +1,15 @@
 //! Where `nodh` keeps its state on Windows, which drives count as volumes, and how it
 //! opens Explorer.
 
-use super::ffi::{from_wide, volume_root};
+use super::ffi::{from_wide, volume_root, wide};
 use std::ffi::OsString;
 use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitStatus};
 use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 /// `%LOCALAPPDATA%\nodh`. Local, not roaming: the catalog describes this machine's
 /// drives and can grow large.
@@ -85,4 +87,34 @@ pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<ExitStatus> {
     Command::new("explorer.exe")
         .raw_arg(format!("/select,\"{}\"", path.display()))
         .status()
+}
+
+/// `ShellExecuteW` with the `open` verb: Windows starts the app registered for the
+/// file's type. Unlike `cmd /c start`, no shell parses the path, so `&` or `^` in a
+/// file name is safe.
+pub fn open_with_default_app(path: &Path) -> std::io::Result<()> {
+    let verb = wide(std::ffi::OsStr::new("open"));
+    let file = wide(path.as_os_str());
+    // SAFETY: `verb` and `file` are NUL-terminated UTF-16 buffers that outlive the
+    // call. The null window, parameters and directory are documented as optional.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // ShellExecuteW returns a value above 32 on success, and an error code otherwise.
+    if result as isize > 32 {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "Windows could not open {} (ShellExecute error {})",
+            path.display(),
+            result as isize
+        )))
+    }
 }

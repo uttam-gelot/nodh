@@ -56,6 +56,7 @@ import {
   runRestore,
   runVerify,
   saveFileNote,
+  openFileInDestination,
   revealFileInDestination,
   setAdvancedBackupSetting,
   setDeleteSourceDays,
@@ -302,6 +303,12 @@ export function useSaveFileNote() {
 export function useRevealFileInDestination() {
   return useMutation({
     mutationFn: (fileId: number) => revealFileInDestination(fileId),
+  });
+}
+
+export function useOpenFileInDestination() {
+  return useMutation({
+    mutationFn: (fileId: number) => openFileInDestination(fileId),
   });
 }
 
