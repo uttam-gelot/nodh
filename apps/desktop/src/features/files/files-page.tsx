@@ -1128,7 +1128,9 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [expandedFolderKeys, setExpandedFolderKeys] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<number | undefined>();
-  const [openError, setOpenError] = useState<string | undefined>();
+  const [openNotice, setOpenNotice] = useState<
+    { tone: "info" | "error"; text: string } | undefined
+  >();
   const openFile = useOpenFileInDestination();
 
   const selectedFlow = lockedFlow ?? flows.data?.find((flow) => flow.id === selectedFlowId);
@@ -1277,13 +1279,21 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
   };
 
   const openEntry = (entry: BrowseFileEntry) => {
-    setOpenError(undefined);
+    setOpenNotice(undefined);
     if (entry.kind === "folder") {
       openFolder(entry);
       return;
     }
     openFile.mutate(entry.id, {
-      onError: (error) => setOpenError(getUserFacingMessage(error)),
+      onSuccess: (outcome) => {
+        if (outcome === "revealed") {
+          setOpenNotice({
+            tone: "info",
+            text: `No app opened ${entry.name || entry.path}, so nodh showed it in the file browser instead.`,
+          });
+        }
+      },
+      onError: (error) => setOpenNotice({ tone: "error", text: getUserFacingMessage(error) }),
     });
   };
 
@@ -1507,10 +1517,13 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
             )}
           </div>
         )}
-        {openError ? (
-          <p className="file-browser__footer-note file-browser__footer-note--warning" role="alert">
+        {openNotice ? (
+          <p
+            className={`file-browser__footer-note${openNotice.tone === "error" ? " file-browser__footer-note--warning" : ""}`}
+            role={openNotice.tone === "error" ? "alert" : "status"}
+          >
             <CircleAlert size={15} aria-hidden="true" />
-            {openError}
+            {openNotice.text}
           </p>
         ) : null}
         {files.data?.truncated ? (

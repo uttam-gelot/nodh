@@ -344,4 +344,18 @@ describe("FilesPage", () => {
     expect(openFile).toHaveBeenCalledWith(103, expect.anything());
     expect(screen.getByRole("heading", { name: "raw.nef" })).toBeTruthy();
   });
+  it("says so when no app opened the file and nodh showed it in the file browser", async () => {
+    openFile.mockImplementationOnce(
+      (_id: number, options: { onSuccess: (outcome: string) => void }) =>
+        options.onSuccess("revealed"),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.dblClick(screen.getByRole("button", { name: /report.pdf/ }));
+
+    expect(
+      screen.getByText("No app opened report.pdf, so nodh showed it in the file browser instead."),
+    ).toHaveAttribute("role", "status");
+  });
 });

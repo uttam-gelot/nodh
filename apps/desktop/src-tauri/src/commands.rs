@@ -12,7 +12,7 @@ use crate::{
         GetLocationAdvancedBackupOverridesRequest, GetLocationDeleteSourceDaysRequest,
         GetLocationPruneDaysRequest, GetLocationStopBehaviorRequest, GetPruneDaysSettingsRequest,
         GetSkippedGlobalExcludesRequest, GetStopBehaviorSettingsRequest, KeptFile, LifecycleState,
-        ListFlowRunsRequest, LocationIdRequest, LocationSummary, OperationOutcome,
+        ListFlowRunsRequest, LocationIdRequest, LocationSummary, OpenFileOutcome, OperationOutcome,
         PreviewDeleteSourceRequest, PreviewPruneRequest, PreviewReindexRequest, PruneCandidate,
         PruneDaysSettings, PrunePreview, PruneRunResult, ReindexPreview, ReindexRunResult,
         RestoreRunResult, RevealFileRequest, RunBackupRequest, RunDeleteSourceRequest,
@@ -4506,16 +4506,22 @@ fn path_to_open(
 
 /// Opens a tracked file in the app the OS uses for its type: the original if it is on
 /// this computer, else the backup copy.
+///
+/// A file no app is set to open, such as `.DS_Store`, makes the OS opener fail. Then
+/// nodh shows the file in the file manager instead, and says so, rather than report a
+/// bare exit code.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
-pub fn open_file_in_destination(input: RevealFileRequest) -> Result<(), AppError> {
+pub fn open_file_in_destination(input: RevealFileRequest) -> Result<OpenFileOutcome, AppError> {
     let connection = catalog_connection()?;
     let row = require_file_row(&connection, input.file_id)?;
     let detail = flow_detail_by_id(&connection, row.flow_id)?;
     let path = path_to_open(&detail, &row.rel_path)?;
-    Current::open_with_default_app(&path).map_err(|error| {
-        AppError::failed(&format!("nodh could not open {}.", path.display()), &error)
-    })
+    if Current::open_with_default_app(&path).is_ok() {
+        return Ok(OpenFileOutcome::Opened);
+    }
+    reveal_path(&path)?;
+    Ok(OpenFileOutcome::Revealed)
 }
 
 fn flow_run_summary(run: nodh_index::Run) -> Result<FlowRunSummary, AppError> {
