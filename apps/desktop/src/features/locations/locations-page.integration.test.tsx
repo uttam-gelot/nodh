@@ -253,11 +253,9 @@ describe("LocationsPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Back Up Plugged-In Drives" }));
 
-    const dialog = screen.getByRole("dialog");
+    const dialog = screen.getByRole("dialog", { name: "Back Up Plugged-In Drives" });
     expect(within(dialog).getByText("No plugged-in Flow is ready.")).toBeTruthy();
-    expect(
-      within(dialog).getByRole("button", { name: "Back Up Plugged-In Drives" }),
-    ).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Start Backup" })).toBeDisabled();
   });
 
   it("filters locations by search text", async () => {
