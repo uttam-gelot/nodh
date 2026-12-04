@@ -63,6 +63,14 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-7: 32px;
+  /* File-type chart (Dashboard). Validated with the dataviz checker on --surface. Never used for Flows or states.
+     Under 3:1 on white for 2-5, so the chart always shows a legend with values. */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #6a4ce2;
 }
 
 :root.dark {
@@ -97,6 +105,13 @@
   --danger-subtle: #3a1f23;
   --running-subtle: #123337;
   --shadow-overlay: 0 12px 32px rgb(0 0 0 / 32%);
+  /* File-type chart (Dashboard). Validated with the dataviz checker on --surface. Never used for Flows or states. */
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #9887ef;
 }
 
 * {
@@ -740,16 +755,187 @@ a {
   gap: var(--space-3);
 }
 
+/* One unframed-looking region per section: a single border, never a card in a card. */
+.dashboard-panel {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
 /* Activity: the chart and the latest operations side by side, stacked when narrow. */
 .dashboard-activity {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-5);
-  padding: var(--space-4);
+}
+
+/* Four numbers in one bordered row split by dividers; 2×2 when the window is narrow. */
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--surface);
+}
+
+.stat-tiles--loading {
+  display: block;
+  height: 86px;
+}
+
+.stat-tiles__tile {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  box-shadow: -1px 0 0 var(--border);
+}
+
+.stat-tiles__tile dt {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stat-tiles__tile dd {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  margin: 0;
+}
+
+.stat-tiles__value {
+  color: var(--foreground);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.stat-tiles__detail {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-charts {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.catalog-charts__chart {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.catalog-charts__chart h3 {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.catalog-charts__skeleton {
+  height: 56px;
+}
+
+.catalog-charts__skeleton + .catalog-charts__skeleton {
+  margin-top: var(--space-4);
+}
+
+.segment-bar {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Parts sit 2px apart on the surface. Widths move on a change, and grow once on first paint. */
+.segment-bar__track {
+  display: flex;
+  height: 14px;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--muted);
+}
+
+.segment-bar__part {
+  min-width: 3px;
+  flex: var(--part) 1 0;
+  transform-origin: left;
+  animation: bar-grow-x var(--motion-enter) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 30ms);
+  transition: flex-grow var(--motion-enter) var(--ease-out);
+}
+
+@keyframes bar-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.segment-bar__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.segment-bar__entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border-radius: var(--radius-control);
+  color: inherit;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.segment-bar__entry--link:hover {
+  background: var(--surface-subtle);
+}
+
+.segment-bar__entry--link:hover .segment-bar__name {
+  text-decoration: underline;
+}
+
+.segment-bar__swatch {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 3px;
+}
+
+.segment-bar__name {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.segment-bar__detail {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .stat-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-tiles__tile {
+    box-shadow:
+      -1px 0 0 var(--border),
+      0 -1px 0 var(--border);
+  }
 }
 
 .dashboard-activity__empty,
@@ -950,7 +1136,8 @@ a {
     animation: fade-in var(--motion-fast) ease-out;
   }
 
-  .activity-chart__bar {
+  .activity-chart__bar,
+  .segment-bar__part {
     animation: none;
     transition: none;
   }

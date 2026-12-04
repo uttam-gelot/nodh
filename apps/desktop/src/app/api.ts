@@ -68,6 +68,7 @@ import {
   type ScheduleJobStatus,
 } from "@/schemas/backup-schedule";
 import { platformSchema, type Platform } from "@/schemas/platform";
+import { catalogStatsSchema, type CatalogStats } from "@/schemas/catalog-stats";
 import { invokeCommand } from "@/lib/tauri/command";
 import { z } from "zod";
 
@@ -164,6 +165,11 @@ export function listRecentRuns(days: number, minCount: number): Promise<FlowRunS
   return invokeCommand("list_recent_runs", flowRunsSchema, {
     input: { days, min_count: minCount },
   });
+}
+
+/** File totals across the whole catalog: by Flow and state, and by file type. */
+export function getCatalogStats(): Promise<CatalogStats> {
+  return invokeCommand("get_catalog_stats", catalogStatsSchema);
 }
 
 export function listFlowRuns(flowId: number): Promise<FlowRunSummary[]> {

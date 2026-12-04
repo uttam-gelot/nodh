@@ -37,6 +37,7 @@ import {
   initializeCatalog,
   listFlowRuns,
   listRecentRuns,
+  getCatalogStats,
   reclaimStaleRuns,
   listFlows,
   checkFlowName,
@@ -267,6 +268,19 @@ export function useRecentRuns(days: number, minCount: number) {
   return useQuery({
     queryKey: ["flows", "recent-runs", days, minCount],
     queryFn: () => listRecentRuns(days, minCount),
+    staleTime: 10_000,
+    retry: false,
+  });
+}
+
+/**
+ * File totals for the Dashboard. Under "flows", so a finished operation refreshes them.
+ * The native side caches the totals until a run or a Flow changes, so a refetch is cheap.
+ */
+export function useCatalogStats() {
+  return useQuery({
+    queryKey: ["flows", "catalog-stats"],
+    queryFn: getCatalogStats,
     staleTime: 10_000,
     retry: false,
   });

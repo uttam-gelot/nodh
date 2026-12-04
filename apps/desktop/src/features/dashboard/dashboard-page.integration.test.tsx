@@ -7,6 +7,7 @@ import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import type { AutoBackupPreview, PrunePreview } from "@/schemas/backup-operation";
 import type { CatalogState, FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
 import type { BackupScheduleSettings } from "@/schemas/backup-schedule";
+import type { CatalogStats } from "@/schemas/catalog-stats";
 import type { FlowRunSummary } from "@/schemas/flow-runs";
 
 const missingCatalog: CatalogState = {
@@ -62,6 +63,7 @@ const queryState = vi.hoisted<{
   schedules: Array<BackupScheduleSettings | undefined>;
   pruneEligible: Array<{ flow: FlowSummary; preview: PrunePreview; olderThanDays: number }>;
   recentRuns: FlowRunSummary[];
+  stats: CatalogStats;
 }>(() => ({
   catalog: {
     status: "missing",
@@ -80,6 +82,7 @@ const queryState = vi.hoisted<{
   schedules: [],
   pruneEligible: [],
   recentRuns: [],
+  stats: { flows: [], categories: [], last_verified_at: null },
 }));
 const runBackup = vi.fn();
 const runAutoBackup = vi.fn();
@@ -136,6 +139,14 @@ vi.mock("@/app/queries", () => ({
   }),
   usePruneEligibility: () => queryState.pruneEligible,
   useBackupSchedules: () => queryState.schedules,
+  useCatalogStats: () => ({
+    isPending: false,
+    isError: false,
+    isSuccess: true,
+    data: queryState.stats,
+    error: null,
+    refetch: vi.fn(),
+  }),
   useRecentRuns: () => ({
     isPending: false,
     isError: false,
@@ -185,6 +196,7 @@ describe("DashboardPage", () => {
     queryState.schedules = [];
     queryState.pruneEligible = [];
     queryState.recentRuns = [];
+    queryState.stats = { flows: [], categories: [], last_verified_at: null };
   });
 
   afterEach(() => {
@@ -338,6 +350,57 @@ describe("DashboardPage", () => {
       "href",
       "/flows/1?tab=runs",
     );
+  });
+
+  it("shows backup totals and what the backed-up files are", () => {
+    queryState.catalog = readyCatalog;
+    queryState.flows = [
+      flow({ id: 1, name: "Photos archive" }),
+      flow({
+        id: 2,
+        name: "Docs",
+        destination: folderLocation({
+          id: 9,
+          name: "Old HDD",
+          location_type: "external_drive",
+          reachability: "missing_drive",
+        }),
+      }),
+    ];
+    const none = { files: 0, bytes: 0 };
+    queryState.stats = {
+      flows: [
+        {
+          flow_id: 1,
+          verified: { files: 3, bytes: 3072 },
+          copied: { files: 1, bytes: 1024 },
+          pending: none,
+          failed: { files: 2, bytes: 10 },
+          deleted_from_source: none,
+        },
+      ],
+      categories: [
+        { category: "photos", files: 3, bytes: 3072 },
+        { category: "other", files: 1, bytes: 1024 },
+      ],
+      last_verified_at: null,
+    };
+
+    renderPage();
+
+    const totals = screen.getByLabelText("Backup totals");
+    expect(totals).toHaveTextContent("Protected4 files4 KB");
+    expect(totals).toHaveTextContent("Verified75%Never checked");
+    expect(totals).toHaveTextContent("1 of 2 connectedNot connected: Old HDD");
+
+    const states = screen.getByRole("list", { name: "Files by state" });
+    expect(within(states).getByRole("link", { name: /Failed/ })).toHaveAttribute(
+      "href",
+      "/files?state=failed&view=list",
+    );
+    expect(within(states).queryByText("Waiting to copy")).toBeNull();
+    const types = screen.getByRole("list", { name: "Protected files by type" });
+    expect(types).toHaveTextContent("Photos3 files · 3 KB");
   });
 
   it("says when no backup ran in the last 30 days", () => {

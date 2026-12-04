@@ -6,8 +6,10 @@ import { useAppBootstrap, useCatalogState, useFlows, useInitializeCatalog } from
 import { SkeletonList } from "@/components/ui/skeleton";
 import { ActivitySection } from "@/features/dashboard/activity-section";
 import { AttentionList } from "@/features/dashboard/attention-list";
+import { CatalogCharts } from "@/features/dashboard/catalog-charts";
 import { DashboardEmptyState } from "@/features/dashboard/dashboard-empty-state";
 import { SetupGuide, isSetupComplete } from "@/features/dashboard/setup-guide";
+import { StatTiles } from "@/features/dashboard/stat-tiles";
 import { StatusHero } from "@/features/dashboard/status-hero";
 import { AutoBackupControl } from "@/features/operations/auto-backup-control";
 import { LiveBackupProgress } from "@/features/operations/backup-run-control";
@@ -47,6 +49,8 @@ function DashboardNormalState({
       <AutoBackupControl variant="banner" />
       <RunningPanel flows={flows} />
       <AttentionList flows={flows} />
+      <StatTiles flows={flows} />
+      <CatalogCharts />
       <ActivitySection flows={flows} />
     </>
   );

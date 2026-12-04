@@ -12,7 +12,7 @@ import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 
 export const ACTIVITY_DAYS = 30;
-const RECENT_ROWS = 8;
+export const RECENT_ROWS = 8;
 
 function plural(count: number, singular: string) {
   return `${count.toLocaleString()} ${count === 1 ? singular : `${singular}s`}`;
@@ -36,7 +36,7 @@ export function ActivitySection({ flows }: { flows: FlowSummary[] }) {
         {runs.isSuccess ? <p>{summary}</p> : null}
       </div>
       {runs.isPending ? (
-        <div className="dashboard-activity" aria-busy="true">
+        <div className="dashboard-panel dashboard-activity" aria-busy="true">
           <Skeleton className="activity-chart__skeleton" />
           <SkeletonList label="Loading recent operations" count={4} />
         </div>
@@ -53,7 +53,7 @@ export function ActivitySection({ flows }: { flows: FlowSummary[] }) {
           </Button>
         </div>
       ) : (
-        <div className="dashboard-activity">
+        <div className="dashboard-panel dashboard-activity">
           <ActivityChart days={days} summary={summary} />
           {runs.data.length === 0 ? (
             <p className="dashboard-activity__empty">
