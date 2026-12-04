@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import userEvent from "@testing-library/user-event";
 
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import type { AutoBackupPreview, PrunePreview } from "@/schemas/backup-operation";
 import type { CatalogState, FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
+import type { BackupScheduleSettings } from "@/schemas/backup-schedule";
 
 const missingCatalog: CatalogState = {
   status: "missing",
@@ -58,7 +58,7 @@ const queryState = vi.hoisted<{
   flowsPending: boolean;
   flowsError: Error | null;
   autoPreview: AutoBackupPreview;
-  browseQuery: string | undefined;
+  schedules: Array<BackupScheduleSettings | undefined>;
   pruneEligible: Array<{ flow: FlowSummary; preview: PrunePreview; olderThanDays: number }>;
 }>(() => ({
   catalog: {
@@ -75,7 +75,7 @@ const queryState = vi.hoisted<{
     mounted_devices: 0,
     runnable_flows: 0,
   },
-  browseQuery: undefined,
+  schedules: [],
   pruneEligible: [],
 }));
 const runBackup = vi.fn();
@@ -105,42 +105,6 @@ vi.mock("@/app/queries", () => ({
     data: queryState.flows,
     error: queryState.flowsError,
   }),
-  useBrowseFiles: (input: { query?: string }) => {
-    queryState.browseQuery = input.query;
-    return {
-      isPending: false,
-      isError: false,
-      error: null,
-      data: {
-        scope: "all_backups",
-        flow_id: null,
-        prefix: null,
-        query: input.query ?? null,
-        returned: input.query ? 1 : 0,
-        limit: 6,
-        truncated: false,
-        entries: input.query
-          ? [
-              {
-                id: 44,
-                flow_id: 1,
-                flow_name: "Photos archive",
-                path: "2026/report.pdf",
-                name: "report.pdf",
-                parent: "2026",
-                kind: "file",
-                state: "verified",
-                size: 12,
-                modified_ms: 1_787_331_600_000,
-                meta_offloaded: false,
-                error: null,
-                state_changed_at: null,
-              },
-            ]
-          : [],
-      },
-    };
-  },
   useInitializeCatalog: () => ({
     isPending: false,
     error: null,
@@ -168,6 +132,7 @@ vi.mock("@/app/queries", () => ({
     mutateAsync: requestStop,
   }),
   usePruneEligibility: () => queryState.pruneEligible,
+  useBackupSchedules: () => queryState.schedules,
 }));
 
 vi.mock("@/app/backup-operations", () => ({
@@ -206,7 +171,7 @@ describe("DashboardPage", () => {
     runBackup.mockReset();
     runAutoBackup.mockReset();
     requestStop.mockReset();
-    queryState.browseQuery = undefined;
+    queryState.schedules = [];
     queryState.pruneEligible = [];
   });
 
@@ -238,7 +203,7 @@ describe("DashboardPage", () => {
     );
   });
 
-  it("renders real Flow status counts and attention actions", () => {
+  it("leads with the worst Flow and lists every problem, worst first", () => {
     queryState.catalog = readyCatalog;
     queryState.flows = [
       flow({ id: 1, name: "Photos archive" }),
@@ -266,21 +231,56 @@ describe("DashboardPage", () => {
 
     renderPage();
 
-    expect(screen.getByRole("button", { name: "Search backups" })).toBeEnabled();
-    expect(screen.getByText("1 Flow")).toBeTruthy();
-    expect(screen.getByText("2 Flows")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Needs attention" })).toBeTruthy();
-    expect(
-      screen.getByText("Destination Travel drive is not connected. Connect it to back up."),
-    ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Review Location" })).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Run Backup" }).length).toBeGreaterThan(0);
-    // The Flows come before the attention summary.
-    const flowList = screen.getByRole("region", { name: "Backup Flows" });
-    const attention = screen.getByRole("heading", { name: "Needs attention" });
-    expect(
-      flowList.compareDocumentPosition(attention) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const hero = screen.getByRole("region", { name: "2 Flows need attention" });
+    expect(hero).toHaveTextContent(
+      "Drive backup: Destination Travel drive is not connected. Connect it to back up.",
+    );
+    expect(within(hero).getByRole("link", { name: "Review Location" })).toHaveAttribute(
+      "href",
+      "/locations",
+    );
+
+    const list = screen.getByRole("region", { name: /Needs attention/ });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Drive backup");
+    expect(rows[1]).toHaveTextContent("Work docs");
+    expect(within(rows[1]!).getByRole("link", { name: "Open Flow: Work docs" })).toHaveAttribute(
+      "href",
+      "/flows/3",
+    );
+    // Flows show only when they need something: no Flow cards and no per-Flow Run Backup.
+    expect(screen.queryByRole("region", { name: "Backup Flows" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Run Backup" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Search backups" })).toBeNull();
+  });
+
+  it("says everything is backed up and names the next scheduled backup", () => {
+    queryState.catalog = readyCatalog;
+    queryState.flows = [flow({ id: 1, name: "Photos archive" }), flow({ id: 2, name: "Docs" })];
+    queryState.schedules = [
+      undefined,
+      {
+        flow_override: "daily:21",
+        location_override: null,
+        global_value: null,
+        effective: "daily:21",
+        effective_source: "flow",
+        last_attempt_at: null,
+        next_due_at: "2999-01-01T21:00:00Z",
+        present: true,
+        conditions: { skip_on_battery: false, catch_up: true },
+        inherited_conditions: { skip_on_battery: false, catch_up: true },
+      },
+    ];
+
+    renderPage();
+
+    const hero = screen.getByRole("region", { name: "Everything is backed up" });
+    expect(hero).toHaveTextContent("2 Flows.");
+    expect(hero).toHaveTextContent("Next backup: Docs,");
+    expect(within(hero).queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("region", { name: /Needs attention/ })).toBeNull();
   });
 
   it("shows a cleanup suggestion linking to a Flow's Settings tab", () => {
@@ -306,12 +306,13 @@ describe("DashboardPage", () => {
 
     renderPage();
 
-    expect(screen.getByRole("heading", { name: "Cleanup suggestions" })).toBeTruthy();
-    expect(screen.getByText("12 deleted files older than 45 days · 2 MB recoverable")).toBeTruthy();
-    const item = screen
-      .getByText("12 deleted files older than 45 days · 2 MB recoverable")
-      .closest("a");
-    expect(item).toHaveAttribute("href", "/flows/4?tab=settings");
+    const list = screen.getByRole("region", { name: /Needs attention/ });
+    expect(list).toHaveTextContent("Cleanup ready");
+    expect(list).toHaveTextContent("12 deleted files older than 45 days · 2 MB recoverable");
+    expect(within(list).getByRole("link", { name: "Review: Archive backup" })).toHaveAttribute(
+      "href",
+      "/flows/4?tab=settings",
+    );
   });
 
   it("stays quiet when nothing is eligible for cleanup", () => {
@@ -320,28 +321,7 @@ describe("DashboardPage", () => {
 
     renderPage();
 
-    expect(screen.queryByRole("heading", { name: "Cleanup suggestions" })).toBeNull();
-  });
-
-  it("opens Dashboard search and links results to Browse", async () => {
-    const user = userEvent.setup();
-    queryState.catalog = readyCatalog;
-    queryState.flows = [flow({ id: 1, name: "Photos archive" })];
-
-    renderPage();
-
-    await user.click(screen.getByRole("button", { name: "Search backups" }));
-    await user.type(screen.getByRole("textbox", { name: "Search backed-up files" }), "report");
-
-    expect(queryState.browseQuery).toBe("report");
-    expect(screen.getByRole("link", { name: /report.pdf/ })).toHaveAttribute(
-      "href",
-      "/files?query=report&flow=1",
-    );
-    expect(screen.getByRole("link", { name: "Open Browse" })).toHaveAttribute(
-      "href",
-      "/files?query=report",
-    );
+    expect(screen.queryByText("Cleanup ready")).toBeNull();
   });
 
   it("shows a plugged-in drive backup banner when matching Flows are ready", () => {
@@ -386,8 +366,8 @@ describe("DashboardPage", () => {
 
     renderPage();
 
+    expect(screen.getByRole("region", { name: "Backing up Laptop mirror" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Running now" })).toBeTruthy();
-    expect(screen.getAllByText("Laptop mirror")).toHaveLength(2);
     expect(screen.getByText("Photos to Backup drive")).toBeTruthy();
   });
 });
