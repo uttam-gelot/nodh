@@ -736,9 +736,13 @@ pub struct BackupScheduleSettings {
     pub next_due_at: Option<String>,
     /// Whether the source and destination are there now.
     pub present: bool,
+    /// The conditions this Flow's scheduled backups check, resolved the same way.
+    pub conditions: ScheduleConditions,
+    /// The conditions without the Flow's own values: what "use the default" gives.
+    pub inherited_conditions: ScheduleConditions,
 }
 
-/// Request payload for setting `backup_schedule` at one scope.
+/// Request payload for saving a schedule and its conditions at one scope.
 #[derive(Debug, serde::Deserialize)]
 pub struct SetBackupScheduleRequest {
     /// "global", "location", or "flow".
@@ -747,9 +751,19 @@ pub struct SetBackupScheduleRequest {
     pub id: Option<i64>,
     /// Any `backup_schedule` form, such as `"weekly:mon,thu:21"`, or `"off"`.
     pub value: String,
+    /// Stored at the same scope, so a schedule and its conditions always change together.
+    pub conditions: ScheduleConditions,
 }
 
-/// The global conditions every scheduled backup checks.
+/// The global default schedule and its conditions, for Flows that set neither.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct GlobalBackupSchedule {
+    /// The canonical stored text, or `None` when no default is set (off).
+    pub value: Option<String>,
+    pub conditions: ScheduleConditions,
+}
+
+/// The conditions a scheduled backup checks before it starts.
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct ScheduleConditions {
     /// Wait while the computer runs on battery.

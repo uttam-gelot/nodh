@@ -12,18 +12,19 @@ use crate::{
         GetAdvancedBackupSettingsRequest, GetDeleteSourceDaysSettingsRequest,
         GetLocationAdvancedBackupOverridesRequest, GetLocationDeleteSourceDaysRequest,
         GetLocationPruneDaysRequest, GetLocationStopBehaviorRequest, GetPruneDaysSettingsRequest,
-        GetSkippedGlobalExcludesRequest, GetStopBehaviorSettingsRequest, KeptFile, LifecycleState,
-        ListFlowRunsRequest, LocationIdRequest, LocationSummary, OpenFileOutcome, OperationOutcome,
-        PreviewDeleteSourceRequest, PreviewPruneRequest, PreviewReindexRequest, PruneCandidate,
-        PruneDaysSettings, PrunePreview, PruneRunResult, ReindexPreview, ReindexRunResult,
-        RestoreRunResult, RevealFileRequest, RunBackupRequest, RunDeleteSourceRequest,
-        RunPruneRequest, RunReindexRequest, RunRestoreRequest, RunVerifyRequest,
-        ScheduleConditions, SetAdvancedBackupSettingRequest, SetBackupScheduleRequest,
-        SetDeleteSourceDaysRequest, SetGlobalExcludesRequest, SetPruneDaysRequest,
-        SetSkippedGlobalExcludesRequest, SetStopBehaviorRequest, SetVerifyAllDaysRequest,
-        StopBehaviorSettings, StopOperationRequest, UnsetAdvancedBackupSettingRequest,
-        UnsetDeleteSourceDaysRequest, UnsetPruneDaysRequest, UnsetStopBehaviorRequest,
-        UpdateFlowRequest, UpdateLocationRequest, VerifyAllSettings, VerifyIssue, VerifyRunResult,
+        GetSkippedGlobalExcludesRequest, GetStopBehaviorSettingsRequest, GlobalBackupSchedule,
+        KeptFile, LifecycleState, ListFlowRunsRequest, LocationIdRequest, LocationSummary,
+        OpenFileOutcome, OperationOutcome, PreviewDeleteSourceRequest, PreviewPruneRequest,
+        PreviewReindexRequest, PruneCandidate, PruneDaysSettings, PrunePreview, PruneRunResult,
+        ReindexPreview, ReindexRunResult, RestoreRunResult, RevealFileRequest, RunBackupRequest,
+        RunDeleteSourceRequest, RunPruneRequest, RunReindexRequest, RunRestoreRequest,
+        RunVerifyRequest, ScheduleConditions, SetAdvancedBackupSettingRequest,
+        SetBackupScheduleRequest, SetDeleteSourceDaysRequest, SetGlobalExcludesRequest,
+        SetPruneDaysRequest, SetSkippedGlobalExcludesRequest, SetStopBehaviorRequest,
+        SetVerifyAllDaysRequest, StopBehaviorSettings, StopOperationRequest,
+        UnsetAdvancedBackupSettingRequest, UnsetDeleteSourceDaysRequest, UnsetPruneDaysRequest,
+        UnsetStopBehaviorRequest, UpdateFlowRequest, UpdateLocationRequest, VerifyAllSettings,
+        VerifyIssue, VerifyRunResult,
     },
     errors::AppError,
     events, lifecycle,
@@ -3299,63 +3300,29 @@ pub fn get_backup_schedule_settings(
         last_attempt_at: schedule.last_attempt_at,
         next_due_at: schedule.next_due_secs.map(nodh_core::time::format_rfc3339),
         present: schedule.present,
+        conditions: read_schedule_conditions(
+            &connection,
+            Some(input.flow_id),
+            Some(detail.flow.dst_id),
+        )?,
+        inherited_conditions: read_schedule_conditions(
+            &connection,
+            None,
+            Some(detail.flow.dst_id),
+        )?,
     })
 }
 
-/// Sets `backup_schedule` (`off`, `every:<hours>`, `daily:<hour>`,
-/// `weekly:<days>:<hour>` or `connect:<hours>`) at Global, Flow, or Location scope.
-/// The canonical form is stored, so the app and `nodh schedule show` read back the same
-/// text.
-#[tauri::command]
-#[allow(clippy::needless_pass_by_value)]
-pub fn set_backup_schedule(input: SetBackupScheduleRequest) -> Result<(), AppError> {
-    let parsed =
-        nodh_core::settings::parse_backup_schedule(input.value.trim()).map_err(|error| {
-            AppError::Catalog {
-                message: desktop_message(&error),
-                details: Some(error.to_string()),
-            }
-        })?;
-    let value = parsed.map_or_else(
-        || nodh_core::backup_schedule::OFF.to_owned(),
-        |schedule| schedule.to_string(),
-    );
-    let (location_id, flow_id) = resolve_prune_days_scope(&input.scope, input.id)?;
-
-    let connection = catalog_connection()?;
-    nodh_index::store::settings::set(
-        &connection,
-        location_id,
-        flow_id,
-        nodh_core::settings::KEY_BACKUP_SCHEDULE,
-        &value,
-    )
-    .map_err(|error| AppError::failed("nodh could not save the backup schedule.", &error))
-}
-
-/// Clears a `backup_schedule` override at Global, Flow, or Location scope.
-#[tauri::command]
-#[allow(clippy::needless_pass_by_value)]
-pub fn unset_backup_schedule(input: UnsetPruneDaysRequest) -> Result<(), AppError> {
-    let (location_id, flow_id) = resolve_prune_days_scope(&input.scope, input.id)?;
-
-    let connection = catalog_connection()?;
-    nodh_index::store::settings::unset(
-        &connection,
-        location_id,
-        flow_id,
-        nodh_core::settings::KEY_BACKUP_SCHEDULE,
-    )
-    .map_err(|error| AppError::failed("nodh could not clear the backup schedule.", &error))
-}
-
-/// The global schedule conditions: wait for power, and run missed backups late.
-#[tauri::command]
-pub fn get_schedule_conditions() -> Result<ScheduleConditions, AppError> {
+/// Resolves the schedule conditions at one scope and every wider one, the same way the
+/// scheduled job does. Unset everywhere means: back up on battery, and catch up.
+fn read_schedule_conditions(
+    connection: &nodh_index::Connection,
+    flow_id: Option<i64>,
+    location_id: Option<i64>,
+) -> Result<ScheduleConditions, AppError> {
     use nodh_core::settings as keys;
-    let connection = catalog_connection()?;
     let read = |key: &str, parse: fn(&str) -> nodh_core::Result<bool>, default: bool| {
-        nodh_index::store::settings::get(&connection, None, None, key)
+        nodh_index::store::settings::resolve(connection, key, flow_id, location_id)
             .and_then(|raw| raw.map_or(Ok(default), |raw| parse(&raw)))
             .map_err(|error| AppError::failed("nodh could not read the schedule settings.", &error))
     };
@@ -3373,20 +3340,85 @@ pub fn get_schedule_conditions() -> Result<ScheduleConditions, AppError> {
     })
 }
 
-/// Saves the global schedule conditions.
+/// The keys one schedule is made of. Save and reset always touch all of them, so a
+/// Flow either follows the default schedule fully or has its own fully.
+const SCHEDULE_KEYS: [&str; 3] = [
+    nodh_core::settings::KEY_BACKUP_SCHEDULE,
+    nodh_core::settings::KEY_SCHEDULE_SKIP_ON_BATTERY,
+    nodh_core::settings::KEY_SCHEDULE_CATCH_UP,
+];
+
+/// Reads the global default schedule and its conditions.
+#[tauri::command]
+pub fn get_global_backup_schedule() -> Result<GlobalBackupSchedule, AppError> {
+    let connection = catalog_connection()?;
+    let value = nodh_index::store::settings::get(
+        &connection,
+        None,
+        None,
+        nodh_core::settings::KEY_BACKUP_SCHEDULE,
+    )
+    .map_err(|error| AppError::failed("nodh could not read the backup schedule.", &error))?;
+    Ok(GlobalBackupSchedule {
+        value,
+        conditions: read_schedule_conditions(&connection, None, None)?,
+    })
+}
+
+/// Saves `backup_schedule` (`off`, `every:<hours>`, `daily:<hour>`,
+/// `weekly:<days>:<hour>` or `connect:<hours>`) and both schedule conditions at Global,
+/// Flow, or Location scope.
+/// The canonical form is stored, so the app and `nodh schedule show` read back the same
+/// text.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
-pub fn set_schedule_conditions(input: ScheduleConditions) -> Result<(), AppError> {
-    use nodh_core::settings as keys;
+pub fn set_backup_schedule(input: SetBackupScheduleRequest) -> Result<(), AppError> {
+    let parsed =
+        nodh_core::settings::parse_backup_schedule(input.value.trim()).map_err(|error| {
+            AppError::Catalog {
+                message: desktop_message(&error),
+                details: Some(error.to_string()),
+            }
+        })?;
+    let value = parsed.map_or_else(
+        || nodh_core::backup_schedule::OFF.to_owned(),
+        |schedule| schedule.to_string(),
+    );
+    let (location_id, flow_id) = resolve_prune_days_scope(&input.scope, input.id)?;
+    let [schedule_key, battery_key, catch_up_key] = SCHEDULE_KEYS;
+    let values = [
+        (schedule_key, value),
+        (battery_key, input.conditions.skip_on_battery.to_string()),
+        (catch_up_key, input.conditions.catch_up.to_string()),
+    ];
+
     let connection = catalog_connection()?;
-    for (key, value) in [
-        (keys::KEY_SCHEDULE_SKIP_ON_BATTERY, input.skip_on_battery),
-        (keys::KEY_SCHEDULE_CATCH_UP, input.catch_up),
-    ] {
-        nodh_index::store::settings::set(&connection, None, None, key, &value.to_string())
-            .map_err(|error| {
-                AppError::failed("nodh could not save the schedule settings.", &error)
-            })?;
+    for (key, value) in values {
+        nodh_index::store::settings::set(&connection, location_id, flow_id, key, &value).map_err(
+            |error| AppError::failed("nodh could not save the backup schedule.", &error),
+        )?;
+    }
+    Ok(())
+}
+
+/// Clears the schedule and its conditions at Global, Flow, or Location scope, so the
+/// scope follows the next wider one again.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn unset_backup_schedule(input: UnsetPruneDaysRequest) -> Result<(), AppError> {
+    let (location_id, flow_id) = resolve_prune_days_scope(&input.scope, input.id)?;
+
+    let connection = catalog_connection()?;
+    for key in SCHEDULE_KEYS {
+        match nodh_index::store::settings::unset(&connection, location_id, flow_id, key) {
+            Ok(()) | Err(NodhError::NotFound { .. }) => {}
+            Err(error) => {
+                return Err(AppError::failed(
+                    "nodh could not clear the backup schedule.",
+                    &error,
+                ));
+            }
+        }
     }
     Ok(())
 }
