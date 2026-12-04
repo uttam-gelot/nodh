@@ -18,12 +18,12 @@ use crate::{
         PruneDaysSettings, PrunePreview, PruneRunResult, ReindexPreview, ReindexRunResult,
         RestoreRunResult, RevealFileRequest, RunBackupRequest, RunDeleteSourceRequest,
         RunPruneRequest, RunReindexRequest, RunRestoreRequest, RunVerifyRequest,
-        SetAdvancedBackupSettingRequest, SetBackupEveryHoursRequest, SetDeleteSourceDaysRequest,
-        SetGlobalExcludesRequest, SetPruneDaysRequest, SetSkippedGlobalExcludesRequest,
-        SetStopBehaviorRequest, SetVerifyAllDaysRequest, StopBehaviorSettings,
-        StopOperationRequest, UnsetAdvancedBackupSettingRequest, UnsetDeleteSourceDaysRequest,
-        UnsetPruneDaysRequest, UnsetStopBehaviorRequest, UpdateFlowRequest, UpdateLocationRequest,
-        VerifyAllSettings, VerifyIssue, VerifyRunResult,
+        ScheduleConditions, SetAdvancedBackupSettingRequest, SetBackupScheduleRequest,
+        SetDeleteSourceDaysRequest, SetGlobalExcludesRequest, SetPruneDaysRequest,
+        SetSkippedGlobalExcludesRequest, SetStopBehaviorRequest, SetVerifyAllDaysRequest,
+        StopBehaviorSettings, StopOperationRequest, UnsetAdvancedBackupSettingRequest,
+        UnsetDeleteSourceDaysRequest, UnsetPruneDaysRequest, UnsetStopBehaviorRequest,
+        UpdateFlowRequest, UpdateLocationRequest, VerifyAllSettings, VerifyIssue, VerifyRunResult,
     },
     errors::AppError,
     events, lifecycle,
@@ -3253,7 +3253,7 @@ pub fn unset_verify_all_days(input: UnsetPruneDaysRequest) -> Result<(), AppErro
     .map_err(|error| AppError::failed("nodh could not clear the full-verify schedule.", &error))
 }
 
-/// Reads `backup_every_hours` at Flow, destination-Location, and global scope, plus the
+/// Reads `backup_schedule` at Flow, destination-Location, and global scope, plus the
 /// schedule that applies and when this Flow runs next. Resolution is the same as
 /// `nodh schedule run-due`: unset everywhere means off.
 #[tauri::command]
@@ -3270,7 +3270,7 @@ pub fn get_backup_schedule_settings(
             &connection,
             location_id,
             flow_id,
-            nodh_core::settings::KEY_BACKUP_EVERY_HOURS,
+            nodh_core::settings::KEY_BACKUP_SCHEDULE,
         )
         .map_err(read_error)
     };
@@ -3294,7 +3294,7 @@ pub fn get_backup_schedule_settings(
         flow_override,
         location_override,
         global_value,
-        effective_hours: schedule.every_hours,
+        effective: schedule.schedule.map(|value| value.to_string()),
         effective_source: effective_source.to_owned(),
         last_attempt_at: schedule.last_attempt_at,
         next_due_at: schedule.next_due_secs.map(nodh_core::time::format_rfc3339),
@@ -3302,16 +3302,24 @@ pub fn get_backup_schedule_settings(
     })
 }
 
-/// Sets `backup_every_hours` (an hour count or `"off"`) at Global, Flow, or Location
-/// scope.
+/// Sets `backup_schedule` (`off`, `every:<hours>`, `daily:<hour>`,
+/// `weekly:<days>:<hour>` or `connect:<hours>`) at Global, Flow, or Location scope.
+/// The canonical form is stored, so the app and `nodh schedule show` read back the same
+/// text.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
-pub fn set_backup_every_hours(input: SetBackupEveryHoursRequest) -> Result<(), AppError> {
-    let value = input.value.trim();
-    nodh_core::settings::parse_backup_every_hours(value).map_err(|error| AppError::Catalog {
-        message: desktop_message(&error),
-        details: Some(error.to_string()),
-    })?;
+pub fn set_backup_schedule(input: SetBackupScheduleRequest) -> Result<(), AppError> {
+    let parsed =
+        nodh_core::settings::parse_backup_schedule(input.value.trim()).map_err(|error| {
+            AppError::Catalog {
+                message: desktop_message(&error),
+                details: Some(error.to_string()),
+            }
+        })?;
+    let value = parsed.map_or_else(
+        || nodh_core::backup_schedule::OFF.to_owned(),
+        |schedule| schedule.to_string(),
+    );
     let (location_id, flow_id) = resolve_prune_days_scope(&input.scope, input.id)?;
 
     let connection = catalog_connection()?;
@@ -3319,16 +3327,16 @@ pub fn set_backup_every_hours(input: SetBackupEveryHoursRequest) -> Result<(), A
         &connection,
         location_id,
         flow_id,
-        nodh_core::settings::KEY_BACKUP_EVERY_HOURS,
-        value,
+        nodh_core::settings::KEY_BACKUP_SCHEDULE,
+        &value,
     )
     .map_err(|error| AppError::failed("nodh could not save the backup schedule.", &error))
 }
 
-/// Clears a `backup_every_hours` override at Global, Flow, or Location scope.
+/// Clears a `backup_schedule` override at Global, Flow, or Location scope.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
-pub fn unset_backup_every_hours(input: UnsetPruneDaysRequest) -> Result<(), AppError> {
+pub fn unset_backup_schedule(input: UnsetPruneDaysRequest) -> Result<(), AppError> {
     let (location_id, flow_id) = resolve_prune_days_scope(&input.scope, input.id)?;
 
     let connection = catalog_connection()?;
@@ -3336,9 +3344,51 @@ pub fn unset_backup_every_hours(input: UnsetPruneDaysRequest) -> Result<(), AppE
         &connection,
         location_id,
         flow_id,
-        nodh_core::settings::KEY_BACKUP_EVERY_HOURS,
+        nodh_core::settings::KEY_BACKUP_SCHEDULE,
     )
     .map_err(|error| AppError::failed("nodh could not clear the backup schedule.", &error))
+}
+
+/// The global schedule conditions: wait for power, and run missed backups late.
+#[tauri::command]
+pub fn get_schedule_conditions() -> Result<ScheduleConditions, AppError> {
+    use nodh_core::settings as keys;
+    let connection = catalog_connection()?;
+    let read = |key: &str, parse: fn(&str) -> nodh_core::Result<bool>, default: bool| {
+        nodh_index::store::settings::get(&connection, None, None, key)
+            .and_then(|raw| raw.map_or(Ok(default), |raw| parse(&raw)))
+            .map_err(|error| AppError::failed("nodh could not read the schedule settings.", &error))
+    };
+    Ok(ScheduleConditions {
+        skip_on_battery: read(
+            keys::KEY_SCHEDULE_SKIP_ON_BATTERY,
+            keys::parse_schedule_skip_on_battery,
+            false,
+        )?,
+        catch_up: read(
+            keys::KEY_SCHEDULE_CATCH_UP,
+            keys::parse_schedule_catch_up,
+            true,
+        )?,
+    })
+}
+
+/// Saves the global schedule conditions.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn set_schedule_conditions(input: ScheduleConditions) -> Result<(), AppError> {
+    use nodh_core::settings as keys;
+    let connection = catalog_connection()?;
+    for (key, value) in [
+        (keys::KEY_SCHEDULE_SKIP_ON_BATTERY, input.skip_on_battery),
+        (keys::KEY_SCHEDULE_CATCH_UP, input.catch_up),
+    ] {
+        nodh_index::store::settings::set(&connection, None, None, key, &value.to_string())
+            .map_err(|error| {
+                AppError::failed("nodh could not save the schedule settings.", &error)
+            })?;
+    }
+    Ok(())
 }
 
 /// Reads `stop_behavior` at Flow, destination-Location, and global scope, plus the

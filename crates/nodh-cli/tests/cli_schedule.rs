@@ -17,8 +17,8 @@ fn paired(h: &Harness) -> std::path::PathBuf {
     dst
 }
 
-fn set_every(h: &Harness, scope: &[&str], value: &str) {
-    let mut args = vec!["settings", "set", "backup_every_hours", value];
+fn set_schedule(h: &Harness, scope: &[&str], value: &str) {
+    let mut args = vec!["settings", "set", "backup_schedule", value];
     args.extend_from_slice(scope);
     let out = h.run(&args);
     assert_eq!(code(&out), 0, "settings set failed:\n{}", stderr(&out));
@@ -38,14 +38,14 @@ fn a_flow_without_a_schedule_is_not_backed_up() {
     let out = h.run(&["schedule", "run-due"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     assert!(!dst.join("data/nightly/a.txt").exists());
-    assert_eq!(show_json(&h)["every_hours"], serde_json::Value::Null);
+    assert_eq!(show_json(&h)["schedule"], serde_json::Value::Null);
 }
 
 #[test]
 fn a_due_flow_is_backed_up_once_and_then_waits_for_its_interval() {
     let h = Harness::new("schedule-due");
     let dst = paired(&h);
-    set_every(&h, &["--flow", "nightly"], "24");
+    set_schedule(&h, &["--flow", "nightly"], "every:24");
     assert_eq!(show_json(&h)["due"], true);
 
     let out = h.run(&["schedule", "run-due"]);
@@ -54,7 +54,7 @@ fn a_due_flow_is_backed_up_once_and_then_waits_for_its_interval() {
 
     let shown = show_json(&h);
     assert_eq!(shown["due"], false);
-    assert_eq!(shown["every_hours"], 24);
+    assert_eq!(shown["schedule"], "every:24");
     assert!(shown["last_attempt_at"].is_string(), "{shown}");
 
     // A second check within the interval leaves the new file alone.
@@ -68,7 +68,7 @@ fn a_due_flow_is_backed_up_once_and_then_waits_for_its_interval() {
 fn a_flow_whose_destination_is_gone_is_skipped_without_failing() {
     let h = Harness::new("schedule-absent");
     let dst = paired(&h);
-    set_every(&h, &["--global"], "1");
+    set_schedule(&h, &["--global"], "every:1");
     fs::remove_dir_all(&dst).unwrap();
 
     let out = h.run(&["-v", "schedule", "run-due"]);
@@ -82,9 +82,9 @@ fn a_flow_whose_destination_is_gone_is_skipped_without_failing() {
 }
 
 #[test]
-fn a_bad_interval_is_rejected_by_settings_set() {
+fn a_bad_schedule_is_rejected_by_settings_set() {
     let h = Harness::new("schedule-bad");
     paired(&h);
-    let out = h.run(&["settings", "set", "backup_every_hours", "0", "--global"]);
+    let out = h.run(&["settings", "set", "backup_schedule", "every:0", "--global"]);
     assert_eq!(code(&out), 2, "{}", stderr(&out));
 }

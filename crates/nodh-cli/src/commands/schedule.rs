@@ -10,6 +10,7 @@ use crate::commands::backup::{BatchKind, run_batch};
 use crate::config::{Config, os_var};
 use crate::logger;
 use crate::output::{format_for, humanise, json_string, write_table};
+use nodh_core::backup_schedule::BackupSchedule;
 use nodh_core::{NodhError, Result, time};
 use nodh_engine::schedule::{self, FlowSchedule};
 use nodh_os::{Current, Platform, ScheduleJob};
@@ -59,7 +60,8 @@ fn install(args: &ScheduleInstallArgs, config: &Config) -> Result<()> {
     writeln!(
         std::io::stdout().lock(),
         "Scheduled backups are on. Every hour, nodh backs up each flow that is due. \
-         Set how often with: nodh settings set backup_every_hours <hours> --flow <flow>"
+         Set when with: nodh settings set backup_schedule <value> --flow <flow>. \
+         See nodh schedule --help for the values."
     )
     .ok();
     Ok(())
@@ -89,7 +91,7 @@ fn uninstall() -> Result<()> {
 /// # Errors
 ///
 /// Returns [`nodh_core::NodhError::Catalog`] if the catalog cannot be read, or
-/// [`nodh_core::NodhError::Validation`] for a bad stored `backup_every_hours`.
+/// [`nodh_core::NodhError::Validation`] for a bad stored schedule setting.
 fn show(args: &ScheduleShowArgs, global: &GlobalArgs, config: &Config) -> Result<()> {
     let conn = config.open_db()?;
     let schedules = schedule::all(&conn)?;
@@ -115,11 +117,9 @@ fn run_due(global: &GlobalArgs, config: &Config) -> Result<()> {
     let conn = config.open_db()?;
     let now = time::now_secs();
     let schedules = schedule::all(&conn)?;
+    let on_battery = Current::on_battery();
 
-    for absent in schedules
-        .iter()
-        .filter(|s| !s.present && s.next_due_secs.is_some_and(|due| due <= now))
-    {
+    for absent in schedules.iter().filter(|s| !s.present && s.is_due(now)) {
         logger::info(&format!(
             "event=schedule_skip_absent flow=\"{}\" detail=\"the source or the \
              destination is not there now\"",
@@ -127,9 +127,20 @@ fn run_due(global: &GlobalArgs, config: &Config) -> Result<()> {
         ));
     }
 
+    for waiting in schedules
+        .iter()
+        .filter(|s| on_battery && s.skip_on_battery && s.present && s.is_due(now))
+    {
+        logger::info(&format!(
+            "event=schedule_skip_battery flow=\"{}\" detail=\"the computer runs on \
+             battery now\"",
+            waiting.flow_name
+        ));
+    }
+
     let due: Vec<&str> = schedules
         .iter()
-        .filter(|s| s.should_run(now))
+        .filter(|s| s.should_run(now, on_battery))
         .map(|s| s.flow_name.as_str())
         .collect();
     logger::info(&format!("event=schedule_check due={}", due.len()));
@@ -143,9 +154,7 @@ fn run_due(global: &GlobalArgs, config: &Config) -> Result<()> {
     {
         // The run's own error is what the job reports. A missing notification tool,
         // such as a Linux system without notify-send, must not hide it.
-        logger::warn(&format!(
-            "event=schedule_notify_failed detail=\"{e}\""
-        ));
+        logger::warn(&format!("event=schedule_notify_failed detail=\"{e}\""));
     }
     result
 }
@@ -185,13 +194,13 @@ fn write_human(out: &mut impl Write, schedules: &[FlowSchedule], now: u64) {
         .map(|s| {
             [
                 s.flow_name.clone(),
-                every_column(s.every_hours),
+                schedule_column(s.schedule.as_ref()),
                 last_column(s.last_attempt_at.as_deref(), now),
                 next_column(s, now),
             ]
         })
         .collect();
-    write_table(out, &["FLOW", "EVERY", "LAST BACKUP", "NEXT"], &rows);
+    write_table(out, &["FLOW", "SCHEDULE", "LAST BACKUP", "NEXT"], &rows);
 }
 
 /// One object per line, for `jq`.
@@ -199,10 +208,11 @@ fn write_json(out: &mut impl Write, schedules: &[FlowSchedule], now: u64) {
     for s in schedules {
         writeln!(
             out,
-            r#"{{"flow":{},"every_hours":{},"last_attempt_at":{},"next_due_at":{},"due":{},"present":{}}}"#,
+            r#"{{"flow":{},"schedule":{},"skip_on_battery":{},"last_attempt_at":{},"next_due_at":{},"due":{},"present":{}}}"#,
             json_string(&s.flow_name),
-            s.every_hours
-                .map_or_else(|| "null".to_owned(), |h| h.to_string()),
+            s.schedule
+                .map_or_else(|| "null".to_owned(), |v| json_string(&v.to_string())),
+            s.skip_on_battery,
             s.last_attempt_at
                 .as_deref()
                 .map_or_else(|| "null".to_owned(), json_string),
@@ -210,29 +220,40 @@ fn write_json(out: &mut impl Write, schedules: &[FlowSchedule], now: u64) {
                 || "null".to_owned(),
                 |due| json_string(&time::format_rfc3339(due))
             ),
-            s.next_due_secs.is_some_and(|due| due <= now),
+            s.is_due(now),
             s.present,
         )
         .ok();
     }
 }
 
-/// `off`, `1 hour`, `1 day`.
-fn every_column(every_hours: Option<u32>) -> String {
-    every_hours.map_or_else(
-        || "off".to_owned(),
-        |hours| humanise(u64::from(hours) * 3_600),
-    )
+/// `off`, `every 6 hours`, `daily at 21:00`, `mon, thu at 09:00`,
+/// `when connected, every 1 day at most`.
+fn schedule_column(schedule: Option<&BackupSchedule>) -> String {
+    let hours = |h: u32| humanise(u64::from(h) * 3_600);
+    match schedule {
+        None => "off".to_owned(),
+        Some(BackupSchedule::Every { hours: h }) => format!("every {}", hours(*h)),
+        Some(BackupSchedule::Daily { hour }) => format!("daily at {hour:02}:00"),
+        Some(BackupSchedule::Weekly { days, hour }) => {
+            let names: Vec<&str> = days.iter().map(|d| DAY_NAMES[usize::from(d)]).collect();
+            format!("{} at {hour:02}:00", names.join(", "))
+        }
+        Some(BackupSchedule::OnConnect { min_gap_hours }) => {
+            format!("when connected, every {} at most", hours(*min_gap_hours))
+        }
+    }
 }
+
+/// Short weekday names for [`schedule_column`], Monday first.
+const DAY_NAMES: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 /// `3 hours ago`, or `never`.
 fn last_column(last_attempt_at: Option<&str>, now: u64) -> String {
-    last_attempt_at
-        .and_then(time::parse_rfc3339)
-        .map_or_else(
-            || "never".to_owned(),
-            |at| format!("{} ago", humanise(now.saturating_sub(at))),
-        )
+    last_attempt_at.and_then(time::parse_rfc3339).map_or_else(
+        || "never".to_owned(),
+        |at| format!("{} ago", humanise(now.saturating_sub(at))),
+    )
 }
 
 /// `in 5 hours`, `now`, `now, waits for its drive`, or `-` when off.
@@ -251,10 +272,15 @@ mod tests {
 
     const NOW: u64 = 1_800_000_000;
 
-    fn schedule(every_hours: Option<u32>, next_due_secs: Option<u64>, present: bool) -> FlowSchedule {
+    fn schedule(
+        every_hours: Option<u32>,
+        next_due_secs: Option<u64>,
+        present: bool,
+    ) -> FlowSchedule {
         FlowSchedule {
             flow_name: "nightly".to_owned(),
-            every_hours,
+            schedule: every_hours.map(|hours| BackupSchedule::Every { hours }),
+            skip_on_battery: false,
             last_attempt_at: None,
             next_due_secs,
             present,
@@ -262,12 +288,15 @@ mod tests {
     }
 
     #[test]
-    fn the_interval_reads_in_hours_or_days() {
-        assert_eq!(every_column(None), "off");
-        assert_eq!(every_column(Some(1)), "1 hour");
-        assert_eq!(every_column(Some(6)), "6 hours");
-        assert_eq!(every_column(Some(24)), "1 day");
-        assert_eq!(every_column(Some(168)), "7 days");
+    fn each_schedule_reads_as_a_short_phrase() {
+        let col =
+            |text: &str| schedule_column(nodh_core::backup_schedule::parse(text).unwrap().as_ref());
+        assert_eq!(col("off"), "off");
+        assert_eq!(col("every:6"), "every 6 hours");
+        assert_eq!(col("every:24"), "every 1 day");
+        assert_eq!(col("daily:9"), "daily at 09:00");
+        assert_eq!(col("weekly:mon,thu:21"), "mon, thu at 21:00");
+        assert_eq!(col("connect:24"), "when connected, every 1 day at most");
     }
 
     #[test]
@@ -277,7 +306,10 @@ mod tests {
             next_column(&schedule(Some(24), Some(NOW + 7_200), true), NOW),
             "in 2 hours"
         );
-        assert_eq!(next_column(&schedule(Some(24), Some(NOW), true), NOW), "now");
+        assert_eq!(
+            next_column(&schedule(Some(24), Some(NOW), true), NOW),
+            "now"
+        );
         assert_eq!(
             next_column(&schedule(Some(24), Some(0), false), NOW),
             "now, waits for its drive"

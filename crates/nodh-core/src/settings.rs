@@ -258,33 +258,50 @@ pub fn parse_verify_all_days(raw: &str) -> Result<Option<u32>> {
     parse_count_or_off(KEY_VERIFY_ALL_DAYS, "days", raw, u32::MAX)
 }
 
-/// How many hours may pass between scheduled backups of a flow, or `off`.
+/// When a flow backs up on its own: see [`crate::backup_schedule`] for the forms.
 ///
-/// `nodh schedule run-due` starts a backup of each flow whose last clean backup is this
-/// old or older. The operating system runs that command once an hour (see `nodh
-/// schedule install`), so an interval under one hour cannot be met and is not accepted.
+/// `nodh schedule run-due` starts a backup of each flow that is due. The operating
+/// system runs that command at the start of each hour (see `nodh schedule install`).
 /// No value at any scope means off: a flow is backed up only when someone asks until a
 /// person turns its schedule on.
-pub const KEY_BACKUP_EVERY_HOURS: &str = "backup_every_hours";
+pub const KEY_BACKUP_SCHEDULE: &str = "backup_schedule";
 
-/// The longest [`KEY_BACKUP_EVERY_HOURS`] interval: one year.
-pub const MAX_BACKUP_EVERY_HOURS: u32 = 24 * 366;
-
-/// The [`KEY_BACKUP_EVERY_HOURS`] value that turns scheduled backups off.
-///
-/// A flow or a location sets `off` to stop the schedule that a wider scope turns on.
-pub const BACKUP_EVERY_OFF: &str = OFF;
-
-/// Parses a `backup_every_hours` value: a whole number of hours from 1 to
-/// [`MAX_BACKUP_EVERY_HOURS`], or `off`.
-///
-/// Returns `None` for `off`.
+/// Parses a `backup_schedule` value. Returns `None` for `off`.
 ///
 /// # Errors
 ///
-/// Returns [`NodhError::Validation`] for anything else, `0` included.
-pub fn parse_backup_every_hours(raw: &str) -> Result<Option<u32>> {
-    parse_count_or_off(KEY_BACKUP_EVERY_HOURS, "hours", raw, MAX_BACKUP_EVERY_HOURS)
+/// As [`crate::backup_schedule::parse`].
+pub fn parse_backup_schedule(raw: &str) -> Result<Option<crate::backup_schedule::BackupSchedule>> {
+    crate::backup_schedule::parse(raw)
+}
+
+/// Whether a scheduled backup waits while a laptop runs on battery. Default `false`.
+///
+/// A manual backup always runs. Only the hourly job checks this.
+pub const KEY_SCHEDULE_SKIP_ON_BATTERY: &str = "schedule_skip_on_battery";
+
+/// Parses a `schedule_skip_on_battery` value.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] if `raw` is not `"true"` or `"false"`.
+pub fn parse_schedule_skip_on_battery(raw: &str) -> Result<bool> {
+    parse_bool_setting(KEY_SCHEDULE_SKIP_ON_BATTERY, raw)
+}
+
+/// Whether a daily or weekly backup that was missed, because the computer was off or
+/// asleep at its time, runs as soon as the job next starts. Default `true`.
+///
+/// With `false`, a missed backup is skipped and the flow waits for its next time.
+pub const KEY_SCHEDULE_CATCH_UP: &str = "schedule_catch_up";
+
+/// Parses a `schedule_catch_up` value.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] if `raw` is not `"true"` or `"false"`.
+pub fn parse_schedule_catch_up(raw: &str) -> Result<bool> {
+    parse_bool_setting(KEY_SCHEDULE_CATCH_UP, raw)
 }
 
 /// The value that turns off a setting that repeats on an interval.
@@ -518,26 +535,6 @@ mod tests {
         assert_eq!(parse_verify_all_days("off").unwrap(), None);
         for bad in ["0", "", "-1", "never", "3.5"] {
             let err = parse_verify_all_days(bad).unwrap_err();
-            assert_eq!(err.exit_code(), 2, "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn backup_every_hours_accepts_hours_or_off() {
-        assert_eq!(parse_backup_every_hours("1").unwrap(), Some(1));
-        assert_eq!(parse_backup_every_hours("24").unwrap(), Some(24));
-        assert_eq!(
-            parse_backup_every_hours(&MAX_BACKUP_EVERY_HOURS.to_string()).unwrap(),
-            Some(MAX_BACKUP_EVERY_HOURS)
-        );
-        assert_eq!(parse_backup_every_hours(BACKUP_EVERY_OFF).unwrap(), None);
-    }
-
-    #[test]
-    fn backup_every_hours_rejects_zero_too_long_and_other_spellings() {
-        let too_long = (MAX_BACKUP_EVERY_HOURS + 1).to_string();
-        for bad in ["0", "", "-1", "1.5", "Off", "daily", too_long.as_str()] {
-            let err = parse_backup_every_hours(bad).unwrap_err();
             assert_eq!(err.exit_code(), 2, "{bad:?}");
         }
     }

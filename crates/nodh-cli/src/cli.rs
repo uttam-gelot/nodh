@@ -224,8 +224,12 @@ pub enum Commands {
     Backup(BackupArgs),
     /// Show and run scheduled backups
     ///
-    /// A flow's schedule is the `backup_every_hours` setting, set with `nodh settings
-    /// set backup_every_hours <HOURS|off>` at flow, location or global scope.
+    /// A flow's schedule is the `backup_schedule` setting, set at flow, location or
+    /// global scope with `nodh settings set backup_schedule <VALUE>`. VALUE is `off`,
+    /// `every:<hours>`, `daily:<hour>`, `weekly:<days>:<hour>` such as
+    /// `weekly:mon,thu:21`, or `connect:<hours>` (when the drive is connected, at most
+    /// once in that many hours). `schedule_skip_on_battery` and `schedule_catch_up` are
+    /// `true` or `false`.
     #[command(subcommand)]
     Schedule(ScheduleCmd),
     /// Show the last run, what is left, and whether the backup is stale

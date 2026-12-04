@@ -719,15 +719,15 @@ pub struct SetVerifyAllDaysRequest {
     pub value: String,
 }
 
-/// `backup_every_hours` at each scope, the schedule that applies, and when this Flow
-/// runs next. Overrides are the stored text: an hour count or `"off"`.
+/// `backup_schedule` at each scope, the schedule that applies, and when this Flow runs
+/// next. Overrides are the stored text, such as `"daily:21"` or `"off"`.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct BackupScheduleSettings {
     pub flow_override: Option<String>,
     pub location_override: Option<String>,
     pub global_value: Option<String>,
-    /// Hours between scheduled backups, or `None` when the schedule is off.
-    pub effective_hours: Option<u32>,
+    /// The canonical text of the schedule that applies, or `None` when it is off.
+    pub effective: Option<String>,
     /// "flow" | "location" | "global" | "default".
     pub effective_source: String,
     /// RFC 3339 start time of the last backup attempt, if any.
@@ -738,15 +738,24 @@ pub struct BackupScheduleSettings {
     pub present: bool,
 }
 
-/// Request payload for setting `backup_every_hours` at one scope.
+/// Request payload for setting `backup_schedule` at one scope.
 #[derive(Debug, serde::Deserialize)]
-pub struct SetBackupEveryHoursRequest {
+pub struct SetBackupScheduleRequest {
     /// "global", "location", or "flow".
     pub scope: String,
     /// The Flow or Location id the scope refers to. Ignored when `scope` is "global".
     pub id: Option<i64>,
-    /// A whole number of hours from 1 to 8784, or `"off"`.
+    /// Any `backup_schedule` form, such as `"weekly:mon,thu:21"`, or `"off"`.
     pub value: String,
+}
+
+/// The global conditions every scheduled backup checks.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct ScheduleConditions {
+    /// Wait while the computer runs on battery.
+    pub skip_on_battery: bool,
+    /// Run a missed daily or weekly backup as soon as the computer is back on.
+    pub catch_up: bool,
 }
 
 /// Request payload for reading `stop_behavior` at every scope reachable from one Flow.

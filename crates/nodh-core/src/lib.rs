@@ -15,6 +15,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod backup_schedule;
 pub mod cancel;
 pub mod caps;
 pub mod error;

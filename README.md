@@ -300,7 +300,7 @@ nodh location add <path> [--name N]       # register a place, report what it can
 nodh flow add --from <loc> --to <loc>     # pair two places
 nodh backup <flow>                        # copy what changed
 nodh backup --auto                        # back up every flow whose drive is plugged in
-nodh settings set backup_every_hours 24 --flow <flow>  # back up a flow once a day
+nodh settings set backup_schedule daily:21 --flow <flow>  # back up a flow each day at 21:00
 nodh schedule show                        # each flow's schedule and when it runs next
 nodh schedule run-due                     # back up each flow that is due now
 nodh schedule install                     # run schedule run-due every hour (macOS, Linux)
