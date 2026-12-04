@@ -4085,7 +4085,8 @@ pub fn get_app_bootstrap(_state: tauri::State<'_, AppState>) -> AppBootstrap {
     }
 }
 
-/// Returns the current catalog state without creating or migrating the database.
+/// Returns the current catalog state. Never creates the database, but upgrades one an
+/// older nodh created.
 #[tauri::command]
 pub fn get_catalog_state(_state: tauri::State<'_, AppState>) -> crate::dto::CatalogState {
     catalog::state()

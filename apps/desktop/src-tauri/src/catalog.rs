@@ -1,6 +1,7 @@
 //! Catalog path resolution and non-destructive state inspection for the desktop app.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use nodh_index::migrations::{latest_version, user_version};
 use nodh_os::{Current, Platform as _};
@@ -28,30 +29,55 @@ pub fn catalog_path() -> PathBuf {
     index_dir(override_dir.as_deref(), |key| std::env::var_os(key)).join(DB_FILE)
 }
 
-/// Reads catalog state without creating the catalog or applying migrations.
+/// Serializes catalog upgrades. The bootstrap and the catalog query ask for the state
+/// at the same time when the app starts, and both may find the catalog behind.
+static UPGRADE: Mutex<()> = Mutex::new(());
+
+/// Reads catalog state. Never creates the catalog.
+///
+/// A catalog an older nodh created is upgraded in place, as the CLI does on every open.
+/// Otherwise the screens would query columns the file does not have yet, and the
+/// dashboard would ask the user to set up a catalog that already holds their Flows.
+/// Migrations only add, so the upgrade loses nothing.
 pub fn state() -> CatalogState {
-    let path = catalog_path();
+    state_at(&catalog_path())
+}
+
+fn state_at(path: &Path) -> CatalogState {
     if !path.exists() {
         return CatalogState::missing();
     }
 
-    let connection = match nodh_index::open(&path) {
+    let mut connection = match nodh_index::open(path) {
         Ok(connection) => connection,
-        Err(error) => return CatalogState::error(error.to_string(), Some(path)),
+        Err(error) => return CatalogState::error(error.to_string(), Some(path.to_path_buf())),
     };
 
     match user_version(&connection) {
         Ok(0) => CatalogState::uninitialized(),
-        Ok(version) if version < latest_version() => CatalogState::uninitialized(),
+        Ok(version) if version < latest_version() => upgrade(&mut connection, path),
         Ok(version) if version == latest_version() => CatalogState::ready(),
         Ok(version) => CatalogState::error(
             format!(
                 "This catalog uses schema version {version}, but this version of nodh supports up to {}.",
                 latest_version()
             ),
-            Some(path),
+            Some(path.to_path_buf()),
         ),
-        Err(error) => CatalogState::error(error.to_string(), Some(path)),
+        Err(error) => CatalogState::error(error.to_string(), Some(path.to_path_buf())),
+    }
+}
+
+/// Applies the migrations an existing catalog is missing.
+fn upgrade(connection: &mut nodh_index::Connection, path: &Path) -> CatalogState {
+    let _guard = UPGRADE.lock().unwrap_or_else(PoisonError::into_inner);
+    // `migrate` reads the version again, so a second caller that waited here does nothing.
+    match nodh_index::migrate(connection) {
+        Ok(()) => CatalogState::ready(),
+        Err(error) => CatalogState::error(
+            format!("nodh could not upgrade the catalog: {error}"),
+            Some(path.to_path_buf()),
+        ),
     }
 }
 
@@ -86,6 +112,7 @@ pub fn initialize() -> Result<CatalogState, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dto::CatalogStatus;
 
     use std::ffi::OsString;
 
@@ -109,5 +136,59 @@ mod tests {
     #[test]
     fn falls_back_to_tmp_without_home() {
         assert_eq!(index_dir(None, |_| None), PathBuf::from("/tmp/nodh"));
+    }
+
+    /// A catalog file in its own temp folder, removed on drop.
+    struct TempCatalog(PathBuf);
+
+    impl TempCatalog {
+        fn new(name: &str) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("nodh-desktop-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn path(&self) -> PathBuf {
+            self.0.join(DB_FILE)
+        }
+    }
+
+    impl Drop for TempCatalog {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    #[test]
+    fn a_catalog_from_an_older_nodh_is_upgraded_and_ready() {
+        let dir = TempCatalog::new("upgrade");
+        let path = dir.path();
+        let mut conn = nodh_index::open(&path).unwrap();
+        nodh_index::migrate(&mut conn).unwrap();
+        // Roll the file back to the schema before the newest migration.
+        conn.execute_batch("ALTER TABLE files DROP COLUMN win_attrs")
+            .unwrap();
+        conn.pragma_update(None, "user_version", latest_version() - 1)
+            .unwrap();
+        drop(conn);
+
+        assert!(matches!(state_at(&path).status, CatalogStatus::Ready));
+
+        let conn = nodh_index::open(&path).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), latest_version());
+        conn.prepare("SELECT win_attrs FROM files").unwrap();
+    }
+
+    #[test]
+    fn an_empty_catalog_file_still_needs_setup() {
+        let dir = TempCatalog::new("empty");
+        let path = dir.path();
+        drop(nodh_index::open(&path).unwrap());
+
+        assert!(matches!(
+            state_at(&path).status,
+            CatalogStatus::Uninitialized
+        ));
     }
 }
