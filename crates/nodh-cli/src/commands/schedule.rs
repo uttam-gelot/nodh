@@ -136,7 +136,38 @@ fn run_due(global: &GlobalArgs, config: &Config) -> Result<()> {
     if due.is_empty() {
         return Ok(());
     }
-    run_batch(&conn, &due, BatchKind::Schedule, global)
+    let result = run_batch(&conn, &due, BatchKind::Schedule, global);
+    if let Err(err) = &result
+        && let Some(body) = failure_notice(err)
+        && let Err(e) = Current::notify(NOTICE_TITLE, &body)
+    {
+        // The run's own error is what the job reports. A missing notification tool,
+        // such as a Linux system without notify-send, must not hide it.
+        logger::warn(&format!(
+            "event=schedule_notify_failed detail=\"{e}\""
+        ));
+    }
+    result
+}
+
+/// The title of every scheduled-backup notification.
+const NOTICE_TITLE: &str = "nodh scheduled backup";
+
+/// The notification text for a failed scheduled run, or `None` when the run was
+/// stopped on purpose.
+///
+/// The job runs with no terminal, so a notification is the only way a person learns
+/// that a backup failed. A run that succeeds says nothing: a notice every hour would
+/// teach people to ignore them.
+fn failure_notice(err: &NodhError) -> Option<String> {
+    match err {
+        NodhError::Interrupted { .. } => None,
+        // Its usual message points at the log above, and a notification has none.
+        NodhError::AutoRunPartial { failed, total } => Some(format!(
+            "{failed} of {total} scheduled backups failed. Run nodh status to see which."
+        )),
+        _ => Some(err.user_message()),
+    }
 }
 
 /// Writes the aligned table.
@@ -251,6 +282,25 @@ mod tests {
             next_column(&schedule(Some(24), Some(0), false), NOW),
             "now, waits for its drive"
         );
+    }
+
+    #[test]
+    fn a_failed_run_is_announced_and_a_stopped_run_is_not() {
+        let failed = NodhError::AutoRunPartial {
+            failed: 1,
+            total: 3,
+        };
+        let body = failure_notice(&failed).expect("a failure needs a notice");
+        assert_eq!(
+            body,
+            "1 of 3 scheduled backups failed. Run nodh status to see which."
+        );
+
+        let stopped = NodhError::Interrupted {
+            files_copied: 2,
+            bytes_copied: 10,
+        };
+        assert!(failure_notice(&stopped).is_none());
     }
 
     #[test]
