@@ -26,6 +26,12 @@ import {
   getLocationStopBehavior,
   getPruneDaysSettings,
   getVerifyAllSettings,
+  getBackupScheduleSettings,
+  getScheduleJobStatus,
+  installScheduleJob,
+  removeScheduleJob,
+  setBackupEveryHours,
+  unsetBackupEveryHours,
   getStopBehaviorSettings,
   initializeCatalog,
   listFlowRuns,
@@ -1067,6 +1073,70 @@ export function useUnsetVerifyAllDays() {
     mutationFn: ({ scope, id }: { scope: PruneDaysScope; id: number | null }) =>
       unsetVerifyAllDays(scope, id),
     onSuccess: () => invalidateAllVerifyAllQueries(queryClient),
+  });
+}
+
+/** One Flow's backup schedule and when it runs next. */
+export function useBackupScheduleSettings(flowId: number) {
+  return useQuery({
+    queryKey: ["flows", flowId, "backup-every-hours"],
+    queryFn: () => getBackupScheduleSettings(flowId),
+    staleTime: 10_000,
+  });
+}
+
+/** Mirrors {@link invalidateAllPruneDaysQueries}: a global edit can move every Flow. */
+function invalidateAllBackupScheduleQueries(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({
+    predicate: (query) => query.queryKey.includes("backup-every-hours"),
+  });
+}
+
+export function useSetBackupEveryHours() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      scope,
+      id,
+      value,
+    }: {
+      scope: PruneDaysScope;
+      id: number | null;
+      value: string;
+    }) => setBackupEveryHours(scope, id, value),
+    onSuccess: () => invalidateAllBackupScheduleQueries(queryClient),
+  });
+}
+
+export function useUnsetBackupEveryHours() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ scope, id }: { scope: PruneDaysScope; id: number | null }) =>
+      unsetBackupEveryHours(scope, id),
+    onSuccess: () => invalidateAllBackupScheduleQueries(queryClient),
+  });
+}
+
+const scheduleJobKey = ["settings", "schedule-job"] as const;
+
+/** Whether the hourly job that runs scheduled backups is in place. */
+export function useScheduleJobStatus() {
+  return useQuery({
+    queryKey: scheduleJobKey,
+    queryFn: () => getScheduleJobStatus(),
+    staleTime: 10_000,
+  });
+}
+
+/**
+ * Adds or removes the hourly job. The native command returns the new status, so the
+ * cache takes it directly and no refetch is needed.
+ */
+export function useSetScheduleJobOn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => (on ? installScheduleJob() : removeScheduleJob()),
+    onSuccess: (status) => queryClient.setQueryData(scheduleJobKey, status),
   });
 }
 

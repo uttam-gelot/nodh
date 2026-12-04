@@ -107,6 +107,12 @@ vi.mock("@/app/queries", () => ({
     isError: false,
   }),
   useSetCliInstalled: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useScheduleJobStatus: () => ({
+    data: { state: "off" },
+    isPending: false,
+    isError: false,
+  }),
+  useSetScheduleJobOn: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }));
 
 afterEach(() => {
