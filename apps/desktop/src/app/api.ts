@@ -60,9 +60,10 @@ import {
 import { cliInstallStatusSchema, type CliInstallStatus } from "@/schemas/cli-install";
 import {
   backupScheduleSettingsSchema,
-  scheduleConditionsSchema,
+  globalBackupScheduleSchema,
   scheduleJobStatusSchema,
   type BackupScheduleSettings,
+  type GlobalBackupSchedule,
   type ScheduleConditions,
   type ScheduleJobStatus,
 } from "@/schemas/backup-schedule";
@@ -422,31 +423,30 @@ export function getBackupScheduleSettings(flowId: number): Promise<BackupSchedul
   });
 }
 
-/** `value` is `backup_schedule` text, such as `"daily:21"` or `"off"`. */
-export function setBackupSchedule(
+/**
+ * Saves a schedule and its conditions at one scope. `value` is `backup_schedule` text,
+ * such as `"daily:21"` or `"off"`.
+ */
+export function saveBackupSchedule(
   scope: PruneDaysScope,
   id: number | null,
   value: string,
+  conditions: ScheduleConditions,
 ): Promise<void> {
   return invokeCommand("set_backup_schedule", z.unknown(), {
-    input: { scope, id, value },
+    input: { scope, id, value, conditions },
   }).then(() => undefined);
 }
 
+/** Clears the schedule and its conditions at one scope, so it follows the wider one. */
 export function unsetBackupSchedule(scope: PruneDaysScope, id: number | null): Promise<void> {
   return invokeCommand("unset_backup_schedule", z.unknown(), {
     input: { scope, id },
   }).then(() => undefined);
 }
 
-export function getScheduleConditions(): Promise<ScheduleConditions> {
-  return invokeCommand("get_schedule_conditions", scheduleConditionsSchema);
-}
-
-export function setScheduleConditions(conditions: ScheduleConditions): Promise<void> {
-  return invokeCommand("set_schedule_conditions", z.unknown(), { input: conditions }).then(
-    () => undefined,
-  );
+export function getGlobalBackupSchedule(): Promise<GlobalBackupSchedule> {
+  return invokeCommand("get_global_backup_schedule", globalBackupScheduleSchema);
 }
 
 export function getStopBehaviorSettings(flowId: number): Promise<StopBehaviorSettings> {

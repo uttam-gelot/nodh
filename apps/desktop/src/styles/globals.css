@@ -2375,68 +2375,6 @@ a {
   cursor: not-allowed;
 }
 
-/* The Flow's backup schedule: kind first, then only the fields that kind needs. */
-.schedule-editor {
-  justify-items: start;
-}
-
-.schedule-editor__field {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  font-size: 13px;
-}
-
-.schedule-editor__field > label,
-.schedule-editor__field > span:first-child {
-  min-width: 9ch;
-  color: var(--muted-foreground);
-  font-weight: 600;
-}
-
-.schedule-editor__presets {
-  display: inline-flex;
-  gap: var(--space-1);
-}
-
-.schedule-editor__summary {
-  max-width: 68ch;
-  color: var(--foreground);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.schedule-editor__source,
-.schedule-editor__note,
-.schedule-editor__status p {
-  color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.schedule-editor__readout,
-.schedule-editor__status {
-  display: grid;
-  gap: var(--space-1);
-}
-
-/* The ghost button's own padding would indent it from the text above. */
-.schedule-editor__actions > .button--ghost:first-child {
-  margin-left: calc(-1 * var(--space-3));
-}
-
-.flow-detail-section .schedule-editor__warning {
-  color: var(--warning);
-}
-
-.schedule-editor__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 /* Items share the full width, for narrow places such as the sidebar. */
 .segmented--fill {
   display: grid;
@@ -8592,4 +8530,292 @@ textarea {
   .button:active:not(:disabled) {
     transform: none;
   }
+}
+
+/*
+ * Backup schedule. The Flow section shows a summary strip; the dialog edits it as a
+ * sentence: when, the fields that choice needs, the conditions, then the next times.
+ */
+.schedule-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+}
+
+.schedule-summary > div {
+  align-content: start;
+  padding-right: var(--space-4);
+}
+
+.schedule-summary > div:nth-child(4) {
+  grid-column: 1 / -1;
+  border-bottom: 0;
+}
+
+.schedule-summary__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.schedule-summary__value strong {
+  font-weight: 650;
+}
+
+.schedule-summary__loading {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.flow-detail-section .schedule-summary__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.schedule-summary__warning svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.schedule-summary__warning a {
+  color: inherit;
+  font-weight: 650;
+  text-underline-offset: 2px;
+}
+
+.dialog__content.schedule-dialog {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.schedule-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.schedule-form__field {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.schedule-form__label {
+  padding-top: 7px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.schedule-form__control {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.schedule-form__kind {
+  min-width: 240px;
+}
+
+.schedule-form__time {
+  min-width: 132px;
+}
+
+.schedule-form__hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.schedule-form__invalid {
+  color: var(--danger);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chips__item {
+  min-width: 46px;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--foreground);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) ease,
+    background var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+.chips__item:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.chips__item[data-state="on"] {
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.chips__item:focus-visible,
+.schedule-form__preset:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.schedule-form__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.schedule-form__preset {
+  padding: 2px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.schedule-form__preset:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+.schedule-form__preset[aria-pressed="true"] {
+  color: var(--primary);
+}
+
+.schedule-form__conditions {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.schedule-form__conditions legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-3);
+  padding: 0;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.schedule-form__check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.schedule-form__check .checkbox {
+  margin-top: 1px;
+}
+
+.schedule-form__check > span {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.schedule-form__check strong {
+  font-weight: 600;
+}
+
+.schedule-form__check > span > span {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.schedule-preview,
+.schedule-form__inherited {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.schedule-form__inherited {
+  display: grid;
+  gap: 2px;
+  margin-left: calc(88px + var(--space-3));
+}
+
+.schedule-form__inherited p,
+.schedule-preview p {
+  margin: 0;
+}
+
+.schedule-form__inherited p + p,
+.schedule-form__inherited span {
+  color: var(--muted-foreground);
+}
+
+.schedule-preview svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--primary);
+}
+
+.schedule-preview__title {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.schedule-preview__runs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-5);
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.schedule-form__footnote {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chips__item {
+    transition: none;
+  }
+}
+
+.schedule-form .dialog__actions {
+  margin-top: var(--space-1);
 }

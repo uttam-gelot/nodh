@@ -1,19 +1,28 @@
+import { useState } from "react";
+
 import {
-  useScheduleConditions,
+  useGlobalBackupSchedule,
+  useSaveBackupSchedule,
   useScheduleJobStatus,
-  useSetScheduleConditions,
   useSetScheduleJobOn,
 } from "@/app/queries";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/toggle-group";
+import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import { ScheduleDialogContent } from "@/features/schedule/schedule-dialog";
+import { conditionsText, scheduleText } from "@/features/schedule/schedule-text";
 import { getUserFacingMessage } from "@/lib/errors";
-import type { ScheduleConditions, ScheduleJobState } from "@/schemas/backup-schedule";
+import {
+  formatBackupSchedule,
+  parseBackupSchedule,
+  type BackupSchedule,
+  type ScheduleJobState,
+} from "@/schemas/backup-schedule";
 
 /** The sentence under the label for each state. */
 function describe(state: ScheduleJobState): string {
   switch (state) {
     case "on":
-      return "On. Every hour, nodh backs up each Flow that is due, also when this app is closed. Set when on each Flow's Settings tab.";
+      return "On. At the start of every hour, nodh backs up each Flow that is due, also when this app is closed.";
     case "off":
       return "Off. Flows keep their schedules, but nothing runs them. Turn this on to back up each Flow when its schedule says, also when this app is closed.";
     case "unavailable":
@@ -26,7 +35,7 @@ function describe(state: ScheduleJobState): string {
  *
  * The job runs `nodh schedule run-due` through the command-line tool bundled with the
  * app, so a scheduled backup does not need the app to stay open. Each Flow sets its own
- * interval; this switch only says whether anything runs them.
+ * schedule, or uses the default below; this switch only says whether anything runs them.
  */
 export function ScheduledBackupsSetting() {
   const status = useScheduleJobStatus();
@@ -64,75 +73,83 @@ export function ScheduledBackupsSetting() {
   );
 }
 
-type ConditionRow = {
-  key: keyof ScheduleConditions;
-  label: string;
-  hint: string;
-  on: string;
-  off: string;
-};
-
-const CONDITION_ROWS: ConditionRow[] = [
-  {
-    key: "skip_on_battery",
-    label: "On battery",
-    hint: "A laptop on battery can wait until it is plugged in. A backup you start yourself always runs.",
-    on: "Wait for power",
-    off: "Back up anyway",
-  },
-  {
-    key: "catch_up",
-    label: "Missed backups",
-    hint: "When the computer was off or asleep at a daily or weekly time, nodh can back up as soon as it is back on, or wait for the next time.",
-    on: "Back up when back on",
-    off: "Wait for the next time",
-  },
-];
-
 /**
- * The Settings rows for the conditions every scheduled backup checks. They apply to
- * all Flows, so they live here and not on each Flow.
+ * The Settings row for the default schedule: what every Flow without a schedule of its
+ * own uses. Change opens the same editor a Flow uses.
  */
-export function ScheduleConditionsSettings() {
-  const conditions = useScheduleConditions();
-  const setConditions = useSetScheduleConditions();
-  const data = conditions.data;
-  const error = conditions.isError
-    ? conditions.error
-    : setConditions.isError
-      ? setConditions.error
-      : null;
+export function DefaultScheduleSetting() {
+  const global = useGlobalBackupSchedule();
+  const save = useSaveBackupSchedule();
+  const [open, setOpen] = useState(false);
+  const data = global.data;
+  const schedule: BackupSchedule = (data?.value ? parseBackupSchedule(data.value) : null) ?? {
+    kind: "off",
+  };
+
+  const onOpenChange = (next: boolean) => {
+    if (save.isPending) return;
+    save.reset();
+    setOpen(next);
+  };
 
   return (
-    <>
-      {CONDITION_ROWS.map((row) => (
-        <div className="setting-row" key={row.key}>
-          <dt>{row.label}</dt>
-          <dd className="setting-row__info">
-            <div className="setting-row__hint">{row.hint}</div>
-            {error && row.key === "skip_on_battery" ? (
-              <p className="setting-row__error" role="alert">
-                {getUserFacingMessage(error)}
-              </p>
+    <div className="setting-row">
+      <dt>Default schedule</dt>
+      <dd className="setting-row__info">
+        {data ? (
+          <>
+            <p className="setting-row__value">
+              <strong>{scheduleText(schedule)}</strong>
+            </p>
+            <div className="setting-row__hint">
+              <span>Flows without a schedule of their own use this.</span>
+              {conditionsText(schedule, data.conditions).map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </div>
+          </>
+        ) : global.isPending ? (
+          <div className="setting-row__hint">Loading…</div>
+        ) : null}
+        {global.isError ? (
+          <p className="setting-row__error" role="alert">
+            {getUserFacingMessage(global.error)}
+          </p>
+        ) : null}
+      </dd>
+      <dd className="setting-row__control">
+        {data ? (
+          <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogTrigger asChild>
+              <Button variant="secondary" size="small">
+                Change
+              </Button>
+            </DialogTrigger>
+            {open ? (
+              <ScheduleDialogContent
+                title="Default schedule"
+                description="For every Flow without a schedule of its own. A Flow can set its own on its Settings tab."
+                initial={{ choice: schedule, conditions: data.conditions }}
+                isPending={save.isPending}
+                error={save.error ? getUserFacingMessage(save.error) : null}
+                onSave={(choice, conditions) => {
+                  if (choice.kind === "inherit") return;
+                  save.mutate(
+                    {
+                      scope: "global",
+                      id: null,
+                      value: formatBackupSchedule(choice),
+                      conditions,
+                    },
+                    { onSuccess: () => setOpen(false) },
+                  );
+                }}
+                onCancel={() => onOpenChange(false)}
+              />
             ) : null}
-          </dd>
-          <dd className="setting-row__control">
-            {data ? (
-              <SegmentedControl
-                aria-label={row.label}
-                value={data[row.key] ? "on" : "off"}
-                onValueChange={(next) =>
-                  setConditions.mutate({ ...data, [row.key]: next === "on" })
-                }
-                disabled={setConditions.isPending}
-              >
-                <SegmentedControlItem value="on">{row.on}</SegmentedControlItem>
-                <SegmentedControlItem value="off">{row.off}</SegmentedControlItem>
-              </SegmentedControl>
-            ) : null}
-          </dd>
-        </div>
-      ))}
-    </>
+          </Dialog>
+        ) : null}
+      </dd>
+    </div>
   );
 }

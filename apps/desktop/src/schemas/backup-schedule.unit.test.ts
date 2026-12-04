@@ -18,6 +18,8 @@ function settings(overrides: Record<string, unknown> = {}) {
     last_attempt_at: "2026-12-01T08:00:00Z",
     next_due_at: "2026-12-02T08:00:00Z",
     present: true,
+    conditions: { skip_on_battery: true, catch_up: true },
+    inherited_conditions: { skip_on_battery: false, catch_up: true },
     ...overrides,
   };
 }

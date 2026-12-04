@@ -30,9 +30,8 @@ import {
   getScheduleJobStatus,
   installScheduleJob,
   removeScheduleJob,
-  getScheduleConditions,
-  setBackupSchedule,
-  setScheduleConditions,
+  getGlobalBackupSchedule,
+  saveBackupSchedule,
   unsetBackupSchedule,
   getStopBehaviorSettings,
   initializeCatalog,
@@ -96,6 +95,7 @@ import {
 import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 import type { PrunePreview } from "@/schemas/backup-operation";
+import type { ScheduleConditions } from "@/schemas/backup-schedule";
 
 export function useAppBootstrap() {
   return useQuery({
@@ -1094,18 +1094,21 @@ function invalidateAllBackupScheduleQueries(queryClient: ReturnType<typeof useQu
   });
 }
 
-export function useSetBackupSchedule() {
+/** Saves a schedule and its conditions together at one scope. */
+export function useSaveBackupSchedule() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       scope,
       id,
       value,
+      conditions,
     }: {
       scope: PruneDaysScope;
       id: number | null;
       value: string;
-    }) => setBackupSchedule(scope, id, value),
+      conditions: ScheduleConditions;
+    }) => saveBackupSchedule(scope, id, value, conditions),
     onSuccess: () => invalidateAllBackupScheduleQueries(queryClient),
   });
 }
@@ -1119,29 +1122,12 @@ export function useUnsetBackupSchedule() {
   });
 }
 
-const scheduleConditionsKey = ["settings", "schedule-conditions"] as const;
-
-/** The global conditions every scheduled backup checks. */
-export function useScheduleConditions() {
+/** The global default schedule and its conditions. */
+export function useGlobalBackupSchedule() {
   return useQuery({
-    queryKey: scheduleConditionsKey,
-    queryFn: () => getScheduleConditions(),
+    queryKey: ["settings", "backup-schedule"],
+    queryFn: () => getGlobalBackupSchedule(),
     staleTime: 10_000,
-  });
-}
-
-/**
- * Saves the conditions. Catch-up moves when a missed backup is due, so every Flow's
- * schedule is read again.
- */
-export function useSetScheduleConditions() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: setScheduleConditions,
-    onSuccess: (_, conditions) => {
-      queryClient.setQueryData(scheduleConditionsKey, conditions);
-      invalidateAllBackupScheduleQueries(queryClient);
-    },
   });
 }
 

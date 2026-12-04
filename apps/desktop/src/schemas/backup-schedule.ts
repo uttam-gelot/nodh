@@ -86,9 +86,24 @@ export function formatBackupSchedule(schedule: BackupSchedule): string {
 }
 
 /**
+ * The conditions a scheduled backup checks before it starts. Unset everywhere means
+ * back up on battery, and catch up on a missed daily or weekly time.
+ */
+export const scheduleConditionsSchema = z.object({
+  skip_on_battery: z.boolean(),
+  catch_up: z.boolean(),
+});
+
+/** What a schedule uses when nothing sets the conditions. */
+export const DEFAULT_SCHEDULE_CONDITIONS: ScheduleConditions = {
+  skip_on_battery: false,
+  catch_up: true,
+};
+
+/**
  * `backup_schedule` at each scope, the schedule that applies, and when this Flow runs
  * next. A missing value everywhere means the schedule is off, so `effective` is null
- * and `effective_source` is `default`.
+ * and `effective_source` is `default`. `conditions` are the ones that apply.
  */
 export const backupScheduleSettingsSchema = z.object({
   flow_override: z.string().nullable(),
@@ -99,12 +114,15 @@ export const backupScheduleSettingsSchema = z.object({
   last_attempt_at: z.string().nullable(),
   next_due_at: z.string().nullable(),
   present: z.boolean(),
+  conditions: scheduleConditionsSchema,
+  /** The conditions without the Flow's own values: what "use the default" gives. */
+  inherited_conditions: scheduleConditionsSchema,
 });
 
-/** The global conditions every scheduled backup checks. */
-export const scheduleConditionsSchema = z.object({
-  skip_on_battery: z.boolean(),
-  catch_up: z.boolean(),
+/** The default schedule in Settings. `value` is null when none is set: off. */
+export const globalBackupScheduleSchema = z.object({
+  value: z.string().nullable(),
+  conditions: scheduleConditionsSchema,
 });
 
 /**
@@ -120,5 +138,6 @@ export const scheduleJobStatusSchema = z.object({
 
 export type BackupScheduleSettings = z.infer<typeof backupScheduleSettingsSchema>;
 export type ScheduleConditions = z.infer<typeof scheduleConditionsSchema>;
+export type GlobalBackupSchedule = z.infer<typeof globalBackupScheduleSchema>;
 export type ScheduleJobState = z.infer<typeof scheduleJobStateSchema>;
 export type ScheduleJobStatus = z.infer<typeof scheduleJobStatusSchema>;

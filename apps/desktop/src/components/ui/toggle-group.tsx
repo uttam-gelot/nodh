@@ -57,6 +57,14 @@ type ToggleChipsProps = Omit<
  */
 export function ToggleChips({ className, ...props }: ToggleChipsProps) {
   return (
-    <ToggleGroupPrimitive.Root {...props} type="multiple" className={cn("segmented", className)} />
+    <ToggleGroupPrimitive.Root {...props} type="multiple" className={cn("chips", className)} />
   );
+}
+
+/** One item of {@link ToggleChips}. Pressed items fill with the primary color. */
+export function ToggleChip({
+  className,
+  ...props
+}: ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Item>) {
+  return <ToggleGroupPrimitive.Item {...props} className={cn("chips__item", className)} />;
 }

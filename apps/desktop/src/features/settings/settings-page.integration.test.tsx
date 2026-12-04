@@ -113,12 +113,17 @@ vi.mock("@/app/queries", () => ({
     isError: false,
   }),
   useSetScheduleJobOn: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
-  useScheduleConditions: () => ({
-    data: { skip_on_battery: false, catch_up: true },
+  useGlobalBackupSchedule: () => ({
+    data: { value: "daily:21", conditions: { skip_on_battery: true, catch_up: true } },
     isPending: false,
     isError: false,
   }),
-  useSetScheduleConditions: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useSaveBackupSchedule: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    error: null,
+  }),
 }));
 
 afterEach(() => {
@@ -134,9 +139,9 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function renderPage() {
+function renderPage(state?: unknown) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[{ pathname: "/settings", state }]}>
       <SettingsPage />
     </MemoryRouter>,
   );
@@ -269,5 +274,20 @@ describe("SettingsPage", () => {
       "href",
       "/locations",
     );
+  });
+
+  it("opens the tab a link names", () => {
+    renderPage({ tab: "backups" });
+
+    expect(screen.getByRole("tab", { name: "Backups" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("shows the default schedule on the Backups tab", () => {
+    renderPage({ tab: "backups" });
+
+    const row = settingRow("Default schedule");
+    expect(within(row).getByText(/^Every day at/)).toBeTruthy();
+    expect(within(row).getByText("Waits for power on battery.")).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Change" })).toBeEnabled();
   });
 });

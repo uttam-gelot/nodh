@@ -110,6 +110,10 @@ const changesPreview: CheckChangesPreview = {
   ],
 };
 
+vi.mock("@/components/ui/select", async () => ({
+  Select: (await import("../../../test/fixtures/native-select")).NativeSelect,
+}));
+
 vi.mock("@/app/queries", () => ({
   useFlowRuns: () => ({
     data: runs,
@@ -284,6 +288,8 @@ vi.mock("@/app/queries", () => ({
       last_attempt_at: null,
       next_due_at: "2000-01-01T00:00:00Z",
       present: false,
+      conditions: { skip_on_battery: false, catch_up: true },
+      inherited_conditions: { skip_on_battery: false, catch_up: true },
     },
     isPending: false,
     isError: false,
@@ -293,13 +299,15 @@ vi.mock("@/app/queries", () => ({
     isPending: false,
     isError: false,
   }),
-  useSetBackupSchedule: () => ({
+  useSaveBackupSchedule: () => ({
     mutate: setBackupSchedule,
+    reset: vi.fn(),
     isPending: false,
     error: null,
   }),
   useUnsetBackupSchedule: () => ({
     mutate: vi.fn(),
+    reset: vi.fn(),
     isPending: false,
     error: null,
   }),
@@ -706,13 +714,22 @@ describe("FlowDetailPage", () => {
 
     await user.click(screen.getByRole("tab", { name: "Settings" }));
 
-    const section = screen.getByRole("region", { name: "Backup schedule" });
-    expect(within(section).getByText(/Every 6 hours/)).toBeTruthy();
-    expect(within(section).getByText(/runs when the source and the backup drive/)).toBeTruthy();
+    const section = screen.getByRole("region", { name: "Schedule" });
+    expect(within(section).getByText("Every 6 hours")).toBeTruthy();
+    expect(within(section).getByText(/Waiting for the source and the backup drive/)).toBeTruthy();
 
-    await user.click(within(section).getByRole("radio", { name: "Off" }));
-    await user.click(within(section).getByRole("button", { name: "Save schedule" }));
-    expect(setBackupSchedule).toHaveBeenCalledWith({ scope: "flow", id: 7, value: "off" });
+    await user.click(within(section).getByRole("button", { name: "Change schedule" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Back up" }), "Manually");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(setBackupSchedule).toHaveBeenCalledWith(
+      {
+        scope: "flow",
+        id: 7,
+        value: "off",
+        conditions: { skip_on_battery: false, catch_up: true },
+      },
+      expect.anything(),
+    );
   });
 
   it("says nothing runs the schedule while scheduled backups are off in Settings", async () => {
@@ -722,8 +739,8 @@ describe("FlowDetailPage", () => {
 
     await user.click(screen.getByRole("tab", { name: "Settings" }));
 
-    const section = screen.getByRole("region", { name: "Backup schedule" });
-    expect(within(section).getByText(/Scheduled backups are off in Settings/)).toBeTruthy();
+    const section = screen.getByRole("region", { name: "Schedule" });
+    expect(within(section).getByRole("note")).toHaveTextContent(/Scheduled backups are off/);
   });
 
   it("opens the Clean Up Old Deleted Files dialog from the Danger Zone", async () => {
