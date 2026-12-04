@@ -231,6 +231,17 @@ pub enum NodhError {
         source: BoxedCause,
     },
 
+    /// The hourly job that runs scheduled backups could not be added to or removed from
+    /// the operating system.
+    #[error("cannot {op} the scheduled backup job")]
+    ScheduleJob {
+        /// What was asked: `"install"` or `"remove"`.
+        op: &'static str,
+        /// The error from writing the job's files or from the system tool.
+        #[source]
+        source: std::io::Error,
+    },
+
     /// A command exists in the CLI surface but its implementation is a later milestone.
     #[error("`nodh {command}` is not implemented yet (planned for {milestone})")]
     NotImplemented {
@@ -435,6 +446,16 @@ impl NodhError {
             Self::NotImplemented { command, milestone } => {
                 format!("`nodh {command}` isn't built yet. It's planned for milestone {milestone}.")
             }
+            Self::ScheduleJob { source, .. }
+                if source.kind() == std::io::ErrorKind::Unsupported =>
+            {
+                "Scheduled backups are not available on this operating system yet. Run \
+                 `nodh schedule run-due` from a task you set up yourself."
+                    .to_owned()
+            }
+            Self::ScheduleJob { op, source } => format!(
+                "nodh could not {op} the hourly job that runs scheduled backups: {source}."
+            ),
         }
     }
 
@@ -461,6 +482,7 @@ impl NodhError {
             Self::NotImplemented { .. } => 7,
             Self::Interrupted { .. } => 8,
             Self::Protocol { .. } => 9,
+            Self::ScheduleJob { .. } => 10,
         }
     }
 }
@@ -607,6 +629,22 @@ mod tests {
         for (err, want) in cases {
             assert_eq!(err.exit_code(), want, "wrong exit code for {err:?}");
         }
+    }
+
+    #[test]
+    fn a_schedule_job_failure_has_its_own_exit_code_and_says_what_failed() {
+        let err = NodhError::ScheduleJob {
+            op: "install",
+            source: IoError::other("launchctl bootstrap exited with exit status: 5"),
+        };
+        assert_eq!(err.exit_code(), 10);
+        assert!(err.user_message().contains("could not install"), "{err}");
+
+        let err = NodhError::ScheduleJob {
+            op: "install",
+            source: IoError::from(ErrorKind::Unsupported),
+        };
+        assert!(err.user_message().contains("not available"), "{err}");
     }
 
     #[test]
