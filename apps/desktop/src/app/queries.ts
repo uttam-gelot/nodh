@@ -30,8 +30,10 @@ import {
   getScheduleJobStatus,
   installScheduleJob,
   removeScheduleJob,
-  setBackupEveryHours,
-  unsetBackupEveryHours,
+  getScheduleConditions,
+  setBackupSchedule,
+  setScheduleConditions,
+  unsetBackupSchedule,
   getStopBehaviorSettings,
   initializeCatalog,
   listFlowRuns,
@@ -1079,7 +1081,7 @@ export function useUnsetVerifyAllDays() {
 /** One Flow's backup schedule and when it runs next. */
 export function useBackupScheduleSettings(flowId: number) {
   return useQuery({
-    queryKey: ["flows", flowId, "backup-every-hours"],
+    queryKey: ["flows", flowId, "backup-schedule"],
     queryFn: () => getBackupScheduleSettings(flowId),
     staleTime: 10_000,
   });
@@ -1088,11 +1090,11 @@ export function useBackupScheduleSettings(flowId: number) {
 /** Mirrors {@link invalidateAllPruneDaysQueries}: a global edit can move every Flow. */
 function invalidateAllBackupScheduleQueries(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({
-    predicate: (query) => query.queryKey.includes("backup-every-hours"),
+    predicate: (query) => query.queryKey.includes("backup-schedule"),
   });
 }
 
-export function useSetBackupEveryHours() {
+export function useSetBackupSchedule() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -1103,17 +1105,43 @@ export function useSetBackupEveryHours() {
       scope: PruneDaysScope;
       id: number | null;
       value: string;
-    }) => setBackupEveryHours(scope, id, value),
+    }) => setBackupSchedule(scope, id, value),
     onSuccess: () => invalidateAllBackupScheduleQueries(queryClient),
   });
 }
 
-export function useUnsetBackupEveryHours() {
+export function useUnsetBackupSchedule() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ scope, id }: { scope: PruneDaysScope; id: number | null }) =>
-      unsetBackupEveryHours(scope, id),
+      unsetBackupSchedule(scope, id),
     onSuccess: () => invalidateAllBackupScheduleQueries(queryClient),
+  });
+}
+
+const scheduleConditionsKey = ["settings", "schedule-conditions"] as const;
+
+/** The global conditions every scheduled backup checks. */
+export function useScheduleConditions() {
+  return useQuery({
+    queryKey: scheduleConditionsKey,
+    queryFn: () => getScheduleConditions(),
+    staleTime: 10_000,
+  });
+}
+
+/**
+ * Saves the conditions. Catch-up moves when a missed backup is due, so every Flow's
+ * schedule is read again.
+ */
+export function useSetScheduleConditions() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: setScheduleConditions,
+    onSuccess: (_, conditions) => {
+      queryClient.setQueryData(scheduleConditionsKey, conditions);
+      invalidateAllBackupScheduleQueries(queryClient);
+    },
   });
 }
 

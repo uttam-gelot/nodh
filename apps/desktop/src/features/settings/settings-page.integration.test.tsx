@@ -113,6 +113,12 @@ vi.mock("@/app/queries", () => ({
     isError: false,
   }),
   useSetScheduleJobOn: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useScheduleConditions: () => ({
+    data: { skip_on_battery: false, catch_up: true },
+    isPending: false,
+    isError: false,
+  }),
+  useSetScheduleConditions: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }));
 
 afterEach(() => {

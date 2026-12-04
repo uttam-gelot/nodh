@@ -1,13 +1,19 @@
-import { useScheduleJobStatus, useSetScheduleJobOn } from "@/app/queries";
+import {
+  useScheduleConditions,
+  useScheduleJobStatus,
+  useSetScheduleConditions,
+  useSetScheduleJobOn,
+} from "@/app/queries";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/toggle-group";
 import { getUserFacingMessage } from "@/lib/errors";
-import type { ScheduleJobState } from "@/schemas/backup-schedule";
+import type { ScheduleConditions, ScheduleJobState } from "@/schemas/backup-schedule";
 
 /** The sentence under the label for each state. */
 function describe(state: ScheduleJobState): string {
   switch (state) {
     case "on":
-      return "On. Every hour, nodh backs up each Flow that is due, also when this app is closed. Set how often on each Flow's Settings tab.";
+      return "On. Every hour, nodh backs up each Flow that is due, also when this app is closed. Set when on each Flow's Settings tab.";
     case "off":
       return "Off. Flows keep their schedules, but nothing runs them. Turn this on to back up each Flow when its schedule says, also when this app is closed.";
     case "unavailable":
@@ -55,5 +61,78 @@ export function ScheduledBackupsSetting() {
         ) : null}
       </dd>
     </div>
+  );
+}
+
+type ConditionRow = {
+  key: keyof ScheduleConditions;
+  label: string;
+  hint: string;
+  on: string;
+  off: string;
+};
+
+const CONDITION_ROWS: ConditionRow[] = [
+  {
+    key: "skip_on_battery",
+    label: "On battery",
+    hint: "A laptop on battery can wait until it is plugged in. A backup you start yourself always runs.",
+    on: "Wait for power",
+    off: "Back up anyway",
+  },
+  {
+    key: "catch_up",
+    label: "Missed backups",
+    hint: "When the computer was off or asleep at a daily or weekly time, nodh can back up as soon as it is back on, or wait for the next time.",
+    on: "Back up when back on",
+    off: "Wait for the next time",
+  },
+];
+
+/**
+ * The Settings rows for the conditions every scheduled backup checks. They apply to
+ * all Flows, so they live here and not on each Flow.
+ */
+export function ScheduleConditionsSettings() {
+  const conditions = useScheduleConditions();
+  const setConditions = useSetScheduleConditions();
+  const data = conditions.data;
+  const error = conditions.isError
+    ? conditions.error
+    : setConditions.isError
+      ? setConditions.error
+      : null;
+
+  return (
+    <>
+      {CONDITION_ROWS.map((row) => (
+        <div className="setting-row" key={row.key}>
+          <dt>{row.label}</dt>
+          <dd className="setting-row__info">
+            <div className="setting-row__hint">{row.hint}</div>
+            {error && row.key === "skip_on_battery" ? (
+              <p className="setting-row__error" role="alert">
+                {getUserFacingMessage(error)}
+              </p>
+            ) : null}
+          </dd>
+          <dd className="setting-row__control">
+            {data ? (
+              <SegmentedControl
+                aria-label={row.label}
+                value={data[row.key] ? "on" : "off"}
+                onValueChange={(next) =>
+                  setConditions.mutate({ ...data, [row.key]: next === "on" })
+                }
+                disabled={setConditions.isPending}
+              >
+                <SegmentedControlItem value="on">{row.on}</SegmentedControlItem>
+                <SegmentedControlItem value="off">{row.off}</SegmentedControlItem>
+              </SegmentedControl>
+            ) : null}
+          </dd>
+        </div>
+      ))}
+    </>
   );
 }

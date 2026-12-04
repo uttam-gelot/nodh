@@ -29,7 +29,10 @@ import {
 } from "@/lib/advanced-backup-options";
 import { AiAssistantsSettings } from "@/features/settings/ai-assistants";
 import { CommandLineToolSetting } from "@/features/settings/command-line-tool";
-import { ScheduledBackupsSetting } from "@/features/settings/scheduled-backups";
+import {
+  ScheduleConditionsSettings,
+  ScheduledBackupsSetting,
+} from "@/features/settings/scheduled-backups";
 import { ThemePicker } from "@/features/settings/theme-picker";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
@@ -239,6 +242,7 @@ function BackupsTab() {
       <ScopeNote />
       <dl className="flow-detail-settings__list">
         <ScheduledBackupsSetting />
+        <ScheduleConditionsSettings />
         <GlobalPruneDaysControl />
         <GlobalAdvancedBackupControls />
       </dl>

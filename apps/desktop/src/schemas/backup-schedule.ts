@@ -1,22 +1,110 @@
 import { z } from "zod";
 
-/** The most hours a schedule allows: one leap year, as `nodh` checks it. */
-export const MAX_BACKUP_EVERY_HOURS = 8784;
+/** The most hours an interval allows: one leap year, as `nodh` checks it. */
+export const MAX_SCHEDULE_HOURS = 8784;
+
+/** Weekday names in `backup_schedule` text, Monday first, as `nodh` writes them. */
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
 
 /**
- * `backup_every_hours` at each scope, the schedule that applies, and when this Flow runs
- * next. A missing value everywhere means the schedule is off, so `effective_hours` is
- * null and `effective_source` is `default`.
+ * When a Flow backs up on its own: the parsed `backup_schedule` setting.
+ *
+ * Hours of the day are whole hours, local time. The operating-system job starts at the
+ * start of each hour, so minutes could not be kept more closely than that.
+ */
+export type BackupSchedule =
+  | { kind: "off" }
+  | { kind: "every"; hours: number }
+  | { kind: "daily"; hour: number }
+  | { kind: "weekly"; days: Weekday[]; hour: number }
+  | { kind: "connect"; minGapHours: number };
+
+export type BackupScheduleKind = BackupSchedule["kind"];
+
+function parseHours(text: string): number | null {
+  if (!/^\d+$/.test(text)) return null;
+  const hours = Number(text);
+  return hours >= 1 && hours <= MAX_SCHEDULE_HOURS ? hours : null;
+}
+
+function parseHour(text: string): number | null {
+  if (!/^\d{1,2}$/.test(text)) return null;
+  const hour = Number(text);
+  return hour <= 23 ? hour : null;
+}
+
+function parseDays(text: string): Weekday[] | null {
+  const names = text.split(",");
+  if (!names.every((name): name is Weekday => (WEEKDAYS as readonly string[]).includes(name))) {
+    return null;
+  }
+  return WEEKDAYS.filter((day) => names.includes(day));
+}
+
+/**
+ * Reads `backup_schedule` text the same way `nodh` does. Returns null for text `nodh`
+ * would reject, so a hand-edited catalog cannot crash the screen.
+ */
+export function parseBackupSchedule(text: string): BackupSchedule | null {
+  if (text === "off") return { kind: "off" };
+  const [kind, ...rest] = text.split(":");
+  if (kind === "every" && rest.length === 1) {
+    const hours = parseHours(rest[0]);
+    return hours === null ? null : { kind, hours };
+  }
+  if (kind === "daily" && rest.length === 1) {
+    const hour = parseHour(rest[0]);
+    return hour === null ? null : { kind, hour };
+  }
+  if (kind === "weekly" && rest.length === 2) {
+    const days = parseDays(rest[0]);
+    const hour = parseHour(rest[1]);
+    return days === null || days.length === 0 || hour === null ? null : { kind, days, hour };
+  }
+  if (kind === "connect" && rest.length === 1) {
+    const minGapHours = parseHours(rest[0]);
+    return minGapHours === null ? null : { kind, minGapHours };
+  }
+  return null;
+}
+
+/** The canonical text `nodh` stores, the inverse of {@link parseBackupSchedule}. */
+export function formatBackupSchedule(schedule: BackupSchedule): string {
+  switch (schedule.kind) {
+    case "off":
+      return "off";
+    case "every":
+      return `every:${schedule.hours}`;
+    case "daily":
+      return `daily:${schedule.hour}`;
+    case "weekly":
+      return `weekly:${WEEKDAYS.filter((day) => schedule.days.includes(day)).join(",")}:${schedule.hour}`;
+    case "connect":
+      return `connect:${schedule.minGapHours}`;
+  }
+}
+
+/**
+ * `backup_schedule` at each scope, the schedule that applies, and when this Flow runs
+ * next. A missing value everywhere means the schedule is off, so `effective` is null
+ * and `effective_source` is `default`.
  */
 export const backupScheduleSettingsSchema = z.object({
   flow_override: z.string().nullable(),
   location_override: z.string().nullable(),
   global_value: z.string().nullable(),
-  effective_hours: z.number().int().positive().max(MAX_BACKUP_EVERY_HOURS).nullable(),
+  effective: z.string().nullable(),
   effective_source: z.enum(["flow", "location", "global", "default"]),
   last_attempt_at: z.string().nullable(),
   next_due_at: z.string().nullable(),
   present: z.boolean(),
+});
+
+/** The global conditions every scheduled backup checks. */
+export const scheduleConditionsSchema = z.object({
+  skip_on_battery: z.boolean(),
+  catch_up: z.boolean(),
 });
 
 /**
@@ -31,5 +119,6 @@ export const scheduleJobStatusSchema = z.object({
 });
 
 export type BackupScheduleSettings = z.infer<typeof backupScheduleSettingsSchema>;
+export type ScheduleConditions = z.infer<typeof scheduleConditionsSchema>;
 export type ScheduleJobState = z.infer<typeof scheduleJobStateSchema>;
 export type ScheduleJobStatus = z.infer<typeof scheduleJobStatusSchema>;
