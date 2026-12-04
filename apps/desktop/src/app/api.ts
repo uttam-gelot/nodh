@@ -69,6 +69,7 @@ import {
 } from "@/schemas/backup-schedule";
 import { platformSchema, type Platform } from "@/schemas/platform";
 import { catalogStatsSchema, type CatalogStats } from "@/schemas/catalog-stats";
+import { driveSpaceListSchema, type DriveSpace } from "@/schemas/drive-space";
 import { invokeCommand } from "@/lib/tauri/command";
 import { z } from "zod";
 
@@ -170,6 +171,14 @@ export function listRecentRuns(days: number, minCount: number): Promise<FlowRunS
 /** File totals across the whole catalog: by Flow and state, and by file type. */
 export function getCatalogStats(): Promise<CatalogStats> {
   return invokeCommand("get_catalog_stats", catalogStatsSchema);
+}
+
+/**
+ * Size and free space of every external drive Location. A connected drive is measured
+ * now. An unplugged one returns its last saved reading.
+ */
+export function getDriveSpace(): Promise<DriveSpace[]> {
+  return invokeCommand("get_drive_space", driveSpaceListSchema);
 }
 
 export function listFlowRuns(flowId: number): Promise<FlowRunSummary[]> {

@@ -10,6 +10,7 @@ import {
   useLocations,
   usePreviewLocalLocation,
   usePreviewS3Location,
+  useDriveSpace,
 } from "@/app/queries";
 import { Button } from "@/components/ui/button";
 import { DataToolbar } from "@/components/ui/data-toolbar";
@@ -24,6 +25,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormField } from "@/components/ui/form-field";
 import { ViewSwitcher, type ViewOption } from "@/components/ui/view-switcher";
 import { useCheckedName } from "@/features/naming/use-checked-name";
+import { DriveSpaceMeter } from "@/features/locations/drive-space-row";
 import { LocationDetailsDialog } from "@/features/locations/location-details-dialog";
 import {
   LocationIcon,
@@ -33,6 +35,7 @@ import {
 import { AutoBackupControl } from "@/features/operations/auto-backup-control";
 import { FilterMenu, matchesAny, toggleValue } from "@/components/ui/filter-menu";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
+import type { DriveSpace } from "@/schemas/drive-space";
 import { getUserFacingMessage } from "@/lib/errors";
 import { SkeletonList } from "@/components/ui/skeleton";
 
@@ -54,10 +57,13 @@ const statusFilterLabels: Record<LocationStatusFilter, string> = {
 
 function LocationTile({
   location,
+  drive,
   selected,
   onSelect,
 }: {
   location: LocationSummary;
+  /** Space reading, for an external drive only. */
+  drive: DriveSpace | undefined;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -84,6 +90,7 @@ function LocationTile({
         <Reachability value={location.reachability} type={location.location_type} />
         <span>{location.in_use ? "Used by a Flow" : "Available"}</span>
       </span>
+      {drive ? <DriveSpaceMeter drive={drive} /> : null}
     </button>
   );
 }
@@ -101,6 +108,11 @@ export function LocationsPage() {
   const addLocation = useAddLocalLocation();
   const s3Preview = usePreviewS3Location();
   const s3Location = useAddS3Location();
+  const driveSpace = useDriveSpace();
+  const driveById = useMemo(
+    () => new Map((driveSpace.data ?? []).map((drive) => [drive.location_id, drive])),
+    [driveSpace.data],
+  );
   const [query, setQuery] = useState("");
   const [kindFilters, setKindFilters] = useState<LocationKindFilter[]>([]);
   const [statusFilters, setStatusFilters] = useState<LocationStatusFilter[]>([]);
@@ -336,6 +348,7 @@ export function LocationsPage() {
               <div key={location.id} role="listitem">
                 <LocationTile
                   location={location}
+                  drive={driveById.get(location.id)}
                   selected={String(location.id) === selectedId}
                   onSelect={() => setSelectedId(String(location.id))}
                 />

@@ -7,6 +7,7 @@ import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import type { AutoBackupPreview, PrunePreview } from "@/schemas/backup-operation";
 import type { CatalogState, FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
 import type { BackupScheduleSettings } from "@/schemas/backup-schedule";
+import type { DriveSpace } from "@/schemas/drive-space";
 import type { CatalogStats } from "@/schemas/catalog-stats";
 import type { FlowRunSummary } from "@/schemas/flow-runs";
 
@@ -64,6 +65,7 @@ const queryState = vi.hoisted<{
   pruneEligible: Array<{ flow: FlowSummary; preview: PrunePreview; olderThanDays: number }>;
   recentRuns: FlowRunSummary[];
   stats: CatalogStats;
+  drives: DriveSpace[];
 }>(() => ({
   catalog: {
     status: "missing",
@@ -83,6 +85,7 @@ const queryState = vi.hoisted<{
   pruneEligible: [],
   recentRuns: [],
   stats: { flows: [], categories: [], last_verified_at: null },
+  drives: [],
 }));
 const runBackup = vi.fn();
 const runAutoBackup = vi.fn();
@@ -147,6 +150,13 @@ vi.mock("@/app/queries", () => ({
     error: null,
     refetch: vi.fn(),
   }),
+  useDriveSpace: () => ({
+    isPending: false,
+    isError: false,
+    isSuccess: true,
+    data: queryState.drives,
+    error: null,
+  }),
   useRecentRuns: () => ({
     isPending: false,
     isError: false,
@@ -197,6 +207,7 @@ describe("DashboardPage", () => {
     queryState.pruneEligible = [];
     queryState.recentRuns = [];
     queryState.stats = { flows: [], categories: [], last_verified_at: null };
+    queryState.drives = [];
   });
 
   afterEach(() => {
@@ -401,6 +412,53 @@ describe("DashboardPage", () => {
     expect(within(states).queryByText("Waiting to copy")).toBeNull();
     const types = screen.getByRole("list", { name: "Protected files by type" });
     expect(types).toHaveTextContent("Photos3 files · 3 KB");
+  });
+
+  it("shows the space on each external drive, live or last saved", () => {
+    queryState.catalog = readyCatalog;
+    queryState.flows = [flow({ id: 1, name: "Photos archive" })];
+    const gb = 1024 ** 3;
+    queryState.drives = [
+      {
+        location_id: 4,
+        name: "Archive HDD",
+        connected: true,
+        total: 100 * gb,
+        free: 5 * gb,
+        measured_at: "2026-12-01T00:00:00Z",
+        flows: [{ flow_id: 1, bytes: 60 * gb }],
+      },
+      {
+        location_id: 5,
+        name: "Drawer SSD",
+        connected: false,
+        total: null,
+        free: null,
+        measured_at: null,
+        flows: [],
+      },
+    ];
+
+    renderPage();
+
+    const drives = screen.getByRole("region", { name: "Drives" });
+    const archive = within(drives).getByRole("article", { name: "Archive HDD" });
+    expect(archive).toHaveTextContent("Almost full · 5 GB free of 100 GB");
+    expect(within(archive).getByRole("list", { name: "Space on Archive HDD" })).toHaveTextContent(
+      "Photos archive60 GB",
+    );
+    const drawer = within(drives).getByRole("article", { name: "Drawer SSD" });
+    expect(drawer).toHaveTextContent("Not connected");
+    expect(drawer).toHaveTextContent("Not connected yet");
+  });
+
+  it("hides the drives section when there is no external drive", () => {
+    queryState.catalog = readyCatalog;
+    queryState.flows = [flow({ id: 1, name: "Photos archive" })];
+
+    renderPage();
+
+    expect(screen.queryByRole("region", { name: "Drives" })).toBeNull();
   });
 
   it("says when no backup ran in the last 30 days", () => {

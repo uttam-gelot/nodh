@@ -38,6 +38,7 @@ import {
   listFlowRuns,
   listRecentRuns,
   getCatalogStats,
+  getDriveSpace,
   reclaimStaleRuns,
   listFlows,
   checkFlowName,
@@ -282,6 +283,16 @@ export function useCatalogStats() {
     queryKey: ["flows", "catalog-stats"],
     queryFn: getCatalogStats,
     staleTime: 10_000,
+    retry: false,
+  });
+}
+
+/** Keyed under "flows", so every run or Flow change measures the drives again. */
+export function useDriveSpace() {
+  return useQuery({
+    queryKey: ["flows", "drive-space"],
+    queryFn: getDriveSpace,
+    staleTime: 30_000,
     retry: false,
   });
 }

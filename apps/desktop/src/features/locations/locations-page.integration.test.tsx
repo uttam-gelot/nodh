@@ -58,6 +58,22 @@ vi.mock("@/app/queries", () => ({
     isPending: false,
     error: null,
   }),
+  useDriveSpace: () => ({
+    data: [
+      {
+        location_id: 1,
+        name: "Documents",
+        connected: false,
+        total: 1000 * 1024 ** 3,
+        free: 400 * 1024 ** 3,
+        measured_at: "2026-08-20T10:00:00Z",
+        flows: [],
+      },
+    ],
+    isPending: false,
+    isSuccess: true,
+    isError: false,
+  }),
   useLocations: () => ({
     data: locations,
     isPending: false,
@@ -218,6 +234,14 @@ describe("LocationsPage", () => {
     expect(screen.getByText("Capabilities")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Forget Location" })).toBeDisabled();
     expect(screen.getByText("A Flow uses this Location. Forget that Flow first.")).toBeTruthy();
+  });
+
+  it("shows the last saved space on an external drive card, and none on S3", () => {
+    renderPage();
+
+    const drive = screen.getByRole("button", { name: /Documents/ });
+    expect(drive).toHaveTextContent(/400 GB free of 1,?000 GB when last connected/);
+    expect(screen.getByRole("button", { name: /Archive/ })).not.toHaveTextContent("free of");
   });
 
   it("enables Forget Location once it is not referenced by any Flow", async () => {

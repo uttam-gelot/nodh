@@ -7,6 +7,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { ActivitySection } from "@/features/dashboard/activity-section";
 import { AttentionList } from "@/features/dashboard/attention-list";
 import { CatalogCharts } from "@/features/dashboard/catalog-charts";
+import { DrivesSection } from "@/features/dashboard/drives-section";
 import { DashboardEmptyState } from "@/features/dashboard/dashboard-empty-state";
 import { SetupGuide, isSetupComplete } from "@/features/dashboard/setup-guide";
 import { StatTiles } from "@/features/dashboard/stat-tiles";
@@ -51,6 +52,7 @@ function DashboardNormalState({
       <AttentionList flows={flows} />
       <StatTiles flows={flows} />
       <CatalogCharts />
+      <DrivesSection flows={flows} />
       <ActivitySection flows={flows} />
     </>
   );
