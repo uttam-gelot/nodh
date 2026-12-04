@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AiAssistantsSettings } from "@/features/settings/ai-assistants";
 import type { CliInstallStatus, CliState } from "@/schemas/cli-install";
-import { queryResult } from "../../../test/fixtures/query-results";
+import { mutationResult, queryResult } from "../../../test/fixtures/query-results";
 import { settingRow } from "../../../test/fixtures/setting-row";
 
 function cliStatus(state: CliState): CliInstallStatus {
@@ -17,14 +17,17 @@ function cliStatus(state: CliState): CliInstallStatus {
 }
 
 let status = queryResult<CliInstallStatus | undefined>(cliStatus("installed"));
+let install = mutationResult();
 
 vi.mock("@/app/queries", () => ({
   useCliInstallStatus: () => status,
+  useSetCliInstalled: () => install,
 }));
 
 afterEach(() => {
   cleanup();
   status = queryResult<CliInstallStatus | undefined>(cliStatus("installed"));
+  install = mutationResult();
 });
 
 function renderRows() {
@@ -49,12 +52,26 @@ describe("AiAssistantsSettings", () => {
     expect(within(settingRow("Claude Code")).getByText("Copied")).toBeTruthy();
   });
 
-  it("asks for the command-line tool first when it is not installed", () => {
+  it("installs the command-line tool when it copies a setup for the first time", async () => {
+    const user = userEvent.setup();
     status = queryResult<CliInstallStatus | undefined>(cliStatus("not_installed"));
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    renderRows();
+
+    await user.click(
+      within(settingRow("Cursor")).getByRole("button", { name: "Copy setup for Cursor" }),
+    );
+
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/Users/me/.local/bin/nodh"));
+    expect(install.mutateAsync).toHaveBeenCalledWith(true);
+  });
+
+  it("turns Copy setup off in a build with no command-line tool", () => {
+    status = queryResult<CliInstallStatus | undefined>(cliStatus("unavailable"));
     renderRows();
 
     const row = settingRow("Cursor");
-    expect(within(row).getByText(/Install the command-line tool above first/)).toBeTruthy();
+    expect(within(row).getByText(/has no command-line tool/)).toBeTruthy();
     expect(within(row).getByRole("button", { name: "Copy setup for Cursor" })).toBeDisabled();
   });
 
