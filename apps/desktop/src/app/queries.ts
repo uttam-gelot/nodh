@@ -95,7 +95,7 @@ import {
 import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 import type { PrunePreview } from "@/schemas/backup-operation";
-import type { ScheduleConditions } from "@/schemas/backup-schedule";
+import type { BackupScheduleSettings, ScheduleConditions } from "@/schemas/backup-schedule";
 
 export function useAppBootstrap() {
   return useQuery({
@@ -1044,6 +1044,22 @@ export function useVerifyAllSettings(flowId: number) {
     queryFn: () => getVerifyAllSettings(flowId),
     staleTime: 10_000,
   });
+}
+
+/**
+ * The backup schedule of each Flow, in the order of `flows`. Uses the same cache as
+ * {@link useBackupScheduleSettings}, so the Dashboard and Flow Settings never disagree.
+ * An entry is undefined while it loads or when it cannot be read.
+ */
+export function useBackupSchedules(flows: FlowSummary[]): (BackupScheduleSettings | undefined)[] {
+  const results = useQueries({
+    queries: flows.map((flow) => ({
+      queryKey: ["flows", flow.id, "backup-schedule"],
+      queryFn: () => getBackupScheduleSettings(flow.id),
+      staleTime: 10_000,
+    })),
+  });
+  return results.map((result) => result.data);
 }
 
 /** Mirrors {@link invalidateAllPruneDaysQueries}: a global edit can move every Flow. */
