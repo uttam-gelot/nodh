@@ -1,0 +1,28 @@
+# Template. scripts/release/render-homebrew.sh fills the @...@ fields and writes
+# Casks/nodh-app.rb in the tap repository uttam-gelot/homebrew-nodh.
+cask "nodh-app" do
+  version "@VERSION@"
+  sha256 "@SHA256_DMG@"
+
+  url "https://github.com/uttam-gelot/nodh/releases/download/v#{version}/Nodh-universal.dmg"
+  name "Nodh"
+  desc "Backups as plain files, with every copy checked"
+  homepage "https://github.com/uttam-gelot/nodh"
+
+  app "Nodh.app"
+
+  # Only the app's own files. The catalog in ~/Library/Application Support/nodh is
+  # shared with the nodh command and holds the record of every backup, so it stays.
+  zap trash: [
+    "~/Library/Application Support/app.nodh.desktop",
+    "~/Library/Caches/app.nodh.desktop",
+    "~/Library/WebKit/app.nodh.desktop",
+  ]
+
+  caveats <<~EOS
+    Nodh is not signed with a paid Apple certificate yet. The first time you open
+    it, macOS blocks it. Go to System Settings > Privacy & Security and click
+    Open Anyway. Or run:
+      xattr -dr com.apple.quarantine /Applications/Nodh.app
+  EOS
+end
