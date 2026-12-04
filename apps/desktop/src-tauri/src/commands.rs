@@ -575,9 +575,10 @@ fn browse_file_entry(
         .copied()
         .unwrap_or(row.meta.size);
     let destination = flow_destinations.get(&row.flow_id);
-    let destination_name = destination
-        .map(|detail| detail.dst.name.clone())
-        .unwrap_or_else(|| format!("Destination of {flow_name}"));
+    let destination_name = destination.map_or_else(
+        || format!("Destination of {flow_name}"),
+        |detail| detail.dst.name.clone(),
+    );
     let destination_path = destination.map(|detail| detail.dest_path(&row.rel_path));
     let destination_reachable = destination_path
         .as_ref()
