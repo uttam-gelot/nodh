@@ -16,6 +16,7 @@ pub mod note;
 pub mod prune;
 pub mod reindex;
 pub mod restore;
+pub mod schedule;
 pub mod settings;
 pub mod status;
 pub mod tag;

@@ -48,6 +48,7 @@ pub fn run(cli: &Cli) -> Result<()> {
         Commands::Flow(cmd) => commands::flow::run(cmd, &cli.global, &config),
         Commands::Settings(cmd) => commands::settings::run(cmd, &cli.global, &config),
         Commands::Backup(args) => commands::backup::run(args, &cli.global, &config),
+        Commands::Schedule(cmd) => commands::schedule::run(cmd, &cli.global, &config),
         Commands::Diff(args) => commands::backup::diff(args, &cli.global, &config),
         Commands::Status(args) => commands::status::run(args, &cli.global, &config),
         Commands::Ls(args) => commands::ls::run(args, &cli.global, &config),

@@ -141,13 +141,13 @@ pub enum NodhError {
         total: usize,
     },
 
-    /// `nodh backup --auto` finished with some flows failed.
+    /// `nodh backup --auto` or `nodh schedule run-due` finished with some flows failed.
     ///
     /// Distinct from [`NodhError::PartialRun`], which counts files within one flow — this
-    /// counts flows within one `--auto` batch. A batch where every failure was a busy
+    /// counts flows within one batch. A batch where every failure was a busy
     /// flow being skipped is not this: only flows that actually errored count toward
     /// `failed`.
-    #[error("{failed} of {total} flows failed during the auto run")]
+    #[error("{failed} of {total} flows failed")]
     AutoRunPartial {
         /// How many flows failed.
         failed: usize,
@@ -397,7 +397,7 @@ impl NodhError {
                  to finish, or stop it with Ctrl-C."
             ),
             Self::AutoRunPartial { failed, total } => format!(
-                "{failed} of {total} flows failed during the auto run. The rest finished \
+                "{failed} of {total} flows failed. The rest finished \
                  successfully: see the log above for which ones failed."
             ),
             Self::IndexDiverged {

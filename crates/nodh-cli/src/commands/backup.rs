@@ -213,13 +213,7 @@ fn run_delete_source(
 }
 
 /// Scans mounted volumes and runs every flow resolved by [`nodh_engine::devices`] against
-/// them, through the same [`backup::run`] a named `nodh backup <flow>` uses.
-///
-/// One [`Cancel`] is shared across the whole batch — Ctrl-C stops it after the flow in
-/// progress finishes, rather than only stopping that one flow and moving on to the
-/// next. A busy flow ([`NodhError::FlowBusy`]) is a routine skip: another process already
-/// has it, which is not this batch's problem to report as a failure. Any other per-flow
-/// error is logged and the batch continues to the next flow.
+/// them, through [`run_batch`].
 fn run_auto(global: &GlobalArgs, config: &Config) -> Result<()> {
     let conn = config.open_db()?;
     let reports = nodh_engine::devices::list(&conn, config.volumes_dir.as_deref())?;
@@ -234,86 +228,81 @@ fn run_auto(global: &GlobalArgs, config: &Config) -> Result<()> {
         return Ok(());
     }
 
+    for target in targets.iter().filter(|target| target.volume_id_mismatch) {
+        logger::warn(&format!(
+            "event=auto_volume_id_mismatch flow=\"{}\" mount=\"{}\" detail=\"the \
+             mounted volume's id does not match the catalog's recorded id for this \
+             location\"",
+            target.flow_name,
+            target.mount_path.display()
+        ));
+    }
+
+    let flows: Vec<&str> = targets.iter().map(|t| t.flow_name.as_str()).collect();
+    run_batch(&conn, &flows, BatchKind::Auto, global)
+}
+
+/// Which command started a [`run_batch`], for the `event=` names it logs.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum BatchKind {
+    /// `nodh backup --auto`.
+    Auto,
+    /// `nodh schedule run-due`.
+    Schedule,
+}
+
+impl BatchKind {
+    const fn event_prefix(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Schedule => "schedule",
+        }
+    }
+}
+
+/// Runs each flow in `flows` in turn, through the same [`backup::run`] a named `nodh
+/// backup <flow>` uses, then its due full verify.
+///
+/// One [`Cancel`] is shared across the whole batch — Ctrl-C stops it after the flow in
+/// progress finishes, rather than only stopping that one flow and moving on to the
+/// next. A busy flow ([`NodhError::FlowBusy`]) is a routine skip: another process already
+/// has it, which is not this batch's problem to report as a failure. Any other per-flow
+/// error is logged and the batch continues to the next flow.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Interrupted`] when the operator stops the batch, or
+/// [`NodhError::AutoRunPartial`] when some flows failed.
+pub(crate) fn run_batch(
+    conn: &Connection,
+    flows: &[&str],
+    kind: BatchKind,
+    global: &GlobalArgs,
+) -> Result<()> {
     let cancel = std::sync::Arc::new(Cancel::new());
     install_stop_handler(&cancel);
 
+    let prefix = kind.event_prefix();
     let mut attempted = 0usize;
     let mut failed = 0usize;
 
-    for target in &targets {
+    for &flow in flows {
         if cancel.is_requested() {
             break;
         }
-
-        if target.volume_id_mismatch {
-            logger::warn(&format!(
-                "event=auto_volume_id_mismatch flow=\"{}\" mount=\"{}\" detail=\"the \
-                 mounted volume's id does not match the catalog's recorded id for this \
-                 location\"",
-                target.flow_name,
-                target.mount_path.display()
-            ));
-        }
-
-        // Resolved per flow, not once up front — each target can have its own settings
-        // overrides at its own destination.
-        let opts = match options(&conn, &target.flow_name, global, global.dry_run) {
-            Ok(opts) => opts,
-            Err(e) => {
-                attempted += 1;
-                failed += 1;
-                logger::warn(&format!(
-                    "event=auto_flow_failed flow=\"{}\" reason=\"{}\"",
-                    target.flow_name,
-                    e.user_message()
-                ));
-                continue;
-            }
-        };
-
-        let mut observer: Box<dyn Observer> = if global.json {
-            Box::new(JsonOut::new())
-        } else {
-            Box::new(RunLog)
-        };
-
-        match backup::run(&conn, &target.flow_name, &opts, &cancel, observer.as_mut()) {
-            Ok(summary) => {
-                attempted += 1;
-                if !global.json {
-                    report(&summary);
-                }
-                if let Some(err) = summary.interruption() {
-                    // The operator's Ctrl-C is the whole batch's answer, not just this
-                    // flow's — same verdict a single-flow run would give.
-                    return Err(err);
-                }
-                if summary.partial_failure().is_some() {
-                    failed += 1;
-                } else {
-                    match run_scheduled_verify(&conn, &target.flow_name, global, &cancel) {
-                        Ok(()) => {}
-                        Err(e @ NodhError::Interrupted { .. }) => return Err(e),
-                        Err(e) => {
-                            failed += 1;
-                            logger::warn(&format!(
-                                "event=auto_flow_failed flow=\"{}\" reason=\"{}\"",
-                                target.flow_name,
-                                e.user_message()
-                            ));
-                        }
-                    }
-                }
-            }
+        match run_one(conn, flow, global, &cancel) {
+            Ok(()) => attempted += 1,
             Err(NodhError::FlowBusy { flow }) => {
-                logger::warn(&format!("event=auto_skip_busy flow=\"{flow}\""));
+                logger::warn(&format!("event={prefix}_skip_busy flow=\"{flow}\""));
             }
+            // The operator's Ctrl-C is the whole batch's answer, not just this flow's —
+            // same verdict a single-flow run would give.
+            Err(e @ NodhError::Interrupted { .. }) => return Err(e),
             Err(e) => {
                 attempted += 1;
                 failed += 1;
                 logger::warn(&format!(
-                    "event=auto_flow_failed flow=\"{}\" reason=\"{}\"",
-                    target.flow_name,
+                    "event={prefix}_flow_failed flow=\"{flow}\" reason=\"{}\"",
                     e.user_message()
                 ));
             }
@@ -327,6 +316,27 @@ fn run_auto(global: &GlobalArgs, config: &Config) -> Result<()> {
         });
     }
     Ok(())
+}
+
+/// One flow of a [`run_batch`]: the backup, its report, then a due full verify.
+///
+/// Settings are resolved per flow, not once up front — each flow can have its own
+/// overrides at its own destination.
+fn run_one(conn: &Connection, flow: &str, global: &GlobalArgs, cancel: &Cancel) -> Result<()> {
+    let opts = options(conn, flow, global, global.dry_run)?;
+    let mut observer: Box<dyn Observer> = if global.json {
+        Box::new(JsonOut::new())
+    } else {
+        Box::new(RunLog)
+    };
+    let summary = backup::run(conn, flow, &opts, cancel, observer.as_mut())?;
+    if !global.json {
+        report(&summary);
+    }
+    if let Some(err) = summary.interruption().or_else(|| summary.partial_failure()) {
+        return Err(err);
+    }
+    run_scheduled_verify(conn, flow, global, cancel)
 }
 
 /// Runs `nodh verify --all` on `flow` after a clean backup, when `verify_all_days` says
