@@ -1,0 +1,150 @@
+name: Publish
+
+# Publishing a GitHub Release sends its files to npm, crates.io and the Homebrew tap.
+# Nothing is built again: npm and Homebrew get the binaries attached to the release,
+# and crates.io gets the source at the release tag.
+#
+# Run it by hand (Actions > Publish > Run workflow) with a published tag to publish
+# again, or with "dry run" on to only check each step.
+#
+# Sign-in:
+#   - npm and crates.io: trusted publishing, so no token is kept. Each package must
+#     exist before trusted publishing can be set on it, so the first release uses
+#     the NPM_TOKEN and CARGO_REGISTRY_TOKEN secrets. Delete them after that.
+#   - Homebrew: HOMEBREW_TAP_TOKEN, a fine-grained token that can write only to
+#     uttam-gelot/homebrew-nodh. Without it, the Homebrew job is skipped.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag, for example v0.1.0
+        required: true
+      dry_run:
+        description: Only check, publish nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - run: scripts/release/check-version.sh "$TAG"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Download the release files
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'nodh-*'
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: scripts/release/npm-packages.sh "${TAG#v}" dist build/npm
+
+      # The platform packages go first: the launcher depends on them. A version that
+      # is already on npm is skipped, so a failed run can be run again.
+      - name: Publish
+        run: |
+          flags=(--access public)
+          [[ "$DRY_RUN" == true ]] && flags+=(--dry-run)
+          for name in nodh-darwin nodh-linux-x64 nodh-linux-arm64 nodh-win32-x64 nodh; do
+            if npm view "@uge/$name@${TAG#v}" version >/dev/null 2>&1; then
+              echo "@uge/$name@${TAG#v} is already on npm"
+              continue
+            fi
+            npm publish "${flags[@]}" "build/npm/$name"
+          done
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  crates:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - run: scripts/release/check-version.sh "$TAG"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+        if: env.CARGO_REGISTRY_TOKEN == '' && env.DRY_RUN != 'true'
+      # Cargo publishes the crates in dependency order and skips nodh-bench and the
+      # desktop app, which are marked publish = false.
+      - name: Publish
+        run: |
+          flags=(--workspace --locked)
+          [[ "$DRY_RUN" == true ]] && flags+=(--dry-run)
+          cargo publish "${flags[@]}"
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || env.CARGO_REGISTRY_TOKEN }}
+
+  homebrew:
+    runs-on: ubuntu-latest
+    env:
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - run: scripts/release/check-version.sh "$TAG"
+      - name: Download the release files
+        run: >-
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist
+          --pattern 'nodh-*.tar.gz' --pattern 'Nodh-universal.dmg'
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: scripts/release/render-homebrew.sh "${TAG#v}" dist build/homebrew
+
+      - name: Update the tap
+        run: |
+          if [[ -z "$TAP_TOKEN" ]]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN is not set, so the tap was not changed"
+            cat build/homebrew/Formula/nodh.rb build/homebrew/Casks/nodh-app.rb
+            exit 0
+          fi
+          git clone --depth 1 \
+            "https://x-access-token:${TAP_TOKEN}@github.com/uttam-gelot/homebrew-nodh.git" tap
+          mkdir -p tap/Formula tap/Casks
+          cp build/homebrew/Formula/nodh.rb tap/Formula/
+          cp build/homebrew/Casks/nodh-app.rb tap/Casks/
+          cd tap
+          git add Formula/nodh.rb Casks/nodh-app.rb
+          if git diff --cached --quiet; then
+            echo "The tap already has nodh ${TAG#v}"
+            exit 0
+          fi
+          git diff --cached
+          if [[ "$DRY_RUN" == true ]]; then
+            echo "Dry run: the tap was not changed"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "nodh ${TAG#v}"
+          git push origin HEAD
