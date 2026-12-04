@@ -962,7 +962,10 @@ mod tests {
     #[test]
     fn schedule_has_show_and_run_due() {
         let cli = Cli::try_parse_from(["nodh", "schedule", "run-due"]).unwrap();
-        assert!(matches!(cli.command, Commands::Schedule(ScheduleCmd::RunDue)));
+        assert!(matches!(
+            cli.command,
+            Commands::Schedule(ScheduleCmd::RunDue)
+        ));
 
         let cli = Cli::try_parse_from(["nodh", "schedule", "show", "--format", "json"]).unwrap();
         let Commands::Schedule(ScheduleCmd::Show(args)) = &cli.command else {

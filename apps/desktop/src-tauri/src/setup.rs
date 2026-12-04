@@ -14,22 +14,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
                 let _ = window.set_focus();
             }
         }))
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let state = window.state::<AppState>();
-                if state.consume_close_allowance() || !state.has_active_operations() {
-                    return;
-                }
-
-                api.prevent_close();
-                let _ = window.emit(
-                    events::names::CLOSE_REQUESTED,
-                    events::CloseRequested {
-                        active_operations: state.active_operation_count(),
-                    },
-                );
-            }
-        })
+        .on_window_event(hold_close_while_busy)
         .invoke_handler(tauri::generate_handler![
             commands::get_app_bootstrap,
             commands::get_catalog_state,
@@ -111,4 +96,22 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             schedule_job::remove_schedule_job,
             platform::get_platform
         ])
+}
+
+/// Keeps the window open while an operation runs, and asks the UI to confirm the close.
+fn hold_close_while_busy(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        let state = window.state::<AppState>();
+        if state.consume_close_allowance() || !state.has_active_operations() {
+            return;
+        }
+
+        api.prevent_close();
+        let _ = window.emit(
+            events::names::CLOSE_REQUESTED,
+            events::CloseRequested {
+                active_operations: state.active_operation_count(),
+            },
+        );
+    }
 }

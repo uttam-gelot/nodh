@@ -48,22 +48,24 @@ function parseDays(text: string): Weekday[] | null {
  */
 export function parseBackupSchedule(text: string): BackupSchedule | null {
   if (text === "off") return { kind: "off" };
-  const [kind, ...rest] = text.split(":");
+  const parts = text.split(":");
+  const [kind, first = "", second = ""] = parts;
+  const rest = parts.slice(1);
   if (kind === "every" && rest.length === 1) {
-    const hours = parseHours(rest[0]);
+    const hours = parseHours(first);
     return hours === null ? null : { kind, hours };
   }
   if (kind === "daily" && rest.length === 1) {
-    const hour = parseHour(rest[0]);
+    const hour = parseHour(first);
     return hour === null ? null : { kind, hour };
   }
   if (kind === "weekly" && rest.length === 2) {
-    const days = parseDays(rest[0]);
-    const hour = parseHour(rest[1]);
+    const days = parseDays(first);
+    const hour = parseHour(second);
     return days === null || days.length === 0 || hour === null ? null : { kind, days, hour };
   }
   if (kind === "connect" && rest.length === 1) {
-    const minGapHours = parseHours(rest[0]);
+    const minGapHours = parseHours(first);
     return minGapHours === null ? null : { kind, minGapHours };
   }
   return null;

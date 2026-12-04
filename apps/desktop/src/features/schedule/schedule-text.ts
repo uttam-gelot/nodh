@@ -114,7 +114,8 @@ function startOfNextHour(time: number) {
 
 /** Monday is 0, as in {@link WEEKDAYS}. */
 function weekdayOf(date: Date): Weekday {
-  return WEEKDAYS[(date.getDay() + 6) % 7];
+  // The index is always 0 to 6, so the lookup always finds a day.
+  return WEEKDAYS[(date.getDay() + 6) % 7] as Weekday;
 }
 
 /**

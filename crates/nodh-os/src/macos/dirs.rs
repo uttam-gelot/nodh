@@ -44,7 +44,7 @@ pub fn open_with_default_app(path: &Path) -> std::io::Result<()> {
     crate::unix::status_ok("open", Command::new("open").arg(path).status()?)
 }
 
-/// The AppleScript for [`notify`]. The title and body arrive as `argv`, never inside
+/// The `AppleScript` for [`notify`]. The title and body arrive as `argv`, never inside
 /// the script text, so no quote or backslash in them can change what the script does.
 const NOTIFY_SCRIPT: [&str; 3] = [
     "on run argv",

@@ -252,6 +252,17 @@ pub enum NodhError {
     },
 }
 
+/// What to tell the user when the hourly scheduled-backup job cannot be changed.
+fn schedule_job_message(op: &str, source: &std::io::Error) -> String {
+    if source.kind() == std::io::ErrorKind::Unsupported {
+        "Scheduled backups are not available on this operating system yet. Run \
+         `nodh schedule run-due` from a task you set up yourself."
+            .to_owned()
+    } else {
+        format!("nodh could not {op} the hourly job that runs scheduled backups: {source}.")
+    }
+}
+
 /// The user-facing sentence for a [`NodhError::Source`].
 fn source_read_message(path: &std::path::Path, source: &std::io::Error) -> String {
     match source.kind() {
@@ -446,16 +457,7 @@ impl NodhError {
             Self::NotImplemented { command, milestone } => {
                 format!("`nodh {command}` isn't built yet. It's planned for milestone {milestone}.")
             }
-            Self::ScheduleJob { source, .. }
-                if source.kind() == std::io::ErrorKind::Unsupported =>
-            {
-                "Scheduled backups are not available on this operating system yet. Run \
-                 `nodh schedule run-due` from a task you set up yourself."
-                    .to_owned()
-            }
-            Self::ScheduleJob { op, source } => format!(
-                "nodh could not {op} the hourly job that runs scheduled backups: {source}."
-            ),
+            Self::ScheduleJob { op, source } => schedule_job_message(op, source),
         }
     }
 
