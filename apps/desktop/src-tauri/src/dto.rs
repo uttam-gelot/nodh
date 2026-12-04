@@ -209,6 +209,9 @@ pub struct BrowseFileEntry {
     pub id: i64,
     pub flow_id: i64,
     pub flow_name: String,
+    /// Name of the flow's destination Location, so a result says which drive or bucket
+    /// holds the copy, even when that drive is unplugged.
+    pub destination_name: String,
     pub path: String,
     pub name: String,
     pub parent: String,

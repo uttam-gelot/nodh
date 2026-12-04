@@ -4,6 +4,7 @@ export const browseFileEntrySchema = z.object({
   id: z.number().int(),
   flow_id: z.number().int(),
   flow_name: z.string().min(1),
+  destination_name: z.string().min(1),
   path: z.string(),
   name: z.string(),
   parent: z.string(),

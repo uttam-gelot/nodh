@@ -61,6 +61,7 @@ const fixtures = vi.hoisted(() => {
           id: 101,
           flow_id: 7,
           flow_name: "Photo Archive",
+          destination_name: "Travel Drive",
           path: "2026",
           name: "2026",
           parent: "",
@@ -80,6 +81,7 @@ const fixtures = vi.hoisted(() => {
           id: 102,
           flow_id: 7,
           flow_name: "Photo Archive",
+          destination_name: "Travel Drive",
           path: "2026/report.pdf",
           name: "report.pdf",
           parent: "2026",
@@ -99,6 +101,7 @@ const fixtures = vi.hoisted(() => {
           id: 103,
           flow_id: 7,
           flow_name: "Photo Archive",
+          destination_name: "Travel Drive",
           path: "2026/raw.nef",
           name: "raw.nef",
           parent: "2026",
@@ -175,7 +178,7 @@ describe("FilesPage", () => {
       "All backups",
     );
     expect(screen.getByRole("button", { name: /Tree/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getAllByText("Photo Archive")).toHaveLength(3);
+    expect(screen.getAllByText("Photo Archive on Travel Drive")).toHaveLength(3);
     expect(screen.getByText("report.pdf")).toBeTruthy();
     expect(fixtures.browseInput).toMatchObject({ limit: 500, sort: "path", descending: false });
   });

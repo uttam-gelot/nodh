@@ -22,6 +22,9 @@ use std::collections::HashMap;
 pub struct FindHit {
     /// The flow this entry was tracked under.
     pub flow_name: String,
+    /// Name of the flow's destination Location: the drive or bucket the copy is on.
+    /// The catalog knows it, so a search answers "which drive?" with the drive unplugged.
+    pub destination: String,
     /// The entry itself.
     pub row: FileRow,
 }
@@ -64,16 +67,17 @@ pub struct FindOptions<'a> {
 /// Returns [`nodh_core::NodhError::NotFound`] if `opts.flow` names an unknown flow, or
 /// [`nodh_core::NodhError::Catalog`] if a query fails.
 pub fn search(conn: &Connection, opts: &FindOptions<'_>) -> Result<Vec<FindHit>> {
-    // Known up front when scoped to one flow; resolved per-row from `flows::list`
-    // otherwise, since a global search can return rows from any of them.
-    let mut names: HashMap<i64, String> = HashMap::new();
+    // Flow and destination names, known up front when scoped to one flow; resolved
+    // per-row from `flows::list` otherwise, since a global search can return rows from
+    // any of them.
+    let mut names: HashMap<i64, (String, String)> = HashMap::new();
     let flow_id = if let Some(name) = opts.flow {
         let detail = flows::get(conn, name)?;
-        names.insert(detail.id, detail.flow.name.clone());
+        names.insert(detail.id, (detail.flow.name, detail.dst.name));
         Some(detail.id)
     } else {
         for detail in flows::list(conn)? {
-            names.insert(detail.id, detail.flow.name);
+            names.insert(detail.id, (detail.flow.name, detail.dst.name));
         }
         None
     };
@@ -150,13 +154,17 @@ pub fn search(conn: &Connection, opts: &FindOptions<'_>) -> Result<Vec<FindHit>>
         // flow deletion — the flow it names is always one `names` was built from. A
         // miss here means the index holds a row `nodh-engine` never resolved a flow
         // for, which is a catalog inconsistency, not an input error.
-        let Some(flow_name) = names.get(&row.flow_id).cloned() else {
+        let Some((flow_name, destination)) = names.get(&row.flow_id).cloned() else {
             return Err(nodh_core::NodhError::Catalog {
                 op: "find_resolve_flow_name",
                 source: format!("files.flow_id {} names no known flow", row.flow_id).into(),
             });
         };
-        hits.push(FindHit { flow_name, row });
+        hits.push(FindHit {
+            flow_name,
+            destination,
+            row,
+        });
         let seen = i64::try_from(hits.len()).unwrap_or(i64::MAX);
         if opts.limit.is_some_and(|limit| seen >= limit) {
             break;
@@ -259,6 +267,28 @@ mod tests {
             limit: None,
             tags: Vec::new(),
             note_contains: None,
+        }
+    }
+
+    #[test]
+    fn each_hit_names_the_destination_its_copy_is_on() {
+        let (conn, _dir, flow_id) = seeded();
+        put(&conn, flow_id, "trip/img.raw");
+
+        let all = search(&conn, &opts()).unwrap();
+        let scoped = search(
+            &conn,
+            &FindOptions {
+                flow: Some("nightly"),
+                ..opts()
+            },
+        )
+        .unwrap();
+
+        for hits in [all, scoped] {
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].flow_name, "nightly");
+            assert_eq!(hits[0].destination, "hdd");
         }
     }
 

@@ -154,6 +154,8 @@ pub struct EntryList {
 pub struct EntryInfo {
     /// Name of the flow that tracks it.
     pub flow: String,
+    /// Name of the flow's destination Location: the drive or bucket the copy is on.
+    pub destination: String,
     /// Path relative to the flow's source root.
     pub path: String,
     /// `file`, `dir`, `link`, `fifo`, `socket` or `device`.
@@ -170,18 +172,19 @@ pub struct EntryInfo {
 /// Builds entries for `rows`, with their tags, keeping at most `limit`.
 fn entries<'a>(
     conn: &Connection,
-    rows: impl IntoIterator<Item = (&'a str, &'a FileRow)>,
+    rows: impl IntoIterator<Item = (&'a str, &'a str, &'a FileRow)>,
     limit: u32,
 ) -> NodhResult<EntryList> {
     let rows: Vec<_> = rows.into_iter().collect();
     let truncated = rows.len() > limit as usize;
     let rows = &rows[..rows.len().min(limit as usize)];
-    let ids: Vec<i64> = rows.iter().map(|(_, row)| row.id).collect();
+    let ids: Vec<i64> = rows.iter().map(|(_, _, row)| row.id).collect();
     let mut tag_map = tags::list_for_files(conn, &ids)?;
     let entries = rows
         .iter()
-        .map(|(flow, row)| EntryInfo {
+        .map(|(flow, destination, row)| EntryInfo {
             flow: (*flow).to_owned(),
+            destination: (*destination).to_owned(),
             path: row.rel_path.display().to_string(),
             kind: row.kind.label().to_owned(),
             size: (row.kind == EntryKind::File).then_some(row.meta.size),
@@ -216,6 +219,7 @@ does not need the destination drive.",
         let list = self
             .with_db(move |conn| {
                 let prefix = args.prefix.as_deref().map(PathBuf::from);
+                let destination = nodh_engine::flows::get(conn, &args.flow)?.dst.name;
                 let rows = nodh_engine::ls::list(
                     conn,
                     &args.flow,
@@ -224,7 +228,8 @@ does not need the destination drive.",
                 )?;
                 entries(
                     conn,
-                    rows.iter().map(|row| (args.flow.as_str(), row)),
+                    rows.iter()
+                        .map(|row| (args.flow.as_str(), destination.as_str(), row)),
                     limit,
                 )
             })
@@ -268,7 +273,8 @@ result. This tool reads the local index only.",
                 let hits: Vec<FindHit> = nodh_engine::find::search(conn, &opts)?;
                 entries(
                     conn,
-                    hits.iter().map(|hit| (hit.flow_name.as_str(), &hit.row)),
+                    hits.iter()
+                        .map(|hit| (hit.flow_name.as_str(), hit.destination.as_str(), &hit.row)),
                     limit,
                 )
             })

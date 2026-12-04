@@ -574,9 +574,11 @@ fn browse_file_entry(
         .get(&(row.flow_id, path.clone()))
         .copied()
         .unwrap_or(row.meta.size);
-    let destination_path = flow_destinations
-        .get(&row.flow_id)
-        .map(|detail| detail.dest_path(&row.rel_path));
+    let destination = flow_destinations.get(&row.flow_id);
+    let destination_name = destination
+        .map(|detail| detail.dst.name.clone())
+        .unwrap_or_else(|| format!("Destination of {flow_name}"));
+    let destination_path = destination.map(|detail| detail.dest_path(&row.rel_path));
     let destination_reachable = destination_path
         .as_ref()
         .is_some_and(|candidate| candidate.exists());
@@ -585,6 +587,7 @@ fn browse_file_entry(
         id: row.id,
         flow_id: row.flow_id,
         flow_name,
+        destination_name,
         path,
         name,
         parent,

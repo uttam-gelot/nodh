@@ -64,7 +64,7 @@ fn write_human(out: &mut impl Write, hits: &[FindHit], tag_map: &HashMap<i64, Ve
         return;
     }
 
-    let table: Vec<[String; 6]> = hits
+    let table: Vec<[String; 7]> = hits
         .iter()
         .map(|hit| {
             let row = &hit.row;
@@ -79,6 +79,7 @@ fn write_human(out: &mut impl Write, hits: &[FindHit], tag_map: &HashMap<i64, Ve
                 },
                 state_label(row.state).to_owned(),
                 hit.flow_name.clone(),
+                hit.destination.clone(),
                 row.rel_path.display().to_string(),
                 tags_cell(tag_map, row.id),
             ]
@@ -87,7 +88,15 @@ fn write_human(out: &mut impl Write, hits: &[FindHit], tag_map: &HashMap<i64, Ve
 
     write_table(
         out,
-        &["KIND", "SIZE", "STATE", "FLOW", "PATH", "TAGS"],
+        &[
+            "KIND",
+            "SIZE",
+            "STATE",
+            "FLOW",
+            "DESTINATION",
+            "PATH",
+            "TAGS",
+        ],
         &table,
     );
 }
@@ -107,8 +116,9 @@ fn write_json(out: &mut impl Write, hits: &[FindHit], tag_map: &HashMap<i64, Vec
             .unwrap_or_default();
         writeln!(
             out,
-            r#"{{"flow":{},"path":{},"kind":{},"size":{},"state":{},"tags":[{}]}}"#,
+            r#"{{"flow":{},"destination":{},"path":{},"kind":{},"size":{},"state":{},"tags":[{}]}}"#,
             json_string(&hit.flow_name),
+            json_string(&hit.destination),
             json_path(&row.rel_path),
             json_string(kind_label(row.kind)),
             row.meta.size,

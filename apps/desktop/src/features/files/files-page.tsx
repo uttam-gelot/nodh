@@ -485,7 +485,11 @@ function FileRow({
       meta={
         <>
           <span className="file-row__meta-line">
-            {showFlow ? <span className="file-row__flow">{entry.flow_name}</span> : null}
+            {showFlow ? (
+              <span className="file-row__flow">
+                {entry.flow_name} on {entry.destination_name}
+              </span>
+            ) : null}
             <span className="file-row__kind">{kindLabels[entry.kind]}</span>
           </span>
           {(entry.tags?.length ?? 0) > 0 || entry.note ? (
@@ -678,7 +682,11 @@ function ListView({
               <small>{entry.path}</small>
             </span>
           </span>
-          {showFlow ? <span role="cell">{entry.flow_name}</span> : null}
+          {showFlow ? (
+            <span role="cell">
+              {entry.flow_name} on {entry.destination_name}
+            </span>
+          ) : null}
           <span role="cell">{kindLabels[entry.kind]}</span>
           <span role="cell" className="file-list-row__number">
             {formatBytes(entry.size)}
@@ -861,7 +869,7 @@ function FileInspector({ entry, onClose }: { entry: BrowseFileEntry; onClose: ()
   return (
     <InspectorPanel
       title={entry.name || entry.path}
-      description={`${kindLabels[entry.kind]} in ${entry.flow_name}`}
+      description={`${kindLabels[entry.kind]} in ${entry.flow_name}, on ${entry.destination_name}`}
       onClose={onClose}
     >
       <div className="file-inspector">
@@ -981,6 +989,10 @@ function FileInspector({ entry, onClose }: { entry: BrowseFileEntry; onClose: ()
           <div>
             <dt>Flow</dt>
             <dd>{entry.flow_name}</dd>
+          </div>
+          <div>
+            <dt>Destination</dt>
+            <dd>{entry.destination_name}</dd>
           </div>
           <div>
             <dt>Path</dt>
