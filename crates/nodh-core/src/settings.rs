@@ -244,7 +244,7 @@ pub const KEY_VERIFY_ALL_DAYS: &str = "verify_all_days";
 pub const DEFAULT_VERIFY_ALL_DAYS: u32 = 30;
 
 /// The [`KEY_VERIFY_ALL_DAYS`] value that turns the scheduled full verify off.
-pub const VERIFY_ALL_OFF: &str = "off";
+pub const VERIFY_ALL_OFF: &str = OFF;
 
 /// Parses a `verify_all_days` value: a positive number of days, or `off`.
 ///
@@ -255,15 +255,51 @@ pub const VERIFY_ALL_OFF: &str = "off";
 /// Returns [`NodhError::Validation`] for anything else, `0` included: "verify on every
 /// run" is `nodh backup` followed by `nodh verify --all`, said explicitly.
 pub fn parse_verify_all_days(raw: &str) -> Result<Option<u32>> {
-    if raw == VERIFY_ALL_OFF {
+    parse_count_or_off(KEY_VERIFY_ALL_DAYS, "days", raw, u32::MAX)
+}
+
+/// How many hours may pass between scheduled backups of a flow, or `off`.
+///
+/// `nodh schedule run-due` starts a backup of each flow whose last clean backup is this
+/// old or older. The operating system runs that command once an hour (see `nodh
+/// schedule install`), so an interval under one hour cannot be met and is not accepted.
+/// No value at any scope means off: a flow is backed up only when someone asks until a
+/// person turns its schedule on.
+pub const KEY_BACKUP_EVERY_HOURS: &str = "backup_every_hours";
+
+/// The longest [`KEY_BACKUP_EVERY_HOURS`] interval: one year.
+pub const MAX_BACKUP_EVERY_HOURS: u32 = 24 * 366;
+
+/// The [`KEY_BACKUP_EVERY_HOURS`] value that turns scheduled backups off.
+///
+/// A flow or a location sets `off` to stop the schedule that a wider scope turns on.
+pub const BACKUP_EVERY_OFF: &str = OFF;
+
+/// Parses a `backup_every_hours` value: a whole number of hours from 1 to
+/// [`MAX_BACKUP_EVERY_HOURS`], or `off`.
+///
+/// Returns `None` for `off`.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] for anything else, `0` included.
+pub fn parse_backup_every_hours(raw: &str) -> Result<Option<u32>> {
+    parse_count_or_off(KEY_BACKUP_EVERY_HOURS, "hours", raw, MAX_BACKUP_EVERY_HOURS)
+}
+
+/// The value that turns off a setting that repeats on an interval.
+const OFF: &str = "off";
+
+/// Parses [`OFF`] as `None`, or a whole number from 1 to `max` as `Some`.
+fn parse_count_or_off(key: &str, unit: &str, raw: &str, max: u32) -> Result<Option<u32>> {
+    if raw == OFF {
         return Ok(None);
     }
     match raw.parse::<u32>() {
-        Ok(days) if days > 0 => Ok(Some(days)),
+        Ok(count) if (1..=max).contains(&count) => Ok(Some(count)),
         _ => Err(NodhError::Validation {
             message: format!(
-                "{KEY_VERIFY_ALL_DAYS} must be a positive whole number of days or \"off\", \
-                 got {raw:?}"
+                "{key} must be a whole number of {unit} from 1 to {max} or \"{OFF}\", got {raw:?}"
             ),
         }),
     }
@@ -482,6 +518,26 @@ mod tests {
         assert_eq!(parse_verify_all_days("off").unwrap(), None);
         for bad in ["0", "", "-1", "never", "3.5"] {
             let err = parse_verify_all_days(bad).unwrap_err();
+            assert_eq!(err.exit_code(), 2, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn backup_every_hours_accepts_hours_or_off() {
+        assert_eq!(parse_backup_every_hours("1").unwrap(), Some(1));
+        assert_eq!(parse_backup_every_hours("24").unwrap(), Some(24));
+        assert_eq!(
+            parse_backup_every_hours(&MAX_BACKUP_EVERY_HOURS.to_string()).unwrap(),
+            Some(MAX_BACKUP_EVERY_HOURS)
+        );
+        assert_eq!(parse_backup_every_hours(BACKUP_EVERY_OFF).unwrap(), None);
+    }
+
+    #[test]
+    fn backup_every_hours_rejects_zero_too_long_and_other_spellings() {
+        let too_long = (MAX_BACKUP_EVERY_HOURS + 1).to_string();
+        for bad in ["0", "", "-1", "1.5", "Off", "daily", too_long.as_str()] {
+            let err = parse_backup_every_hours(bad).unwrap_err();
             assert_eq!(err.exit_code(), 2, "{bad:?}");
         }
     }
