@@ -190,10 +190,10 @@ you to the guide.
 | Screen | What you do there |
 |---|---|
 | **Dashboard** | See the state of each flow. Act first on the flows that need attention. |
-| **Flows** | Back up, verify, restore and check changes. Set the retention and verify schedules. |
+| **Flows** | Back up, verify, restore and check changes. Set the backup, retention and verify schedules. |
 | **Locations** | Add, probe and forget locations. When you connect a known drive, back up its flows with one click. |
 | **Browse** | Search all files that nodh tracks in all flows, with tags and notes on files and folders. Double-click a file to open it. |
-| **Settings** | Theme, backup defaults, retention, files to skip in every backup, S3 credential prefixes, the command-line tool and AI tool setup. A location or a flow can change each default. |
+| **Settings** | Theme, scheduled backups on or off, backup defaults, retention, files to skip in every backup, S3 credential prefixes, the command-line tool and AI tool setup. A location or a flow can change each default. |
 
 The app does not run the scheduled full verify by itself yet.
 
@@ -457,7 +457,8 @@ The roadmap lists the work that is not done yet. The list is not in a fixed orde
 
 - [ ] **Encryption.** Optional client-side encryption for drive and S3 destinations.
   With encryption on, you need nodh and your key to read the backup.
-- [ ] **Scheduled backups.** Run a flow at a set time, from the CLI and from the app.
+- [ ] **Scheduled backups on Windows.** macOS and Linux run them with a launchd agent
+  or a systemd timer. Windows has no hourly job yet.
 - [ ] **File versions.** Keep earlier copies of changed files for a set time.
 - [ ] **Same-file deduplication.** When a new file has the same hash as a file on the
   destination, make an APFS clone of that file. The two files share disk blocks, and
