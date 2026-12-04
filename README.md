@@ -7,12 +7,13 @@
   </picture>
 </h1>
 
-**Backups that open anywhere.**
+**Know what's backed up, and where.**
 
-nodh copies your folders to a drive or a bucket as plain files. Open them on any
-computer, tablet or phone that reads the drive, with or without nodh. nodh keeps
-permissions, timestamps, extended attributes and ACLs, and reads each copy back to check
-it against the original. Use the desktop app, the command line, or ask your AI tool.
+nodh copies your folders to a drive or a bucket as plain files, and reads each copy back
+to check it against the original. Open the backup on any computer, tablet or phone that
+reads the drive, with or without nodh. nodh remembers which drive holds each file, so a
+search finds it even with the drive unplugged. It keeps permissions, timestamps,
+extended attributes and ACLs. Use the desktop app, the command line, or ask your AI tool.
 All three use the same engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -304,7 +305,7 @@ nodh status                               # last run, what is left, whether it i
 nodh verify <flow>                        # re-read the destination and check every hash
 nodh restore <flow> --to <dir>            # copy a flow's files back
 nodh prune <flow> --confirm               # remove copies gone from the source
-nodh find [QUERY]                         # search everything nodh tracks
+nodh find [QUERY]                         # search every flow, and see which drive has it
 nodh settings set --global durability fast  # skip the wait per file, see Speed
 nodh mcp [--allow-destructive]            # serve MCP to an AI tool over stdio
 ```
