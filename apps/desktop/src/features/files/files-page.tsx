@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ChevronsDownUp,
@@ -579,11 +579,34 @@ function TreeView({
   );
 }
 
+/**
+ * Click handlers for a list row or card. A single click selects the entry so the
+ * inspector can tag or note it, folders included. Double-click or Enter opens a
+ * folder, as in Finder and Explorer.
+ */
+function entryActivation(
+  entry: BrowseFileEntry,
+  onSelect: (entry: BrowseFileEntry) => void,
+  onOpenFolder: (entry: BrowseFileEntry) => void,
+) {
+  if (entry.kind !== "folder") return { onClick: () => onSelect(entry) };
+  return {
+    onClick: () => onSelect(entry),
+    onDoubleClick: () => onOpenFolder(entry),
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      onOpenFolder(entry);
+    },
+  };
+}
+
 function ListView({
   entries,
   selectedId,
   showFlow,
   onSelect,
+  onOpenFolder,
   sortKey,
   sortDirection,
   onSort,
@@ -592,6 +615,7 @@ function ListView({
   selectedId: number | undefined;
   showFlow: boolean;
   onSelect: (entry: BrowseFileEntry) => void;
+  onOpenFolder: (entry: BrowseFileEntry) => void;
   sortKey: FileSortKey;
   sortDirection: SortDirection;
   onSort: (key: FileSortKey) => void;
@@ -671,7 +695,7 @@ function ListView({
           className={`file-list-row${entry.id === selectedId ? " file-list-row--selected" : ""}`}
           role="row"
           aria-pressed={entry.id === selectedId}
-          onClick={() => onSelect(entry)}
+          {...entryActivation(entry, onSelect, onOpenFolder)}
         >
           <span className="file-list-row__name" role="cell">
             <span className="file-row__icon">
@@ -711,10 +735,12 @@ function GridView({
   entries,
   selectedId,
   onSelect,
+  onOpenFolder,
 }: {
   entries: BrowseFileEntry[];
   selectedId: number | undefined;
   onSelect: (entry: BrowseFileEntry) => void;
+  onOpenFolder: (entry: BrowseFileEntry) => void;
 }) {
   return (
     <div className="file-card-grid" role="list" aria-label="Backed-up files">
@@ -724,7 +750,7 @@ function GridView({
           key={entry.id}
           className={`file-card${entry.id === selectedId ? " file-card--selected" : ""}`}
           aria-pressed={entry.id === selectedId}
-          onClick={() => onSelect(entry)}
+          {...entryActivation(entry, onSelect, onOpenFolder)}
         >
           <span className="file-card__icon">
             <FileTypeIcon entry={entry} />
@@ -1235,10 +1261,6 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
   };
 
   const selectEntry = (entry: BrowseFileEntry) => {
-    if (entry.kind === "folder" && !query.trim()) {
-      openFolder(entry);
-      return;
-    }
     setSelectedId(entry.id);
   };
 
@@ -1447,12 +1469,18 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
                 selectedId={selectedId}
                 showFlow={showFlow}
                 onSelect={selectEntry}
+                onOpenFolder={openFolder}
                 sortKey={sortKey}
                 sortDirection={sortDirection}
                 onSort={chooseSort}
               />
             ) : (
-              <GridView entries={sortedEntries} selectedId={selectedId} onSelect={selectEntry} />
+              <GridView
+                entries={sortedEntries}
+                selectedId={selectedId}
+                onSelect={selectEntry}
+                onOpenFolder={openFolder}
+              />
             )}
           </div>
         )}

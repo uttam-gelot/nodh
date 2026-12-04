@@ -233,11 +233,33 @@ describe("FilesPage", () => {
     expect(screen.queryByText("raw.nef")).toBeNull();
   });
 
-  it("opens a folder into its Flow and path", async () => {
+  it("selects a folder on a single click so it can be tagged", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(screen.getByRole("button", { name: /^2026\s+2026/ }));
+
+    expect(screen.getByRole("heading", { name: "2026" })).toBeTruthy();
+    expect(screen.getByLabelText("Add tag")).toBeTruthy();
+    expect(fixtures.browseInput).not.toMatchObject({ prefix: "2026" });
+  });
+
+  it("opens a folder into its Flow and path on double-click", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.dblClick(screen.getByRole("button", { name: /^2026\s+2026/ }));
+
+    expect(fixtures.browseInput).toMatchObject({ flow_id: 7, prefix: "2026", limit: 500 });
+  });
+
+  it("opens a folder from the list view with Enter", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: /List/ }));
+    screen.getByRole("row", { name: /^2026/ }).focus();
+    await user.keyboard("{Enter}");
 
     expect(fixtures.browseInput).toMatchObject({ flow_id: 7, prefix: "2026", limit: 500 });
   });
