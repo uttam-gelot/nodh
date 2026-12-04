@@ -58,8 +58,19 @@ import { SkeletonList } from "@/components/ui/skeleton";
 
 type BrowseView = "tree" | "list" | "grid";
 type FileSortKey = "name" | "path" | "kind" | "size" | "modified" | "state";
-type FileFilter =
-  "verified" | "deleted_from_source" | "failed" | "in_progress" | "metadata_offloaded";
+const FILE_FILTERS = [
+  "verified",
+  "deleted_from_source",
+  "failed",
+  "in_progress",
+  "metadata_offloaded",
+] as const;
+type FileFilter = (typeof FILE_FILTERS)[number];
+
+/** A state filter from the URL (`?state=failed`), so other pages can link to it. */
+function filtersFromUrl(value: string | null): FileFilter[] {
+  return FILE_FILTERS.find((filter) => filter === value) ? [value as FileFilter] : [];
+}
 
 const emptyFileEntries: BrowseFileEntry[] = [];
 
@@ -1107,7 +1118,9 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
       ? (searchParams.get("view") as BrowseView)
       : "tree",
   );
-  const [filters, setFilters] = useState<FileFilter[]>([]);
+  const [filters, setFilters] = useState<FileFilter[]>(() =>
+    filtersFromUrl(searchParams.get("state")),
+  );
   const [kinds, setKinds] = useState<EntryKind[]>([]);
   const [tagQuery, setTagQuery] = useState(searchParams.get("tag") ?? "");
   const [noteQuery, setNoteQuery] = useState(searchParams.get("note") ?? "");
