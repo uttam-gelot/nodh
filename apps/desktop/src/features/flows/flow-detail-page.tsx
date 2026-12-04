@@ -1183,8 +1183,6 @@ function SettingsTab({
         </dl>
       </section>
 
-      <BackupScheduleSection flow={flow} />
-
       <section className="flow-detail-section" aria-labelledby="flow-global-skips-heading">
         <div className="flow-detail-section__header">
           <div>
@@ -1197,6 +1195,8 @@ function SettingsTab({
           source={{ id: flow.source.id, name: flow.source.name }}
         />
       </section>
+
+      <BackupScheduleSection flow={flow} />
 
       <section className="flow-detail-section" aria-labelledby="flow-effective-heading">
         <h2 id="flow-effective-heading">Effective values</h2>
@@ -1218,8 +1218,8 @@ function SettingsTab({
               diverged.
             </p>
           </div>
+          <AdvancedRepairControl onOpen={onOpenAdvancedRepair} />
         </div>
-        <AdvancedRepairControl onOpen={onOpenAdvancedRepair} />
       </section>
 
       <DangerZone
