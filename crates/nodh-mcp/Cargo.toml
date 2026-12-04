@@ -6,7 +6,6 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Model Context Protocol server for the nodh backup tool"
-publish = false
 
 [dependencies]
 nodh-core = { version = "0.1.0", path = "../nodh-core" }

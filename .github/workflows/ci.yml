@@ -72,7 +72,7 @@ jobs:
       # one without extra software, and the result applies to every OS.
       - if: runner.os == 'Linux'
         run: |
-          cargo build -p nodh-cli
+          cargo build -p nodh
           scripts/ci/exfat-smoke.sh target/debug/nodh
 
   desktop:

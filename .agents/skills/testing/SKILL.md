@@ -13,7 +13,7 @@ Use this guidance when adding or changing tests for this Rust Cargo workspace CL
 ## Test Runner
 
 - Use `cargo test` for unit and integration tests.
-- Prefer package-scoped runs while working on one crate, for example `cargo test -p nodh-index` or `cargo test -p nodh-cli`.
+- Prefer package-scoped runs while working on one crate, for example `cargo test -p nodh-index` or `cargo test -p nodh`.
 - Use workspace-wide `cargo test --workspace` only when a change affects public APIs, shared domain types, or cross-crate backup behavior.
 - Do not add test guidance or tooling for languages, frameworks, or runners outside this stack.
 

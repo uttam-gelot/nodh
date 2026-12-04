@@ -1,16 +1,22 @@
 [package]
-name = "nodh-cli"
+name = "nodh"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Command-line front-end for the nodh backup tool"
-publish = false
+description = "Backups as plain files, with every copy checked: the nodh command-line tool"
+readme = "../../README.md"
+keywords = ["backup", "sync", "cli", "mcp"]
+categories = ["command-line-utilities", "filesystem"]
 
-# The package is `nodh-cli` (it is the CLI layer of the workspace); the shipped
-# binary is `nodh`, which is what PLAN.md Part 5 documents.
+# The package is `nodh`, so `cargo install nodh` works. The folder and the library
+# keep the name `nodh-cli`: the library is only the CLI layer behind the binary.
+[lib]
+name = "nodh_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "nodh"
 path = "src/main.rs"

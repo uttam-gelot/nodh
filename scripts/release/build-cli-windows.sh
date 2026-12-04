@@ -14,7 +14,7 @@ case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) build=(cargo build) ;;
   *) build=(cargo xwin build) ;;
 esac
-"${build[@]}" --release --locked --manifest-path "$root/Cargo.toml" -p nodh-cli --target "$target"
+"${build[@]}" --release --locked --manifest-path "$root/Cargo.toml" -p nodh --target "$target"
 
 mkdir -p "$out"
 archive="$(cd "$out" && pwd)/nodh-$target.zip"

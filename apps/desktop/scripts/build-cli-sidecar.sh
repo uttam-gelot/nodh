@@ -12,7 +12,7 @@ triple="$(rustc -vV | sed -n 's/^host: //p')"
 exe=""
 case "$triple" in *-windows-*) exe=".exe" ;; esac
 
-cargo build --release --locked --manifest-path "$root/Cargo.toml" -p nodh-cli
+cargo build --release --locked --manifest-path "$root/Cargo.toml" -p nodh
 mkdir -p "$here/src-tauri/binaries"
 cp "$root/target/release/nodh$exe" "$here/src-tauri/binaries/nodh-$triple$exe"
 echo "sidecar: src-tauri/binaries/nodh-$triple$exe"

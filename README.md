@@ -143,7 +143,7 @@ opens it the first time:
 
 ```bash
 git clone https://github.com/uttam-gelot/nodh.git && cd nodh
-cargo build --release -p nodh-cli      # the CLI is target/release/nodh
+cargo build --release -p nodh      # the CLI is target/release/nodh
 cd apps/desktop && bun install && bun run tauri:build
 ```
 

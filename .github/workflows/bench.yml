@@ -60,7 +60,7 @@ jobs:
             echo "NODH=$PWD/target/release/nodh$exe"
           } >> "$GITHUB_ENV"
 
-      - run: cargo build --release -p nodh-cli
+      - run: cargo build --release -p nodh
 
       - run: |
           scripts/bench/install-tools.sh ${{ inputs.os }} "$BENCH_BIN"
