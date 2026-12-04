@@ -5,11 +5,11 @@ use crate::{
         AdvancedBackupOverrides, AdvancedBackupSettings, AdvancedSettingValue, AppBootstrap,
         AutoBackupFlowResult, AutoBackupPreview, AutoBackupResult, AutoBackupSkip,
         AutoBackupTarget, BackupRunResult, BackupScheduleSettings, BrowseFileEntry,
-        BrowseFilesRequest, BrowseFilesResult, CheckChangesEntry, CheckChangesGroup,
-        CheckChangesPreview, CheckChangesRequest, CheckNameRequest, DeleteSourceCandidate,
-        DeleteSourceDaysSettings, DeleteSourcePreview, DeleteSourceRunResult, FileNoteRequest,
-        FileTagRequest, FlowRunSummary, FlowSummary, ForgetFlowRequest,
-        GetAdvancedBackupSettingsRequest, GetDeleteSourceDaysSettingsRequest,
+        BrowseFilesRequest, BrowseFilesResult, CatalogStatsSummary, CheckChangesEntry,
+        CheckChangesGroup, CheckChangesPreview, CheckChangesRequest, CheckNameRequest,
+        DeleteSourceCandidate, DeleteSourceDaysSettings, DeleteSourcePreview,
+        DeleteSourceRunResult, FileNoteRequest, FileTagRequest, FlowRunSummary, FlowSummary,
+        ForgetFlowRequest, GetAdvancedBackupSettingsRequest, GetDeleteSourceDaysSettingsRequest,
         GetLocationAdvancedBackupOverridesRequest, GetLocationDeleteSourceDaysRequest,
         GetLocationPruneDaysRequest, GetLocationStopBehaviorRequest, GetPruneDaysSettingsRequest,
         GetSkippedGlobalExcludesRequest, GetStopBehaviorSettingsRequest, GlobalBackupSchedule,
@@ -4438,6 +4438,32 @@ pub fn list_recent_runs(
     .into_iter()
     .map(flow_run_summary)
     .collect()
+}
+
+/// Returns file totals across the whole catalog for the Dashboard.
+///
+/// The totals take one pass over every file, so they are cached until a run starts or
+/// finishes or a Flow is added or removed. Async, so the pass does not block the UI.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+pub fn get_catalog_stats(
+    state: tauri::State<'_, AppState>,
+) -> Result<CatalogStatsSummary, AppError> {
+    let path = catalog::catalog_path();
+    if !path.exists() {
+        return Ok(nodh_engine::stats::CatalogStats::default().into());
+    }
+    let connection = catalog_connection()?;
+    let read_failed = |error: nodh_core::NodhError| {
+        AppError::failed("nodh could not read the backup totals.", &error)
+    };
+    let marker = nodh_engine::stats::change_marker(&connection).map_err(read_failed)?;
+    if let Some(cached) = state.cached_catalog_stats(&marker) {
+        return Ok(cached.into());
+    }
+    let totals = nodh_engine::stats::catalog_stats(&connection).map_err(read_failed)?;
+    state.cache_catalog_stats(marker, totals.clone());
+    Ok(totals.into())
 }
 
 /// Returns a capped read-only view of backed-up files for the Files route.

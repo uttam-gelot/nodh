@@ -35,6 +35,7 @@ pub mod runlock;
 pub mod schedule;
 pub mod snapshot;
 pub mod stale_runs;
+pub mod stats;
 pub mod status;
 pub mod tags;
 pub mod verify;
