@@ -175,7 +175,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("tab", { name: "Exclusions" }));
+    await user.click(screen.getByRole("tab", { name: "Backups" }));
     await user.type(screen.getByLabelText("Add a pattern"), "  node_modules/**  ");
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(setGlobalExcludes).toHaveBeenLastCalledWith(["*.tmp", "node_modules/**"]);
@@ -189,7 +189,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("tab", { name: "Exclusions" }));
+    await user.click(screen.getByRole("tab", { name: "Backups" }));
     await user.type(screen.getByLabelText("Add a pattern"), "*.tmp");
 
     expect(screen.getByRole("alert")).toHaveTextContent('"*.tmp" is already in the list.');

@@ -33,7 +33,7 @@ import { ThemePicker } from "@/features/settings/theme-picker";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
 
-type SettingsTab = "general" | "backups" | "exclusions" | "s3-credentials" | "advanced";
+type SettingsTab = "general" | "backups" | "s3-credentials" | "advanced";
 
 /** A row that is not inherited: a label and hint on the left, a control on the right. */
 function PlainSettingRow({
@@ -106,8 +106,8 @@ function AdvancedTab() {
           <div>
             <h2 id="settings-ai-heading">AI assistants</h2>
             <p>
-              Let an AI tool check your backups, find files, and start a backup. It cannot
-              delete or overwrite files.
+              Let an AI tool check your backups, find files, and start a backup. It cannot delete or
+              overwrite files.
             </p>
           </div>
         </div>
@@ -219,19 +219,22 @@ function OverrideLinks() {
 
 function BackupsTab() {
   return (
-    <section className="flow-detail-section" aria-labelledby="settings-backups-heading">
-      <div className="flow-detail-section__header">
-        <div>
-          <h2 id="settings-backups-heading">Backup defaults</h2>
-          <p>Every Flow uses these values unless its Location or the Flow sets its own.</p>
+    <>
+      <section className="flow-detail-section" aria-labelledby="settings-backups-heading">
+        <div className="flow-detail-section__header">
+          <div>
+            <h2 id="settings-backups-heading">Backup defaults</h2>
+            <p>Every Flow uses these values unless its Location or the Flow sets its own.</p>
+          </div>
         </div>
-      </div>
-      <dl className="flow-detail-settings__list">
-        <GlobalPruneDaysControl />
-        <GlobalAdvancedBackupControls />
-      </dl>
-      <OverrideLinks />
-    </section>
+        <dl className="flow-detail-settings__list">
+          <GlobalPruneDaysControl />
+          <GlobalAdvancedBackupControls />
+        </dl>
+        <OverrideLinks />
+      </section>
+      <GlobalExclusionsSection />
+    </>
   );
 }
 
@@ -240,7 +243,7 @@ function BackupsTab() {
  * Flow's own patterns. Each add or remove saves at once, so there is no Save button to
  * forget. Removing the last pattern clears the setting.
  */
-function ExclusionsTab() {
+function GlobalExclusionsSection() {
   const excludes = useGlobalExcludes();
   const save = useSetGlobalExcludes();
   const saved = excludes.data ?? [];
@@ -384,7 +387,6 @@ export function SettingsPage() {
         <TabsList aria-label="Settings sections">
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="backups">Backups</TabsTrigger>
-          <TabsTrigger value="exclusions">Exclusions</TabsTrigger>
           <TabsTrigger value="s3-credentials">S3 credentials</TabsTrigger>
           <TabsTrigger value="advanced">Advanced</TabsTrigger>
         </TabsList>
@@ -393,9 +395,6 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="backups">
           <BackupsTab />
-        </TabsContent>
-        <TabsContent value="exclusions">
-          <ExclusionsTab />
         </TabsContent>
         <TabsContent value="s3-credentials">
           <S3CredentialsTab />
