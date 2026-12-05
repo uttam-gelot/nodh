@@ -397,7 +397,9 @@ mod tests {
         assert!(found.contains(Path::new("sub/b.txt")), "{found:?}");
     }
 
+    // Unix only: Windows cannot store a newline in a filename.
     #[test]
+    #[cfg(all(test, unix))]
     fn awkward_but_legal_filenames_walk_intact() {
         // APFS and HFS+ *enforce* UTF-8 and reject invalid byte sequences outright
         // with EILSEQ, so a raw `\xff\xfe` fixture cannot be created here — see
@@ -690,13 +692,15 @@ mod tests {
             let got = &entry.meta;
             let at = &entry.rel_path;
             assert_eq!(got.mode, direct.mode, "mode of {at:?}");
-            assert_eq!(got.mtime_ns, direct.mtime_ns, "mtime of {at:?}");
-            assert_eq!(got.ctime_ns, direct.ctime_ns, "ctime of {at:?}");
             assert_eq!(got.btime_ns, direct.btime_ns, "btime of {at:?}");
             assert_eq!(got.dev, direct.dev, "dev of {at:?}");
             assert_eq!(got.ino, direct.ino, "ino of {at:?}");
             assert_eq!(got.win_attrs, direct.win_attrs, "attributes of {at:?}");
+            // Times for files only: NTFS updates a folder's entry in its parent's
+            // listing later than the folder itself, so a folder's walked mtime can lag.
             if entry.kind == EntryKind::File {
+                assert_eq!(got.mtime_ns, direct.mtime_ns, "mtime of {at:?}");
+                assert_eq!(got.ctime_ns, direct.ctime_ns, "ctime of {at:?}");
                 assert_eq!(got.size, direct.size, "size of {at:?}");
                 assert_eq!(got.nlink, direct.nlink, "link count of {at:?}");
             }

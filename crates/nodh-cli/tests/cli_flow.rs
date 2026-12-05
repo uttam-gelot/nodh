@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Harness, code, stderr, stdout};
+use common::{Harness, code, native, stderr, stdout};
 
 #[test]
 fn a_flow_pairs_two_locations_and_says_where_files_will_land() {
@@ -91,8 +91,8 @@ fn two_flows_onto_one_drive_get_separate_trees() {
     assert_eq!(code(&h.add_flow("docs", "hdd", "videos")), 0);
 
     let listed = stdout(&h.run(&["flow", "ls"]));
-    assert!(listed.contains("data/photos"), "{listed}");
-    assert!(listed.contains("data/videos"), "{listed}");
+    assert!(listed.contains(&native("data/photos")), "{listed}");
+    assert!(listed.contains(&native("data/videos")), "{listed}");
     assert!(dst.join(".nodh/location.json").is_file());
 }
 
@@ -239,7 +239,7 @@ fn json_flow_listing_is_parseable() {
         value["writes_into"]
             .as_str()
             .unwrap()
-            .ends_with("data/nightly")
+            .ends_with(&native("data/nightly"))
     );
 }
 
@@ -289,7 +289,7 @@ fn a_flow_can_be_renamed_and_keeps_its_destination_folder() {
     assert!(text.contains("nodh backup Nightly docs"), "{text}");
 
     let shown = stdout(&h.run(&["flow", "show", "Nightly docs"]));
-    assert!(shown.contains("data/nightly"), "{shown}");
+    assert!(shown.contains(&native("data/nightly")), "{shown}");
     assert_eq!(code(&h.run(&["flow", "show", "nightly"])), 5);
 }
 

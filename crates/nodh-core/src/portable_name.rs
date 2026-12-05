@@ -185,14 +185,16 @@ mod tests {
 
     #[test]
     fn a_path_maps_each_component() {
-        let encoded = encode_path(Path::new("q: one/two?/x."));
+        // `q:` leads with a plain folder: on Windows a leading `q:` is a drive prefix.
+        let encoded = encode_path(Path::new("dir/q: one/two?/x."));
         assert_eq!(
             encoded,
-            Path::new("q\u{F022} one")
+            Path::new("dir")
+                .join("q\u{F022} one")
                 .join("two\u{F025}")
                 .join("x\u{F029}")
         );
-        assert_eq!(decode_path(&encoded), Path::new("q: one/two?/x."));
+        assert_eq!(decode_path(&encoded), Path::new("dir/q: one/two?/x."));
     }
 
     #[test]

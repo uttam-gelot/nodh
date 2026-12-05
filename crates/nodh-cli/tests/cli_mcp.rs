@@ -4,7 +4,7 @@
 mod common;
 
 use common::mcp::Session;
-use common::{Harness, code, stderr};
+use common::{Harness, code, native, stderr};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
@@ -201,7 +201,7 @@ fn find_filters_by_path_text() {
     let mut s = Session::start(&f.h);
 
     let hits = s.call_ok("find", &json!({ "query": "tax", "kinds": ["file"] }));
-    assert_eq!(paths(&hits["entries"]), ["tax/2025.pdf"]);
+    assert_eq!(paths(&hits["entries"]), [native("tax/2025.pdf")]);
 }
 
 #[test]

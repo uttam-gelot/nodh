@@ -985,7 +985,10 @@ mod tests {
         // Each held file is an open descriptor, so the list must stop growing. Past the
         // limit the open files are closed and the flush covers the whole volume.
         let dest = TempDest::new("held");
-        let open = || File::open(&dest.0).unwrap();
+        // A file, not the folder: Windows opens a folder only with backup semantics.
+        let held = dest.0.join("held.bin");
+        fs::write(&held, b"").unwrap();
+        let open = || File::open(&held).unwrap();
         let mut unwaited = Unwaited::default();
         for _ in 0..HELD_FILES {
             unwaited.add(open());
@@ -1089,8 +1092,9 @@ mod tests {
             .join("q\u{F022} why\u{F025}")
             .join("a.txt");
 
+        // Set by hand: NTFS always needs mapping, APFS and ext4 never do.
         let mut caps = caps::probe(&dest.0).unwrap();
-        assert!(!caps.needs_name_mapping);
+        caps.needs_name_mapping = false;
         let plain = LocalSink::new(&dest.0, caps.clone());
         assert_eq!(plain.data_path(rel), dest.0.join("data").join(rel));
 
@@ -1851,7 +1855,9 @@ mod tests {
         assert_eq!(mode & 0o7777, 0o4755, "got {:o}", mode & 0o7777);
     }
 
+    // Unix only: NTFS has no extended attributes in this sense.
     #[test]
+    #[cfg(all(test, unix))]
     fn extended_attributes_reach_the_published_file() {
         let dest = TempDest::new("commitxattr");
         let sink = dest.sink();
