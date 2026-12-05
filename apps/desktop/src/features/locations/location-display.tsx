@@ -7,6 +7,7 @@ import {
   HardDrive,
   HardDriveDownload,
   KeyRound,
+  LockKeyhole,
 } from "lucide-react";
 
 import type { LocationSummary } from "@/schemas/app-bootstrap";
@@ -30,11 +31,13 @@ export function Reachability({
               icon: HardDriveDownload,
               className: "location-status--danger",
             }
-          : {
-              label: "Not reachable",
-              icon: type === "s3" ? CloudOff : KeyRound,
-              className: "location-status--warning",
-            };
+          : value === "needs_access"
+            ? { label: "Needs access", icon: LockKeyhole, className: "location-status--warning" }
+            : {
+                label: "Not reachable",
+                icon: type === "s3" ? CloudOff : KeyRound,
+                className: "location-status--warning",
+              };
   const Icon = state.icon;
 
   return (

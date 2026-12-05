@@ -81,13 +81,13 @@ silently denied at runtime, not a build error, so check both when adding a plugi
 fs plugin), so no `fs:scope` capability is required — the OS is the only gate.
 
 - **macOS**: the first read/write under a protected location (Desktop, Documents, Downloads, or a
-  removable volume) triggers the standard TCC permission prompt. **Known gap:** the app does not
-  yet create a macOS security-scoped bookmark when a Location is added, so persisted access can be
-  lost on relaunch depending on how the folder was granted — an "Access needed again" reachability
-  reason (as distinct from "Missing") has no backing implementation yet (checked: no
-  `reachability` enum variant for it in `apps/desktop/src/schemas/app-bootstrap.ts`, no
-  bookmark/`NSURL` code anywhere in the repo). Needs its own implementation pass before macOS can
-  show that reason.
+  removable volume) triggers the standard TCC permission prompt. The app is not sandboxed, so
+  macOS keeps that grant across relaunches and no security-scoped bookmark is needed. macOS can
+  still drop the grant (the user turns it off in System Settings, or a new unsigned build gets a
+  new code signature). When it does, the app lists the folder and gets "permission denied".
+  The Location then shows "Needs access" (`needs_access` in
+  `src/schemas/app-bootstrap.ts`), not "Folder not found", and tells the user where to allow
+  access again.
 - **Windows / Linux**: no OS-level re-grant step exists for local paths the current user account can
   already read/write; once added, a Location stays reachable across relaunches without a prompt.
 - **Linux WebKitGTK**: rendering (blank-window / resize-flicker issues) has not been verified in
