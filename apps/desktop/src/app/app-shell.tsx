@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
+  CircleDashed,
   Files,
   LayoutDashboard,
   MapPin,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Settings,
+  ShieldCheck,
+  TriangleAlert,
   Workflow,
 } from "lucide-react";
+import type { StatusTone } from "@/components/ui/status-badge";
 
 import { cn } from "@/lib/utils";
 import { NodhMark, NodhWordmark } from "@/components/nodh-mark";
@@ -113,6 +118,15 @@ export function AppShell() {
   );
 }
 
+/** A shape per state, so the sidebar status reads without relying on colour alone. */
+function SafetyIcon({ tone }: { tone: StatusTone }) {
+  const props = { size: 15, "aria-hidden": true, className: "safety-summary__icon" } as const;
+  if (tone === "safe") return <ShieldCheck {...props} />;
+  if (tone === "running") return <RefreshCw {...props} />;
+  if (tone === "failed" || tone === "needs-backup") return <TriangleAlert {...props} />;
+  return <CircleDashed {...props} />;
+}
+
 /** Sidebar footer that answers "am I safe?" from live Flow statuses on every screen. */
 function SafetyStatus() {
   const flows = useFlows();
@@ -121,11 +135,14 @@ function SafetyStatus() {
     : flows.isError
       ? { tone: "neutral" as const, label: "Status unavailable" }
       : { tone: "neutral" as const, label: "Checking…" };
-  const dotTone = summary.tone === "neutral" || summary.tone === "missing" ? "quiet" : summary.tone;
+  const markTone =
+    summary.tone === "neutral" || summary.tone === "missing" ? "quiet" : summary.tone;
 
   return (
     <NavLink className="safety-summary" to="/" aria-live="polite" title={summary.label}>
-      <span className={cn("status-dot", `status-dot--${dotTone}`)} aria-hidden="true" />
+      <span className={cn("safety-summary__mark", `safety-summary__mark--${markTone}`)}>
+        <SafetyIcon tone={summary.tone} />
+      </span>
       <span className="safety-summary__text">
         <strong>Safety status</strong>
         <small>{summary.label}</small>

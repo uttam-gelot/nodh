@@ -403,31 +403,30 @@ a {
   font-size: 11px;
 }
 
-.status-dot {
+/* The sidebar status mark: an icon in the state's colour. */
+.safety-summary__mark {
+  display: inline-grid;
   flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
+  place-items: center;
 }
 
-.status-dot--quiet {
+.safety-summary__mark--quiet {
   color: var(--muted-foreground);
 }
 
-.status-dot--running {
+.safety-summary__mark--running {
   color: var(--running);
 }
 
-.status-dot--safe {
+.safety-summary__mark--safe {
   color: var(--success);
 }
 
-.status-dot--needs-backup {
+.safety-summary__mark--needs-backup {
   color: var(--warning);
 }
 
-.status-dot--failed {
+.safety-summary__mark--failed {
   color: var(--danger);
 }
 
@@ -3673,7 +3672,7 @@ a {
   gap: 12px;
 }
 
-.verify-progress__header > span {
+.verify-progress__header > span:first-child {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
@@ -3964,7 +3963,7 @@ a {
   gap: 12px;
 }
 
-.restore-progress__header > span {
+.restore-progress__header > span:first-child {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
@@ -4367,7 +4366,7 @@ a {
   gap: 12px;
 }
 
-.prune-progress__header > span {
+.prune-progress__header > span:first-child {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
@@ -4811,7 +4810,7 @@ a {
   gap: 12px;
 }
 
-.delete-source-progress__header > span {
+.delete-source-progress__header > span:first-child {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
@@ -5068,7 +5067,7 @@ a {
   gap: 12px;
 }
 
-.reindex-progress__header > span {
+.reindex-progress__header > span:first-child {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
@@ -5698,19 +5697,12 @@ a {
   align-items: center;
   gap: var(--space-2);
   min-height: 24px;
-  padding: 0 8px;
+  padding: 0 10px;
   border: 1px solid currentColor;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
   line-height: 1;
-}
-
-.status-badge__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
 }
 
 .status-badge--safe {

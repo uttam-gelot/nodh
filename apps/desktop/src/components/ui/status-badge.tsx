@@ -13,7 +13,6 @@ type StatusBadgeProps = {
 export function StatusBadge({ tone, children, className }: StatusBadgeProps) {
   return (
     <span className={cn("status-badge", `status-badge--${tone}`, className)}>
-      <span className="status-badge__dot" aria-hidden="true" />
       <span>{children}</span>
     </span>
   );
