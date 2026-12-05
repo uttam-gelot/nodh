@@ -168,13 +168,13 @@ async function takeShot(baseUrl: string, shot: Shot, clip: boolean): Promise<voi
       await context.close();
       await page.video()?.saveAs(`${clipDir}${shot.name}.webm`);
       await page.video()?.delete();
-      console.log(`saved ${shot.name}.webm`);
+      process.stdout.write(`saved ${shot.name}.webm\n`);
       return;
     }
     const app = await page.screenshot();
     const framed = await frame(browser, baseUrl, app, dark);
     await writeFile(`${outDir}${shot.name}.png`, framed);
-    console.log(`saved ${shot.name}.png`);
+    process.stdout.write(`saved ${shot.name}.png\n`);
   } finally {
     await browser.close();
   }
