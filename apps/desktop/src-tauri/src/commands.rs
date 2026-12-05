@@ -751,16 +751,7 @@ impl BackupObserver {
 
         self.last_emit = Some(now);
         let percent = if progress.total_known {
-            if progress.bytes_known == 0 {
-                Some(100)
-            } else {
-                Some(
-                    ((progress.bytes_done.saturating_mul(100)) / progress.bytes_known)
-                        .min(100)
-                        .try_into()
-                        .unwrap_or(100),
-                )
-            }
+            Some(percent_of(progress.bytes_done, progress.bytes_known))
         } else {
             None
         };
@@ -888,16 +879,7 @@ impl VerifyObserver {
         }
 
         self.last_emit = Some(now);
-        let percent = if bytes_known == 0 {
-            Some(100)
-        } else {
-            Some(
-                ((bytes_done.saturating_mul(100)) / bytes_known)
-                    .min(100)
-                    .try_into()
-                    .unwrap_or(100),
-            )
-        };
+        let percent = Some(percent_of(bytes_done, bytes_known));
 
         let _ = self.app.emit(
             events::names::OPERATION_PROGRESS,
@@ -1041,16 +1023,7 @@ impl PruneObserver {
         }
 
         self.last_emit = Some(now);
-        let percent = if self.candidates == 0 {
-            Some(100)
-        } else {
-            Some(
-                ((self.pruned.saturating_mul(100)) / self.candidates)
-                    .min(100)
-                    .try_into()
-                    .unwrap_or(100),
-            )
-        };
+        let percent = Some(percent_of(self.pruned, self.candidates));
 
         let _ = self.app.emit(
             events::names::OPERATION_PROGRESS,
@@ -1165,16 +1138,7 @@ impl DeleteSourceObserver {
         }
 
         self.last_emit = Some(now);
-        let percent = if self.candidates == 0 {
-            Some(100)
-        } else {
-            Some(
-                ((self.deleted.saturating_mul(100)) / self.candidates)
-                    .min(100)
-                    .try_into()
-                    .unwrap_or(100),
-            )
-        };
+        let percent = Some(percent_of(self.deleted, self.candidates));
 
         let _ = self.app.emit(
             events::names::OPERATION_PROGRESS,
@@ -1386,16 +1350,7 @@ impl RestoreObserver {
         }
 
         self.last_emit = Some(now);
-        let percent = if self.candidates == 0 {
-            Some(100)
-        } else {
-            Some(
-                ((self.restored.saturating_mul(100)) / self.candidates)
-                    .min(100)
-                    .try_into()
-                    .unwrap_or(100),
-            )
-        };
+        let percent = Some(percent_of(self.restored, self.candidates));
 
         let _ = self.app.emit(
             events::names::OPERATION_PROGRESS,
@@ -5062,6 +5017,14 @@ pub fn add_s3_location(
     };
     let row = nodh_engine::locations::add(&connection, &request).map_err(map_location_error)?;
     summarize_location(&connection, row)
+}
+
+/// Whole-number percent of `done` over `total`, capped at 100. An empty total counts
+/// as finished, so a run with nothing to do shows 100 rather than nothing.
+fn percent_of(done: u64, total: u64) -> u8 {
+    done.saturating_mul(100)
+        .checked_div(total)
+        .map_or(100, |p| p.min(100).try_into().unwrap_or(100))
 }
 
 #[cfg(test)]

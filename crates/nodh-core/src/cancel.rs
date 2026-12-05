@@ -43,13 +43,23 @@ impl Cancel {
     /// Saturates at urgent, so a leaned-on Ctrl-C key does not wrap around to running.
     /// Safe to call from a signal handler.
     pub fn request(&self) {
-        // `fetch_update` rather than `fetch_add` for the saturation, and `Relaxed`
-        // because the only thing ordered against this is the flag itself.
-        self.level
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                Some(current.saturating_add(1).min(URGENT))
-            })
-            .ok();
+        // A compare-exchange loop rather than `fetch_add` for the saturation, and
+        // `Relaxed` because the only thing ordered against this is the flag itself.
+        // (`fetch_update` is deprecated on new toolchains, and its replacement
+        // `try_update` is newer than the MSRV.)
+        let mut current = self.level.load(Ordering::Relaxed);
+        loop {
+            let next = current.saturating_add(1).min(URGENT);
+            match self.level.compare_exchange_weak(
+                current,
+                next,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => break,
+                Err(actual) => current = actual,
+            }
+        }
     }
 
     /// Whether the run should stop once the current file is published.

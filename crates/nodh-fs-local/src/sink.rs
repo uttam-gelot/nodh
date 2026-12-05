@@ -41,8 +41,7 @@ const STAGE_SHARDS: u64 = 64;
 fn stage_seed() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_nanos() as u64)
 }
 
 /// Runs `op`, which creates an entry inside `dir`. When `dir` does not exist, creates
