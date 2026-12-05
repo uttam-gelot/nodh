@@ -21,6 +21,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# Rust is pinned to 1.94.1. Cargo 1.100 moved build scripts one folder deeper
+# (build/<pkg>/<hash>/out), and tauri-build 2.6.3 then copies the sidecar into
+# target/<profile>/build/, where `nodh` is a folder, and fails. Unpin when a Tauri
+# release fixes it.
 permissions:
   contents: read
 
@@ -53,7 +57,7 @@ jobs:
             echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.94.1
       - uses: Swatinem/rust-cache@v2
       - run: |
           sudo apt-get update
@@ -71,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.94.1
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
@@ -130,7 +134,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.94.1
       - uses: Swatinem/rust-cache@v2
       - uses: oven-sh/setup-bun@v2
         with:
@@ -172,7 +176,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.94.1
       - uses: Swatinem/rust-cache@v2
       - uses: oven-sh/setup-bun@v2
         with:
