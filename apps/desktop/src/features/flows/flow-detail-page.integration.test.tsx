@@ -622,6 +622,27 @@ describe("FlowDetailPage", () => {
     expect(within(dialog).getByRole("button", { name: "Verify Backup" })).toBeDisabled();
   });
 
+  it("shows Running as the latest backup while a backup is live", () => {
+    flows = [{ ...flow, last_run_status: "interrupted" }];
+    activeOperation = {
+      operation_id: "backup-flow-7",
+      flow_id: 7,
+      phase: "Copying",
+      files_done: 1,
+      files_known: 4,
+      bytes_done: 1024,
+      bytes_known: 4096,
+      total_known: true,
+      percent: 25,
+      current_path: null,
+    };
+    renderPage();
+
+    const section = screen.getByRole("region", { name: "Latest backup" });
+    expect(within(section).getByText("Running")).toBeTruthy();
+    expect(within(section).queryByText("Interrupted")).toBeNull();
+  });
+
   it("filters the Check Changes preview without hiding useful empty copy", async () => {
     const user = userEvent.setup();
     renderPage();
