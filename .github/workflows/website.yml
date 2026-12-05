@@ -1,0 +1,56 @@
+name: Website
+
+# Publishes apps/website/public to GitHub Pages. The site is static files, with no
+# build step: the job checks them, then uploads the folder as it is.
+#
+# One-time setup: Settings › Pages › Source: GitHub Actions. For a custom domain,
+# set it in Settings › Pages too (see apps/website/README.md).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/website/**
+      - .github/workflows/website.yml
+  pull_request:
+    paths:
+      - apps/website/**
+      - .github/workflows/website.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a deploy that is in progress: a half-finished deploy can leave
+# Pages on the old version. A newer run waits instead.
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node apps/website/check.mjs
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/website/public
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
