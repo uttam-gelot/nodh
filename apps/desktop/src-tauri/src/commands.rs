@@ -5044,7 +5044,7 @@ mod reachability_tests {
         assert_eq!(local_reachability(&path, "external_drive"), "missing_drive");
     }
 
-    #[cfg(unix)]
+    #[cfg(all(test, unix))]
     #[test]
     fn unreadable_folder_needs_access() {
         use std::os::unix::fs::PermissionsExt;
