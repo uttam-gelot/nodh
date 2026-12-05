@@ -792,8 +792,11 @@ function GridView({
             </span>
           ) : null}
           <span className="file-card__footer">
-            <span>
-              {kindLabels[entry.kind]} · {formatBytes(entry.size)}
+            {/* The icon already shows file or folder. Keep the word for screen readers
+                only, so the size and the state fit on one line in a narrow card. */}
+            <span className="file-card__size">
+              <span className="sr-only">{kindLabels[entry.kind]}, </span>
+              {formatBytes(entry.size)}
             </span>
             <StatusBadge tone={fileStateTone(entry.state)}>{stateLabels[entry.state]}</StatusBadge>
           </span>

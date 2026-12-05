@@ -7819,11 +7819,12 @@ textarea {
 
 .file-row__select {
   display: grid;
-  /* Name keeps its room. The Flow and kind column gives way first, so the size and
+  /* Name keeps most of the room. The Flow column grows with the row so a Flow name is
+     readable on a wide window, and gives way first on a narrow one, so the size and
      the state badge never get cut off when the inspector is open. */
   grid-template-columns:
-    minmax(140px, 1fr)
-    minmax(0, 172px)
+    minmax(140px, 3fr)
+    minmax(0, 2fr)
     var(--file-size-column)
     var(--file-state-column);
   min-width: 0;
@@ -7856,6 +7857,8 @@ textarea {
 
 .file-row__main > span:last-child {
   display: grid;
+  /* Take the whole column, not the width of the name, so the path has room. */
+  flex: 1 1 auto;
   min-width: 0;
   gap: var(--space-1);
 }
@@ -7905,6 +7908,11 @@ textarea {
   color: var(--muted-foreground);
   font-size: 12px;
   font-weight: 650;
+}
+
+/* The kind is one short word. The Flow name gives way, never the kind. */
+.file-row__kind {
+  flex: none;
 }
 
 .file-row__flow,
@@ -8023,6 +8031,15 @@ textarea {
 
 .file-card__badges {
   grid-column: 1 / -1;
+}
+
+.file-card__size {
+  white-space: nowrap;
+}
+
+.file-card__footer .status-badge {
+  flex: none;
+  white-space: nowrap;
 }
 
 .file-entry-badges,
