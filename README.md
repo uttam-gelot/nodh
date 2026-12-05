@@ -23,7 +23,7 @@ Free and open source. If nodh disappears, your backup is still a folder.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
-  <img alt="The nodh desktop app: the Dashboard shows backup totals, free space on each drive and the backups that run now" src="docs/screenshots/dashboard-light.png" width="860">
+  <img alt="The nodh desktop app: the Dashboard shows backup totals, free space on each drive and the next scheduled backup" src="docs/screenshots/dashboard-light.png" width="860">
 </picture>
 
 </div>
