@@ -7,14 +7,14 @@
   </picture>
 </h1>
 
-**Back up to any drive. Know which one has each file.**
+**Know what's backed up, and where.**
 
 Every copy is checked. Tag files, add notes, and search them with the drive unplugged,
 from the app, the terminal or your AI.
 
 Free and open source. If nodh disappears, your backup is still a folder.
 
-[Install](#install) · [Quick Start](#quick-start) · [Desktop app](#the-desktop-app) · [Command line](#the-command-line) · [AI tools](#use-with-ai-tools)
+[Website](https://nodh.dev) · [Install](#install) · [Quick Start](#quick-start) · [Desktop app](#the-desktop-app) · [Command line](#the-command-line) · [AI tools](#use-with-ai-tools)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: macOS | Linux | Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#requirements)
