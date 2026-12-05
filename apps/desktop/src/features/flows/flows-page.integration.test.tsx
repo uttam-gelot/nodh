@@ -119,6 +119,8 @@ describe("FlowsPage", () => {
     expect(tile).toHaveTextContent("Verified 25%");
     expect(tile).toHaveTextContent("On destination 5 KB");
     expect(tile).toHaveTextContent("Free when last seen 40 GB of 100 GB");
+    expect(tile).toHaveTextContent("Last run Never");
+    expect(tile).toHaveTextContent("Into folder Documents to Travel Drive");
   });
 
   it("requires acknowledgement before creating a Flow with an unavailable Location", async () => {

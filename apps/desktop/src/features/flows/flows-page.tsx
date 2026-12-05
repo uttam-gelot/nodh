@@ -102,7 +102,16 @@ function LocationPicker({
   );
 }
 
-function FlowEndpoint({ label, location }: { label: string; location: LocationSummary }) {
+function FlowEndpoint({
+  label,
+  location,
+  folder,
+}: {
+  label: string;
+  location: LocationSummary;
+  /** The Flow's own folder on the destination, under the Location's path. */
+  folder?: string;
+}) {
   return (
     <div className="flow-endpoint">
       <span className="flow-endpoint__label">{label}</span>
@@ -114,6 +123,17 @@ function FlowEndpoint({ label, location }: { label: string; location: LocationSu
         <em>{locationTypeLabel(location)}</em>
       </span>
       <PathText className="flow-endpoint__target" path={location.target} />
+      {folder !== undefined ? (
+        <span className="flow-endpoint__folder" title={folder || undefined}>
+          {folder ? (
+            <>
+              Into folder <strong>{folder}</strong>
+            </>
+          ) : (
+            "Into the whole Location"
+          )}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -123,7 +143,11 @@ function plural(count: number, singular: string) {
 }
 
 /** What the Flow has backed up, how much is checked, and room left where it writes. */
-function flowStats(numbers: FlowNumbers | null, drive: DriveSpace | undefined): CardStat[] {
+function flowStats(
+  flow: FlowSummary,
+  numbers: FlowNumbers | null,
+  drive: DriveSpace | undefined,
+): CardStat[] {
   const stats: CardStat[] = [
     {
       label: "Backed up",
@@ -147,6 +171,10 @@ function flowStats(numbers: FlowNumbers | null, drive: DriveSpace | undefined): 
       value: `${formatBytes(reading.free)} of ${formatBytes(reading.total)}`,
     });
   }
+  stats.push({
+    label: "Last run",
+    value: flow.last_run_at ? <RelativeTime value={flow.last_run_at} /> : "Never",
+  });
   return stats;
 }
 
@@ -174,21 +202,13 @@ function FlowTile({
       <span className="flow-tile__route">
         <FlowEndpoint label="Source" location={flow.source} />
         <ArrowRight className="flow-tile__arrow" size={18} aria-hidden="true" />
-        <FlowEndpoint label="Destination" location={flow.destination} />
+        <FlowEndpoint
+          label="Destination"
+          location={flow.destination}
+          folder={flow.destination_prefix}
+        />
       </span>
-      <CardStats stats={flowStats(numbers, drive)} />
-      <span className="flow-tile__footer">
-        <span>Destination folder: {flow.destination_prefix}</span>
-        <span>
-          {flow.last_run_at ? (
-            <>
-              Last run <RelativeTime value={flow.last_run_at} />
-            </>
-          ) : (
-            "No backup yet"
-          )}
-        </span>
-      </span>
+      <CardStats className="flow-tile__stats" stats={flowStats(flow, numbers, drive)} />
     </Link>
   );
 }

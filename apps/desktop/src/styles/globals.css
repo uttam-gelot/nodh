@@ -2043,8 +2043,7 @@ a {
 }
 
 .flow-tile__header,
-.flow-tile__title,
-.flow-tile__footer {
+.flow-tile__title {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -2084,7 +2083,12 @@ a {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 12px;
-  align-items: center;
+  /* Both ends take the taller one's height, so the folder line never skews the pair. */
+  align-items: stretch;
+}
+
+.flow-tile__arrow {
+  align-self: center;
 }
 
 .flow-tile__arrow,
@@ -2094,6 +2098,7 @@ a {
 
 .flow-endpoint {
   display: grid;
+  align-content: start;
   min-width: 0;
   gap: var(--space-2);
   padding: 12px;
@@ -2148,16 +2153,6 @@ a {
   color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.4;
-}
-
-.flow-tile__footer {
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
-  color: var(--muted-foreground);
-  font-size: 12px;
 }
 
 .flow-dialog {
@@ -5446,6 +5441,28 @@ a {
   gap: 1px;
   padding: 0 var(--space-4);
   border-left: 1px solid var(--border);
+}
+
+/* On a Flow card the numbers span the card, evenly, under one rule. */
+.flow-tile__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.flow-endpoint__folder {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-endpoint__folder strong {
+  color: var(--foreground);
+  font-weight: 600;
 }
 
 .card-stats__item:first-child {
