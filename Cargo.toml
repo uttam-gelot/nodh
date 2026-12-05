@@ -8,7 +8,7 @@ edition = "2024"
 rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/uttam-gelot/nodh"
-homepage = "https://nodh.uttamgelot.com"
+homepage = "https://nodh.dev"
 
 # Clippy is configured once here and inherited by every crate via `[lints] workspace = true`.
 # `unwrap`/`expect`/`panic` are denied because this tool has a `--delete-source` flag:

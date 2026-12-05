@@ -73,7 +73,7 @@ cat >"$launcher/package.json" <<JSON
   "version": "$version",
   "description": "Backups as plain files, with every copy checked",
   "license": "MIT",
-  "homepage": "$repo",
+  "homepage": "https://nodh.dev",
   "repository": { "type": "git", "url": "git+$repo.git" },
   "keywords": ["backup", "sync", "cli", "mcp"],
   "bin": { "nodh": "bin/nodh.js" },

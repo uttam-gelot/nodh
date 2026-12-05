@@ -7,7 +7,7 @@ cask "nodh-app" do
   url "https://github.com/uttam-gelot/nodh/releases/download/v#{version}/Nodh-universal.dmg"
   name "Nodh"
   desc "Backups as plain files, with every copy checked"
-  homepage "https://github.com/uttam-gelot/nodh"
+  homepage "https://nodh.dev"
 
   app "Nodh.app"
 
