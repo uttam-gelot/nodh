@@ -1,6 +1,6 @@
 //! Creating, listing and removing flows.
 
-use nodh_core::flow::validate_pair;
+use nodh_core::flow::{validate_pair, validate_prefix_free};
 use nodh_core::name::validate as validate_name;
 use nodh_core::{Flow, Location, LocationManifest, NodhError, Result, ScanCfg, time};
 use nodh_index::store::{flows, locations};
@@ -82,7 +82,7 @@ pub fn add(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     };
     validate_name(&name)?;
 
-    let dest_prefix = req.prefix.clone().unwrap_or_else(|| PathBuf::from(&name));
+    let dest_prefix = resolve_prefix(conn, req, &name, dst.id, &dst.location)?;
 
     let flow = Flow {
         uuid: uuid::Uuid::new_v4().to_string(),
@@ -112,6 +112,31 @@ pub fn add(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     })
 }
 
+/// The folder under the destination's `data/` that a new flow will own.
+///
+/// The flow name when no prefix was given. Refuses a folder another flow on the same
+/// destination already writes to, or one nested with it, because each flow prunes
+/// what it did not copy (see [`validate_prefix_free`]).
+fn resolve_prefix(
+    conn: &Connection,
+    req: &AddRequest,
+    name: &str,
+    dst_id: i64,
+    dst: &Location,
+) -> Result<PathBuf> {
+    let prefix = req.prefix.clone().unwrap_or_else(|| PathBuf::from(name));
+    let prefix = nodh_core::flow::normalize_prefix(&prefix)?;
+    let others = flows::list_by_dst(conn, dst_id)?;
+    validate_prefix_free(
+        &prefix,
+        others
+            .iter()
+            .map(|row| (row.flow.name.as_str(), row.flow.dest_prefix.as_path())),
+        dst.caps.case_sensitive,
+    )?;
+    Ok(prefix)
+}
+
 /// What [`add`] would create, without writing to the catalog or the destination.
 ///
 /// Backs `--dry-run`. Every check `add` performs runs here too, so a dry run that
@@ -135,7 +160,7 @@ pub fn preview(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     };
     validate_name(&name)?;
 
-    let dest_prefix = req.prefix.clone().unwrap_or_else(|| PathBuf::from(&name));
+    let dest_prefix = resolve_prefix(conn, req, &name, dst.id, &dst.location)?;
 
     Ok(FlowDetail {
         flow: Flow {
@@ -542,5 +567,48 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, NodhError::Validation { .. }), "{err:?}");
+    }
+
+    fn with_prefix(from: &str, to: &str, name: &str, prefix: &str) -> AddRequest {
+        AddRequest {
+            prefix: Some(PathBuf::from(prefix)),
+            ..req(from, to, Some(name))
+        }
+    }
+
+    #[test]
+    fn two_sources_cannot_share_one_destination_folder() {
+        let (conn, dir) = seeded("shared");
+        crate::locations::add(&conn, &request(&dir.sub("music"), Some("music"))).unwrap();
+        add(&conn, &with_prefix("docs", "hdd", "a", "shared")).unwrap();
+
+        let err = add(&conn, &with_prefix("music", "hdd", "b", "shared")).unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'a'"), "{err}");
+        let err = preview(&conn, &with_prefix("music", "hdd", "b", "shared")).unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'a'"), "{err}");
+    }
+
+    #[test]
+    fn a_folder_inside_another_flows_folder_is_refused() {
+        let (conn, _dir) = seeded("nested");
+        add(&conn, &with_prefix("docs", "hdd", "outer", "a")).unwrap();
+        let err = add(&conn, &with_prefix("docs", "hdd", "inner", "a/b")).unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'outer'"), "{err}");
+    }
+
+    #[test]
+    fn the_whole_data_folder_needs_the_destination_to_itself() {
+        let (conn, _dir) = seeded("root");
+        add(&conn, &with_prefix("docs", "hdd", "root", "")).unwrap();
+        let err = add(&conn, &req("docs", "hdd", Some("other"))).unwrap_err();
+        assert!(err.to_string().contains("whole data folder"), "{err}");
+    }
+
+    #[test]
+    fn a_prefix_that_leaves_the_data_folder_is_refused() {
+        let (conn, _dir) = seeded("escape");
+        let err = add(&conn, &with_prefix("docs", "hdd", "up", "../up")).unwrap_err();
+        assert!(err.to_string().contains("relative folder"), "{err}");
+        assert!(flows::list(&conn).unwrap().is_empty());
     }
 }
