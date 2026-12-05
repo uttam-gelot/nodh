@@ -977,13 +977,6 @@ a {
   background: var(--warning);
 }
 
-.drive-meter__text {
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-align: left;
-}
-
 .catalog-charts {
   display: grid;
   gap: var(--space-5);
@@ -1989,10 +1982,31 @@ a {
     background var(--motion-fast) ease;
 }
 
-/* The drive meter closes the card, at the bottom, when the card has one. */
-.location-tile > .drive-meter,
-.location-tile > .drive-meter__text {
+/* Every card closes with the same strip, at the bottom, so a row of cards lines up:
+   a rule, or the drive's used-space bar, then one row of numbers. */
+.location-tile__footer {
+  display: grid;
+  gap: var(--space-3);
   margin-top: auto;
+}
+
+.location-tile__rule {
+  height: 1px;
+  background: var(--border);
+}
+
+/* Bar drawn as the rule: thinner than a meter, the same width as the card's content. */
+.drive-meter--rule .drive-meter__track {
+  height: 3px;
+}
+
+.location-grid--list .location-tile__footer {
+  display: contents;
+}
+
+.location-grid--list .location-tile__rule,
+.location-grid--list .drive-meter--rule {
+  display: none;
 }
 
 .location-tile:hover {

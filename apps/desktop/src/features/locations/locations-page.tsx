@@ -29,7 +29,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormField } from "@/components/ui/form-field";
 import { ViewSwitcher, type ViewOption } from "@/components/ui/view-switcher";
 import { useCheckedName } from "@/features/naming/use-checked-name";
-import { DriveSpaceMeter } from "@/features/locations/drive-space-row";
+import { DriveSpaceBar } from "@/features/locations/drive-space-row";
+import { driveReading, type DriveReading } from "@/features/locations/drive-space";
 import { LocationDetailsDialog } from "@/features/locations/location-details-dialog";
 import {
   LocationIcon,
@@ -65,22 +66,38 @@ function plural(count: number, singular: string) {
   return `${count.toLocaleString()} ${count === 1 ? singular : `${singular}s`}`;
 }
 
-/** What the Flows move through this Location: backed up from it, and kept on it. */
-function locationStats(numbers: LocationNumbers | null): CardStat[] {
-  if (!numbers) return [];
+/**
+ * What the Flows move through this Location: backed up from it, kept on it, and the
+ * room left on an external drive. An unused Location says so, so every card ends in
+ * the same strip and the grid stays even.
+ */
+function locationStats(
+  numbers: LocationNumbers | null,
+  reading: DriveReading | null,
+  drive: DriveSpace | undefined,
+): CardStat[] {
   const stats: CardStat[] = [];
-  if (numbers.source.flows > 0) {
+  if (numbers && numbers.source.flows > 0) {
     stats.push({
       label: "Backed up from here",
       value: `${plural(numbers.source.protected.files, "file")} · ${formatBytes(numbers.source.protected.bytes)}`,
     });
   }
-  if (numbers.destination.flows > 0) {
+  if (numbers && numbers.destination.flows > 0) {
     stats.push({
       label: "Backups here",
       value: `${formatBytes(numbers.destination.storedBytes)} · ${plural(numbers.destination.flows, "Flow")}`,
     });
   }
+  if (reading) {
+    stats.push({
+      label: reading.live ? "Free on drive" : "Free when last seen",
+      value: `${reading.almostFull ? "Almost full · " : ""}${formatBytes(reading.free)} of ${formatBytes(reading.total)}`,
+    });
+  } else if (drive) {
+    stats.push({ label: "Free on drive", value: "Not measured yet" });
+  }
+  if (numbers && stats.length === 0) stats.push({ label: "Flows", value: "Not in a Flow yet" });
   return stats;
 }
 
@@ -99,6 +116,7 @@ function LocationTile({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const reading = drive ? driveReading(drive) : null;
   return (
     <button
       type="button"
@@ -118,10 +136,12 @@ function LocationTile({
       <PathText className="location-tile__target" path={location.target} />
       <span className="location-tile__meta">
         <Reachability value={location.reachability} type={location.location_type} />
-        <span>{location.in_use ? "Used by a Flow" : "Available"}</span>
       </span>
-      <CardStats stats={locationStats(numbers)} />
-      {drive ? <DriveSpaceMeter drive={drive} /> : null}
+      <span className="location-tile__footer">
+        {/* On a drive, the used space draws the rule above the numbers. */}
+        {reading ? <DriveSpaceBar reading={reading} /> : <span className="location-tile__rule" />}
+        <CardStats stats={locationStats(numbers, reading, drive)} />
+      </span>
     </button>
   );
 }

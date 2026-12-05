@@ -70,26 +70,20 @@ export function DriveSpaceRow({
 }
 
 /**
- * The short form for a Location card: a thin bar of used space and one line of text.
- * No legend and no links, because the card itself is a button.
+ * Used space as a bare 3px bar, drawn as the rule above a Location card's numbers. The
+ * numbers beside it say the same in text, so the bar is decoration for screen readers.
  */
-export function DriveSpaceMeter({ drive }: { drive: DriveSpace }) {
-  const reading = driveReading(drive);
-  if (!reading) return <span className="drive-meter__text">Space not measured yet</span>;
+export function DriveSpaceBar({ reading }: { reading: DriveReading }) {
   const used = reading.total > 0 ? ((reading.total - reading.free) / reading.total) * 100 : 0;
-
   return (
     <span
-      className="drive-meter"
+      className="drive-meter drive-meter--rule"
       data-state={reading.live ? "live" : "saved"}
       data-almost-full={reading.almostFull ? "" : undefined}
+      aria-hidden="true"
     >
-      <span className="drive-meter__track" aria-hidden="true">
+      <span className="drive-meter__track">
         <span className="drive-meter__fill" style={{ "--used": `${used}%` } as CSSProperties} />
-      </span>
-      <span className="drive-meter__text">
-        {reading.almostFull ? "Almost full · " : null}
-        <ReadingText reading={reading} />
       </span>
     </span>
   );

@@ -243,8 +243,8 @@ describe("LocationsPage", () => {
     renderPage();
 
     const drive = screen.getByRole("button", { name: /Documents/ });
-    expect(drive).toHaveTextContent(/400 GB free of 1,?000 GB when last connected/);
-    expect(screen.getByRole("button", { name: /Archive/ })).not.toHaveTextContent("free of");
+    expect(drive).toHaveTextContent(/Free when last seen 400 GB of 1,?000 GB/);
+    expect(screen.getByRole("button", { name: /Archive/ })).not.toHaveTextContent("Free");
   });
 
   it("enables Forget Location once it is not referenced by any Flow", async () => {
