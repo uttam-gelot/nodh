@@ -454,6 +454,7 @@ describe("DashboardPage", () => {
       "Photos archive60 GBDocs10 GB",
     );
     expect(within(drives).getAllByRole("article")).toHaveLength(2);
+    expect(within(archive).getByRole("link", { name: /Docs/ })).toHaveAttribute("href", "/flows/2");
     const drawer = within(drives).getByRole("article", { name: "Drawer SSD" });
     expect(drawer).toHaveTextContent("Not connected");
     expect(drawer).toHaveTextContent("Not connected yet");

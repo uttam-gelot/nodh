@@ -36,8 +36,8 @@ export function driveReading(drive: DriveSpace): DriveReading | null {
 
 /**
  * C2: the drive split into nodh's copies by Flow, everything else on it, and free space.
- * Flows with the most data get a name. The rest fold into one part, so the bar never
- * needs a fifth shade.
+ * Flows with the most data get a name and link to their Flow. The rest fold into one
+ * part, so the bar never needs a fifth shade.
  */
 export function driveSegments(
   drive: DriveSpace,
@@ -56,6 +56,7 @@ export function driveSegments(
     value: flow.bytes,
     color: FLOW_SHADES[index] ?? FLOW_SHADES[FLOW_SHADES.length - 1]!,
     detail: formatBytes(flow.bytes),
+    to: `/flows/${flow.flow_id}`,
   }));
   if (folded > 0) {
     segments.push({
