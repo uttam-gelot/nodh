@@ -41,10 +41,9 @@ fn service_text(job: &ScheduleJob) -> String {
         quote(&job.exe.to_string_lossy())
     );
     if let Some(dir) = &job.index_dir {
-        text.push_str(&format!(
-            "Environment={}\n",
-            quote(&format!("NODH_INDEX_DIR={}", dir.to_string_lossy()))
-        ));
+        text.push_str("Environment=");
+        text.push_str(&quote(&format!("NODH_INDEX_DIR={}", dir.to_string_lossy())));
+        text.push('\n');
     }
     text
 }

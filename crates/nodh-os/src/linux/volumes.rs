@@ -115,10 +115,8 @@ pub fn is_internal(path: &Path) -> Option<bool> {
     let mount = mount_of(path)?;
     let (major, minor) = block_device(&mount)?;
     let disk = sysfs_disk(major, minor)?;
-    if read_flag(&disk.join("removable")) == Some(true) || on_usb(&disk) {
-        return Some(false);
-    }
-    Some(true)
+    let external = read_flag(&disk.join("removable")) == Some(true) || on_usb(&disk);
+    Some(!external)
 }
 
 /// Whether a resolved `/sys/devices/...` path runs through a USB controller.
