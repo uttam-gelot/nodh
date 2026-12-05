@@ -1,4 +1,4 @@
-//! Query modules — one per table.
+//! Query modules — one per table, plus `stats` for totals across tables.
 //!
 //! Callers outside this crate use these functions. They do not see `rusqlite` types
 //! and they never hold a SQL string.
@@ -15,6 +15,7 @@ pub mod meta;
 pub mod notes;
 pub mod runs;
 pub mod settings;
+pub mod stats;
 pub mod tags;
 
 pub use batch::Batch;

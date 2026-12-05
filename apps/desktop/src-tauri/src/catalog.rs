@@ -167,8 +167,12 @@ mod tests {
         let mut conn = nodh_index::open(&path).unwrap();
         nodh_index::migrate(&mut conn).unwrap();
         // Roll the file back to the schema before the newest migration.
-        conn.execute_batch("ALTER TABLE files DROP COLUMN win_attrs")
-            .unwrap();
+        conn.execute_batch(
+            "ALTER TABLE locations DROP COLUMN space_total;
+             ALTER TABLE locations DROP COLUMN space_free;
+             ALTER TABLE locations DROP COLUMN space_seen_at;",
+        )
+        .unwrap();
         conn.pragma_update(None, "user_version", latest_version() - 1)
             .unwrap();
         drop(conn);
@@ -177,7 +181,8 @@ mod tests {
 
         let conn = nodh_index::open(&path).unwrap();
         assert_eq!(user_version(&conn).unwrap(), latest_version());
-        conn.prepare("SELECT win_attrs FROM files").unwrap();
+        conn.prepare("SELECT space_total, space_free, space_seen_at FROM locations")
+            .unwrap();
     }
 
     #[test]

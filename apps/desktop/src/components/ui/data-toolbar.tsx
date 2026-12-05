@@ -5,7 +5,11 @@ import { IconButton } from "@/components/ui/icon-button";
 
 type DataToolbarProps = {
   label: string;
-  search?: InputHTMLAttributes<HTMLInputElement> & { label: string };
+  /** The search field. `data-*` attributes pass through to the input. */
+  search?: InputHTMLAttributes<HTMLInputElement> & {
+    label: string;
+    [data: `data-${string}`]: string | undefined;
+  };
   filterCount?: number;
   onFilterClick?: () => void;
   filterMenu?: ReactNode;

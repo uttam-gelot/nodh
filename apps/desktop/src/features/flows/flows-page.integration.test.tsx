@@ -52,6 +52,39 @@ vi.mock("@/app/queries", () => ({
   }),
   useLocations: () => ({ data: [source, destination], isPending: false, isError: false }),
   useAddFlow: () => ({ isPending: false, isError: false, reset: vi.fn(), mutate: vi.fn() }),
+  useCatalogStats: () => ({
+    data: {
+      flows: [
+        {
+          flow_id: 7,
+          verified: { files: 1, bytes: 1024 },
+          copied: { files: 3, bytes: 3072 },
+          pending: { files: 0, bytes: 0 },
+          failed: { files: 0, bytes: 0 },
+          deleted_from_source: { files: 1, bytes: 1024 },
+        },
+      ],
+      categories: [],
+      last_verified_at: null,
+    },
+    isPending: false,
+  }),
+  useDriveSpace: () => ({
+    data: [
+      {
+        key: "/Volumes/Travel Drive",
+        name: "Travel Drive",
+        location_ids: [2],
+        connected: false,
+        total: 100 * 1024 ** 3,
+        free: 40 * 1024 ** 3,
+        measured_at: "2026-08-20T10:00:00Z",
+        flows: [],
+      },
+    ],
+    isPending: false,
+    isSuccess: true,
+  }),
 }));
 
 afterEach(() => cleanup());
@@ -76,6 +109,18 @@ describe("FlowsPage", () => {
     expect(screen.getByText("Source")).toBeTruthy();
     expect(screen.getByText("Destination")).toBeTruthy();
     expect(screen.getByText("Drive not connected")).toBeTruthy();
+  });
+
+  it("shows what each Flow backed up, how much is verified and room on its drive", () => {
+    renderPage();
+
+    const tile = screen.getByRole("link", { name: /Documents to Travel Drive/ });
+    expect(tile).toHaveTextContent("Backed up 4 files · 4 KB");
+    expect(tile).toHaveTextContent("Verified 25%");
+    expect(tile).toHaveTextContent("On destination 5 KB");
+    expect(tile).toHaveTextContent("Free when last seen 40 GB of 100 GB");
+    expect(tile).toHaveTextContent("Last run Never");
+    expect(tile).toHaveTextContent("Into folder Documents to Travel Drive");
   });
 
   it("requires acknowledgement before creating a Flow with an unavailable Location", async () => {

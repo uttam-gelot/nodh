@@ -22,13 +22,23 @@ type BackupOperationState = {
   clearResult: (flowId: number) => void;
 };
 
+/**
+ * The phase of the last progress event of every operation. Tauri delivers events apart
+ * from command results, so this event can arrive after the result. It must end the live
+ * state, not start it again.
+ */
+const FINISHED_PHASE = "Complete";
+
 export const useBackupOperationStore = create<BackupOperationState>((set) => ({
   activeByFlow: {},
   resultByFlow: {},
   errorByFlow: {},
   setProgress: (progress) =>
     set((state) => ({
-      activeByFlow: { ...state.activeByFlow, [progress.flow_id]: progress },
+      activeByFlow: {
+        ...state.activeByFlow,
+        [progress.flow_id]: progress.phase === FINISHED_PHASE ? undefined : progress,
+      },
       errorByFlow: { ...state.errorByFlow, [progress.flow_id]: undefined },
     })),
   setResult: (result) =>
@@ -86,6 +96,26 @@ export function useBackupOperation(flowId: number) {
       clearResult: () => clearResult(flowId),
     }),
     [active, clearResult, error, flowId, result],
+  );
+}
+
+/**
+ * The Flows with a backup in progress shown as running. The catalog keeps the last
+ * finished run's status until the new run ends, so without this a running Flow would
+ * still read "Interrupted" or "Failed" on the Dashboard.
+ */
+export function useFlowsWithLiveRuns<T extends { id: number; last_run_status: string | null }>(
+  flows: T[],
+): T[] {
+  const activeByFlow = useBackupOperationStore((state) => state.activeByFlow);
+  return useMemo(
+    () =>
+      flows.map((flow) =>
+        activeByFlow[flow.id] && flow.last_run_status !== "running"
+          ? { ...flow, last_run_status: "running" }
+          : flow,
+      ),
+    [activeByFlow, flows],
   );
 }
 

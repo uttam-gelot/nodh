@@ -45,3 +45,24 @@ export function trashName(): TrashName {
     ? { label: "Recycle Bin", inSentence: "the Recycle Bin" }
     : { label: "Trash", inSentence: "Trash" };
 }
+
+/** The search shortcut as this OS writes it: "⌘K" on macOS, "Ctrl+K" elsewhere. */
+export function searchShortcutLabel(): string {
+  return current === "macos" ? "⌘K" : "Ctrl+K";
+}
+
+/** The search shortcut for `aria-keyshortcuts`: "Meta+K" on macOS, "Control+K" elsewhere. */
+export function searchShortcutAria(): string {
+  return current === "macos" ? "Meta+K" : "Control+K";
+}
+
+/**
+ * Whether a key press is the search shortcut: Command-K on macOS, Control-K elsewhere.
+ * Shift and Option/Alt must be up, so other shortcuts on K stay free.
+ */
+export function isSearchShortcut(
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+): boolean {
+  if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey) return false;
+  return current === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}

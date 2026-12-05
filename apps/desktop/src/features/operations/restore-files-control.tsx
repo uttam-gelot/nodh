@@ -1,6 +1,7 @@
+import { PathText } from "@/components/ui/path-text";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useId, useState } from "react";
-import { CheckCircle2, FolderOpen, RotateCcw, Square, TriangleAlert } from "lucide-react";
+import { CheckCircle2, FolderOpen, RotateCcw, TriangleAlert } from "lucide-react";
 
 import { useBackupOperation, useRestoreOperation } from "@/app/backup-operations";
 import { useRequestStopOperation, useRunRestore } from "@/app/queries";
@@ -80,14 +81,18 @@ function RestoreResultPanel({
         </div>
       </dl>
 
-      <p className="restore-result__target">{result.target_path}</p>
+      <p className="restore-result__target">
+        <PathText path={result.target_path} />
+      </p>
 
       {result.failed_paths.length > 0 ? (
         <div className="restore-result__issues">
           <strong>Items needing attention</strong>
           <ul>
             {result.failed_paths.slice(0, 8).map((path, index) => (
-              <li key={`${path}-${index}`}>{path || "Restore target"}</li>
+              <li key={`${path}-${index}`}>
+                <PathText path={path || "Restore target"} />
+              </li>
             ))}
           </ul>
         </div>
@@ -291,7 +296,7 @@ export function RestoreFilesControl({
               onClick={stopRestore}
               disabled={requestStop.isPending}
             >
-              <Square size={15} aria-hidden="true" /> Stop after current file
+              Stop after current file
             </Button>
           ) : (
             <DisabledHint id={runDisabledHintId} reason={runDisabledReason}>

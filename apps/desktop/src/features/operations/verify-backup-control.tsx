@@ -1,5 +1,6 @@
+import { PathText } from "@/components/ui/path-text";
 import { useId, useState } from "react";
-import { CheckCircle2, RefreshCw, ShieldCheck, Square, TriangleAlert } from "lucide-react";
+import { CheckCircle2, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
 
 import { useBackupOperation, useVerifyOperation } from "@/app/backup-operations";
 import { useRequestStopOperation, useRunVerify } from "@/app/queries";
@@ -91,7 +92,7 @@ function VerifyResultPanel({
           <ul>
             {result.failed_paths.slice(0, 8).map((issue, index) => (
               <li key={`${issue.kind}-${issue.path}-${index}`}>
-                <span>{issue.path || "Destination"}</span>
+                <PathText path={issue.path || "Destination"} />
                 <small>{issue.reason}</small>
               </li>
             ))}
@@ -244,7 +245,7 @@ export function VerifyBackupControl({ flow, open, onOpenChange }: VerifyBackupCo
                 onClick={stopVerify}
                 disabled={requestStop.isPending}
               >
-                <Square size={15} aria-hidden="true" /> Stop after current file
+                Stop after current file
               </Button>
             ) : (
               <DisabledHint id={runDisabledHintId} reason={runDisabledReason}>

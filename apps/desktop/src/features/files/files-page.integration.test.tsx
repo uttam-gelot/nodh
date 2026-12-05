@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FilesPage } from "@/features/files/files-page";
+import { byFullText } from "../../../test/full-text";
 
 const fixtures = vi.hoisted(() => {
   const source = {
@@ -168,9 +169,9 @@ afterEach(() => {
   openFile.mockClear();
 });
 
-function renderPage() {
+function renderPage(url = "/files") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <FilesPage />
     </MemoryRouter>,
   );
@@ -188,6 +189,26 @@ describe("FilesPage", () => {
     expect(screen.getAllByText("Photo Archive on Travel Drive")).toHaveLength(3);
     expect(screen.getByText("report.pdf")).toBeTruthy();
     expect(fixtures.browseInput).toMatchObject({ limit: 500, sort: "path", descending: false });
+  });
+
+  it("starts with the state filter from the URL, so the Dashboard can link to it", () => {
+    renderPage("/files?state=failed&view=list");
+
+    expect(fixtures.browseInput).toMatchObject({ states: ["failed"] });
+    expect(screen.getByRole("button", { name: /List/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens a file from quick search: its Flow, its name and the file selected", () => {
+    renderPage("/files?flow=7&query=2026&file=101&view=list");
+
+    expect(fixtures.browseInput).toMatchObject({ flow_id: 7, query: "2026" });
+    expect(screen.getByRole("heading", { name: "2026" })).toBeTruthy();
+  });
+
+  it("ignores a state in the URL that Browse does not know", () => {
+    renderPage("/files?state=nonsense");
+
+    expect(fixtures.browseInput).toMatchObject({ states: [] });
   });
 
   it("updates the browse query from search and flow scope", async () => {
@@ -278,7 +299,7 @@ describe("FilesPage", () => {
     await user.click(screen.getByRole("button", { name: /report.pdf/ }));
 
     expect(screen.getByRole("heading", { name: "report.pdf" })).toBeTruthy();
-    expect(screen.getAllByText("2026/report.pdf")).toHaveLength(2);
+    expect(screen.getAllByText(byFullText("2026/report.pdf"))).toHaveLength(2);
     expect(screen.getByRole("link", { name: /Open Flow Restore/ })).toHaveAttribute(
       "href",
       "/flows/7?restore=1",

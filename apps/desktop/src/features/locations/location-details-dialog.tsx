@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useId, useState } from "react";
 import { Pencil, RefreshCw, X } from "lucide-react";
 
@@ -188,7 +189,9 @@ function OverviewTab({
         </div>
         <div>
           <dt>{location.location_type === "s3" ? "Bucket" : "Path"}</dt>
-          <dd className="location-details__target">{location.target}</dd>
+          <dd className="location-details__target">
+            <PathText path={location.target} />
+          </dd>
         </div>
         <div>
           <dt>Used by</dt>

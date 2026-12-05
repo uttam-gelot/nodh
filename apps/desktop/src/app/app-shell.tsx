@@ -1,21 +1,30 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
+  CircleDashed,
   Files,
   LayoutDashboard,
   MapPin,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Settings,
+  ShieldCheck,
+  TriangleAlert,
   Workflow,
 } from "lucide-react";
+import type { StatusTone } from "@/components/ui/status-badge";
 
 import { cn } from "@/lib/utils";
 import { NodhMark, NodhWordmark } from "@/components/nodh-mark";
 import { DeleteSourceOfferHost } from "@/app/delete-source-offer-host";
 import { LifecycleController } from "@/app/lifecycle-controller";
+import { useFlowsWithLiveRuns } from "@/app/backup-operations";
+import type { FlowSummary } from "@/schemas/app-bootstrap";
 import { useFlows, useStaleRunSweep } from "@/app/queries";
 import { summarizeSafety } from "@/features/flows/flow-status";
+import { QuickSearch } from "@/features/search/quick-search";
+import { searchShortcutAria, searchShortcutLabel } from "@/lib/platform";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 export const navigationItems = [
@@ -72,10 +81,16 @@ export function AppShell() {
                 to={to}
                 end={end}
                 title={collapsed ? label : undefined}
+                aria-keyshortcuts={to === "/files" ? searchShortcutAria() : undefined}
                 className={({ isActive }) => cn("nav-item", isActive && "nav-item--active")}
               >
                 <Icon className="nav-item__icon" strokeWidth={1.9} aria-hidden="true" />
                 <span className="nav-item__label">{label}</span>
+                {to === "/files" ? (
+                  <kbd className="kbd nav-item__shortcut" aria-hidden="true">
+                    {searchShortcutLabel()}
+                  </kbd>
+                ) : null}
               </NavLink>
             ))}
           </nav>
@@ -98,25 +113,42 @@ export function AppShell() {
           <Outlet />
         </div>
       </div>
+      <QuickSearch />
       <LifecycleController />
       <DeleteSourceOfferHost />
     </>
   );
 }
 
+/** Stable empty list, so the live-run overlay does not recompute on every render. */
+const NO_FLOWS: FlowSummary[] = [];
+
+/** A shape per state, so the sidebar status reads without relying on colour alone. */
+function SafetyIcon({ tone }: { tone: StatusTone }) {
+  const props = { size: 15, "aria-hidden": true, className: "safety-summary__icon" } as const;
+  if (tone === "safe") return <ShieldCheck {...props} />;
+  if (tone === "running") return <RefreshCw {...props} />;
+  if (tone === "failed" || tone === "needs-backup") return <TriangleAlert {...props} />;
+  return <CircleDashed {...props} />;
+}
+
 /** Sidebar footer that answers "am I safe?" from live Flow statuses on every screen. */
 function SafetyStatus() {
   const flows = useFlows();
+  const liveFlows = useFlowsWithLiveRuns(flows.data ?? NO_FLOWS);
   const summary = flows.data
-    ? summarizeSafety(flows.data)
+    ? summarizeSafety(liveFlows)
     : flows.isError
       ? { tone: "neutral" as const, label: "Status unavailable" }
       : { tone: "neutral" as const, label: "Checking…" };
-  const dotTone = summary.tone === "neutral" || summary.tone === "missing" ? "quiet" : summary.tone;
+  const markTone =
+    summary.tone === "neutral" || summary.tone === "missing" ? "quiet" : summary.tone;
 
   return (
     <NavLink className="safety-summary" to="/" aria-live="polite" title={summary.label}>
-      <span className={cn("status-dot", `status-dot--${dotTone}`)} aria-hidden="true" />
+      <span className={cn("safety-summary__mark", `safety-summary__mark--${markTone}`)}>
+        <SafetyIcon tone={summary.tone} />
+      </span>
       <span className="safety-summary__text">
         <strong>Safety status</strong>
         <small>{summary.label}</small>

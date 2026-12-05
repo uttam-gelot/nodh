@@ -5,26 +5,27 @@ use crate::{
         AdvancedBackupOverrides, AdvancedBackupSettings, AdvancedSettingValue, AppBootstrap,
         AutoBackupFlowResult, AutoBackupPreview, AutoBackupResult, AutoBackupSkip,
         AutoBackupTarget, BackupRunResult, BackupScheduleSettings, BrowseFileEntry,
-        BrowseFilesRequest, BrowseFilesResult, CheckChangesEntry, CheckChangesGroup,
-        CheckChangesPreview, CheckChangesRequest, CheckNameRequest, DeleteSourceCandidate,
-        DeleteSourceDaysSettings, DeleteSourcePreview, DeleteSourceRunResult, FileNoteRequest,
-        FileTagRequest, FlowRunSummary, FlowSummary, ForgetFlowRequest,
-        GetAdvancedBackupSettingsRequest, GetDeleteSourceDaysSettingsRequest,
-        GetLocationAdvancedBackupOverridesRequest, GetLocationDeleteSourceDaysRequest,
-        GetLocationPruneDaysRequest, GetLocationStopBehaviorRequest, GetPruneDaysSettingsRequest,
+        BrowseFilesRequest, BrowseFilesResult, CatalogStatsSummary, CheckChangesEntry,
+        CheckChangesGroup, CheckChangesPreview, CheckChangesRequest, CheckNameRequest,
+        DeleteSourceCandidate, DeleteSourceDaysSettings, DeleteSourcePreview,
+        DeleteSourceRunResult, DriveFlowUsage, DriveSpaceSummary, FileNoteRequest, FileTagRequest,
+        FlowRunSummary, FlowSummary, ForgetFlowRequest, GetAdvancedBackupSettingsRequest,
+        GetDeleteSourceDaysSettingsRequest, GetLocationAdvancedBackupOverridesRequest,
+        GetLocationDeleteSourceDaysRequest, GetLocationPruneDaysRequest,
+        GetLocationStopBehaviorRequest, GetPruneDaysSettingsRequest,
         GetSkippedGlobalExcludesRequest, GetStopBehaviorSettingsRequest, GlobalBackupSchedule,
-        KeptFile, LifecycleState, ListFlowRunsRequest, LocationIdRequest, LocationSummary,
-        OpenFileOutcome, OperationOutcome, PreviewDeleteSourceRequest, PreviewPruneRequest,
-        PreviewReindexRequest, PruneCandidate, PruneDaysSettings, PrunePreview, PruneRunResult,
-        ReindexPreview, ReindexRunResult, RestoreRunResult, RevealFileRequest, RunBackupRequest,
-        RunDeleteSourceRequest, RunPruneRequest, RunReindexRequest, RunRestoreRequest,
-        RunVerifyRequest, ScheduleConditions, SetAdvancedBackupSettingRequest,
-        SetBackupScheduleRequest, SetDeleteSourceDaysRequest, SetGlobalExcludesRequest,
-        SetPruneDaysRequest, SetSkippedGlobalExcludesRequest, SetStopBehaviorRequest,
-        SetVerifyAllDaysRequest, StopBehaviorSettings, StopOperationRequest,
-        UnsetAdvancedBackupSettingRequest, UnsetDeleteSourceDaysRequest, UnsetPruneDaysRequest,
-        UnsetStopBehaviorRequest, UpdateFlowRequest, UpdateLocationRequest, VerifyAllSettings,
-        VerifyIssue, VerifyRunResult,
+        KeptFile, LifecycleState, ListFlowRunsRequest, ListRecentRunsRequest, LocationIdRequest,
+        LocationSummary, OpenFileOutcome, OperationOutcome, PreviewDeleteSourceRequest,
+        PreviewPruneRequest, PreviewReindexRequest, PruneCandidate, PruneDaysSettings,
+        PrunePreview, PruneRunResult, ReindexPreview, ReindexRunResult, RestoreRunResult,
+        RevealFileRequest, RunBackupRequest, RunDeleteSourceRequest, RunPruneRequest,
+        RunReindexRequest, RunRestoreRequest, RunVerifyRequest, ScheduleConditions,
+        SetAdvancedBackupSettingRequest, SetBackupScheduleRequest, SetDeleteSourceDaysRequest,
+        SetGlobalExcludesRequest, SetPruneDaysRequest, SetSkippedGlobalExcludesRequest,
+        SetStopBehaviorRequest, SetVerifyAllDaysRequest, StopBehaviorSettings,
+        StopOperationRequest, UnsetAdvancedBackupSettingRequest, UnsetDeleteSourceDaysRequest,
+        UnsetPruneDaysRequest, UnsetStopBehaviorRequest, UpdateFlowRequest, UpdateLocationRequest,
+        VerifyAllSettings, VerifyIssue, VerifyRunResult,
     },
     errors::AppError,
     events, lifecycle,
@@ -50,6 +51,9 @@ use tauri::Emitter;
 
 const AUTO_BACKUP_OPERATION_ID: &str = "auto-backup";
 const FLOW_RUN_HISTORY_LIMIT: i64 = 50;
+/// The most operations the Dashboard activity reads: hourly backups of 3 Flows for a month.
+const RECENT_RUNS_MAX: i64 = 3_000;
+const RECENT_RUNS_MAX_DAYS: u32 = 366;
 const BROWSE_FILES_DEFAULT_LIMIT: i64 = 500;
 const BROWSE_FILES_MAX_LIMIT: i64 = 2_000;
 const BROWSE_FILES_SEARCH_SCAN_LIMIT: i64 = 5_000;
@@ -4303,6 +4307,9 @@ pub fn probe_location(input: LocationIdRequest) -> Result<LocationSummary, AppEr
         .map_err(map_location_error)?;
     let row = nodh_engine::locations::reprobe(&connection, &row.location.name)
         .map_err(map_location_error)?;
+    if Current::is_volume_path(&row.location.path) {
+        measure_and_save_space(&connection, row.id, &row.location.path)?;
+    }
     summarize_location(&connection, row)
 }
 
@@ -4408,6 +4415,190 @@ pub fn list_flow_runs(
         .into_iter()
         .map(flow_run_summary)
         .collect()
+}
+
+/// Returns the operations of every Flow from the last `days` days, newest first, for
+/// the Dashboard activity chart and recent list.
+#[tauri::command]
+pub fn list_recent_runs(
+    _state: tauri::State<'_, AppState>,
+    input: ListRecentRunsRequest,
+) -> Result<Vec<FlowRunSummary>, AppError> {
+    let path = catalog::catalog_path();
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let days = u64::from(input.days.min(RECENT_RUNS_MAX_DAYS));
+    let since =
+        nodh_core::time::format_rfc3339(nodh_core::time::now_secs().saturating_sub(days * 86_400));
+    let connection = catalog_connection()?;
+    nodh_index::store::runs::across_flows(
+        &connection,
+        &since,
+        i64::from(input.min_count),
+        RECENT_RUNS_MAX,
+    )
+    .map_err(|error| AppError::failed("nodh could not read the backup history.", &error))?
+    .into_iter()
+    .map(flow_run_summary)
+    .collect()
+}
+
+/// Returns file totals across the whole catalog for the Dashboard.
+///
+/// The totals take one pass over every file, so they are cached until a run starts or
+/// finishes or a Flow is added or removed. Async, so the pass does not block the UI.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+pub fn get_catalog_stats(
+    state: tauri::State<'_, AppState>,
+) -> Result<CatalogStatsSummary, AppError> {
+    let path = catalog::catalog_path();
+    if !path.exists() {
+        return Ok(nodh_engine::stats::CatalogStats::default().into());
+    }
+    let connection = catalog_connection()?;
+    Ok(cached_catalog_stats(&state, &connection)?.into())
+}
+
+/// The catalog stats, from the cache when no run or Flow changed them since.
+fn cached_catalog_stats(
+    state: &AppState,
+    connection: &nodh_index::Connection,
+) -> Result<nodh_engine::stats::CatalogStats, AppError> {
+    let read_failed = |error: nodh_core::NodhError| {
+        AppError::failed("nodh could not read the backup totals.", &error)
+    };
+    let marker = nodh_engine::stats::change_marker(connection).map_err(read_failed)?;
+    if let Some(cached) = state.cached_catalog_stats(&marker) {
+        return Ok(cached);
+    }
+    let totals = nodh_engine::stats::catalog_stats(connection).map_err(read_failed)?;
+    state.cache_catalog_stats(marker, totals.clone());
+    Ok(totals)
+}
+
+/// Measures a connected drive and saves the reading, so it can be shown while the drive
+/// is unplugged. Returns `None` when the drive is not connected or cannot be measured.
+fn measure_and_save_space(
+    connection: &nodh_index::Connection,
+    location_id: i64,
+    path: &Path,
+) -> Result<Option<nodh_index::store::locations::SavedSpace>, AppError> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let Some(space) = Current::disk_space(path) else {
+        return Ok(None);
+    };
+    let measured_at = nodh_core::time::now_rfc3339();
+    nodh_index::store::locations::record_space(
+        connection,
+        location_id,
+        space.capacity,
+        space.free,
+        &measured_at,
+    )
+    .map_err(|error| AppError::failed("nodh could not save the drive space.", &error))?;
+    Ok(Some(nodh_index::store::locations::SavedSpace {
+        total: space.capacity,
+        free: space.free,
+        seen_at: measured_at,
+    }))
+}
+
+/// Returns size and free space of every external drive Location, sources included.
+///
+/// A connected drive is measured now and the reading saved. An unplugged one shows its
+/// last saved reading. S3 has no fixed size and a folder on the computer's own disk is
+/// the computer's disk, so neither is listed.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+pub fn get_drive_space(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<DriveSpaceSummary>, AppError> {
+    let path = catalog::catalog_path();
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let connection = catalog_connection()?;
+    let locations = nodh_index::store::locations::list(&connection)
+        .map_err(|error| AppError::failed("nodh could not read saved locations.", &error))?;
+    let flows = nodh_engine::flows::list(&connection).map_err(map_location_error)?;
+    let totals = cached_catalog_stats(&state, &connection)?;
+    let kept_bytes = |flow_id: i64| {
+        totals
+            .flows
+            .iter()
+            .find(|flow| flow.flow_id == flow_id)
+            .map_or(0, |flow| {
+                flow.verified.bytes + flow.copied.bytes + flow.deleted_from_source.bytes
+            })
+    };
+
+    // Two Locations can be folders on one drive. They share one reading and one bar.
+    let mut drives: Vec<DriveSpaceSummary> = Vec::new();
+    for row in locations {
+        let location = &row.location;
+        if location.kind != nodh_core::LocationKind::Local {
+            continue;
+        }
+        let Some(root) = Current::volume_root(&location.path) else {
+            continue;
+        };
+        let live = measure_and_save_space(&connection, row.id, &location.path)?;
+        let space =
+            match live {
+                Some(space) => Some(space),
+                None => nodh_index::store::locations::saved_space(&connection, row.id).map_err(
+                    |error| AppError::failed("nodh could not read the saved drive space.", &error),
+                )?,
+            };
+        let usage = flows
+            .iter()
+            .filter(|detail| detail.flow.dst_id == row.id)
+            .map(|detail| DriveFlowUsage {
+                flow_id: detail.id,
+                bytes: kept_bytes(detail.id),
+            });
+
+        let key = root.to_string_lossy().into_owned();
+        let index = drives
+            .iter()
+            .position(|drive| drive.key == key)
+            .unwrap_or_else(|| {
+                drives.push(DriveSpaceSummary {
+                    name: root
+                        .file_name()
+                        .map_or_else(|| key.clone(), |name| name.to_string_lossy().into_owned()),
+                    key,
+                    location_ids: Vec::new(),
+                    connected: false,
+                    total: None,
+                    free: None,
+                    measured_at: None,
+                    flows: Vec::new(),
+                });
+                drives.len() - 1
+            });
+        let drive = &mut drives[index];
+        drive.location_ids.push(row.id);
+        drive.connected |= location.path.exists();
+        drive.flows.extend(usage);
+        // The newest reading wins, and a live one is the newest. RFC 3339 UTC strings
+        // sort by time.
+        if let Some(space) = space
+            && drive
+                .measured_at
+                .as_ref()
+                .is_none_or(|seen| space.seen_at > *seen)
+        {
+            drive.total = Some(space.total);
+            drive.free = Some(space.free);
+            drive.measured_at = Some(space.seen_at);
+        }
+    }
+    Ok(drives)
 }
 
 /// Returns a capped read-only view of backed-up files for the Files route.

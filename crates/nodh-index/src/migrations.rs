@@ -50,6 +50,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0010_files_win_attrs",
         include_str!("../migrations/0010_files_win_attrs.sql"),
     ),
+    (
+        "0011_location_disk_space",
+        include_str!("../migrations/0011_location_disk_space.sql"),
+    ),
 ];
 
 /// The schema version this binary expects after a full migration.

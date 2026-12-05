@@ -34,6 +34,14 @@ pub fn is_volume_path(path: &Path) -> bool {
     path.starts_with(VOLUMES_DIR)
 }
 
+/// `/Volumes/<name>`: every volume mounts one level under `/Volumes`.
+pub fn volume_root(path: &Path) -> Option<PathBuf> {
+    if !is_volume_path(path) {
+        return None;
+    }
+    crate::common::leading_components(path, 3)
+}
+
 /// `open -R`: opens a Finder window with `path` selected.
 pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
     crate::unix::status_ok("open", Command::new("open").arg("-R").arg(path).status()?)
@@ -102,5 +110,18 @@ mod tests {
         assert!(is_volume_path(Path::new("/Volumes/HDD/backups")));
         assert!(!is_volume_path(Path::new("/Users/test/Documents")));
         assert!(!is_volume_path(Path::new("/VolumesX/HDD")));
+    }
+
+    #[test]
+    fn two_folders_on_one_volume_share_its_root() {
+        assert_eq!(
+            volume_root(Path::new("/Volumes/HDD/photos")),
+            Some(PathBuf::from("/Volumes/HDD"))
+        );
+        assert_eq!(
+            volume_root(Path::new("/Volumes/HDD/work/a")),
+            volume_root(Path::new("/Volumes/HDD"))
+        );
+        assert_eq!(volume_root(Path::new("/Users/test")), None);
     }
 }

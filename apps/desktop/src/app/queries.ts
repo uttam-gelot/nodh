@@ -36,6 +36,9 @@ import {
   getStopBehaviorSettings,
   initializeCatalog,
   listFlowRuns,
+  listRecentRuns,
+  getCatalogStats,
+  getDriveSpace,
   reclaimStaleRuns,
   listFlows,
   checkFlowName,
@@ -94,8 +97,8 @@ import {
 } from "@/app/backup-operations";
 import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
-import type { PrunePreview } from "@/schemas/backup-operation";
-import type { ScheduleConditions } from "@/schemas/backup-schedule";
+import type { PrunePreview, VerifyAllSettings } from "@/schemas/backup-operation";
+import type { BackupScheduleSettings, ScheduleConditions } from "@/schemas/backup-schedule";
 
 export function useAppBootstrap() {
   return useQuery({
@@ -258,6 +261,42 @@ export function useStaleRunSweep() {
   });
 }
 
+/**
+ * Operations of every Flow for the Dashboard. The key sits under "flows", so every
+ * operation that refreshes the Flows also refreshes this.
+ */
+export function useRecentRuns(days: number, minCount: number) {
+  return useQuery({
+    queryKey: ["flows", "recent-runs", days, minCount],
+    queryFn: () => listRecentRuns(days, minCount),
+    staleTime: 10_000,
+    retry: false,
+  });
+}
+
+/**
+ * File totals for the Dashboard. Under "flows", so a finished operation refreshes them.
+ * The native side caches the totals until a run or a Flow changes, so a refetch is cheap.
+ */
+export function useCatalogStats() {
+  return useQuery({
+    queryKey: ["flows", "catalog-stats"],
+    queryFn: getCatalogStats,
+    staleTime: 10_000,
+    retry: false,
+  });
+}
+
+/** Keyed under "flows", so every run or Flow change measures the drives again. */
+export function useDriveSpace() {
+  return useQuery({
+    queryKey: ["flows", "drive-space"],
+    queryFn: getDriveSpace,
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
 export function useFlowRuns(flowId: number, enabled = true) {
   return useQuery({
     queryKey: ["flows", flowId, "runs"],
@@ -268,10 +307,11 @@ export function useFlowRuns(flowId: number, enabled = true) {
   });
 }
 
-export function useBrowseFiles(input: BrowseFilesInput) {
+export function useBrowseFiles(input: BrowseFilesInput, enabled = true) {
   return useQuery({
     queryKey: ["files", "browse", input],
     queryFn: () => browseFiles(input),
+    enabled,
     staleTime: 10_000,
     retry: false,
   });
@@ -1044,6 +1084,37 @@ export function useVerifyAllSettings(flowId: number) {
     queryFn: () => getVerifyAllSettings(flowId),
     staleTime: 10_000,
   });
+}
+
+/**
+ * The full-verify schedule of each Flow, in the order of `flows`. Shares the cache with
+ * {@link useVerifyAllSettings}. An entry is undefined while it loads or when it fails.
+ */
+export function useVerifyAllSettingsList(flows: FlowSummary[]): (VerifyAllSettings | undefined)[] {
+  const results = useQueries({
+    queries: flows.map((flow) => ({
+      queryKey: ["flows", flow.id, "verify-all-days"],
+      queryFn: () => getVerifyAllSettings(flow.id),
+      staleTime: 10_000,
+    })),
+  });
+  return results.map((result) => result.data);
+}
+
+/**
+ * The backup schedule of each Flow, in the order of `flows`. Uses the same cache as
+ * {@link useBackupScheduleSettings}, so the Dashboard and Flow Settings never disagree.
+ * An entry is undefined while it loads or when it cannot be read.
+ */
+export function useBackupSchedules(flows: FlowSummary[]): (BackupScheduleSettings | undefined)[] {
+  const results = useQueries({
+    queries: flows.map((flow) => ({
+      queryKey: ["flows", flow.id, "backup-schedule"],
+      queryFn: () => getBackupScheduleSettings(flow.id),
+      staleTime: 10_000,
+    })),
+  });
+  return results.map((result) => result.data);
 }
 
 /** Mirrors {@link invalidateAllPruneDaysQueries}: a global edit can move every Flow. */

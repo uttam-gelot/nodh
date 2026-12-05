@@ -7,9 +7,24 @@ use std::sync::{Mutex, MutexGuard};
 #[derive(Default)]
 pub struct AppState {
     operations: Mutex<OperationRegistry>,
+    catalog_stats: Mutex<Option<(String, nodh_engine::stats::CatalogStats)>>,
 }
 
 impl AppState {
+    /// The cached catalog stats, if they were computed when the catalog's change marker
+    /// was `marker`. A different marker means a run or a Flow changed them.
+    pub fn cached_catalog_stats(&self, marker: &str) -> Option<nodh_engine::stats::CatalogStats> {
+        lock(&self.catalog_stats)
+            .as_ref()
+            .filter(|(cached, _)| cached == marker)
+            .map(|(_, stats)| stats.clone())
+    }
+
+    /// Keeps `stats` until the catalog's change marker moves from `marker`.
+    pub fn cache_catalog_stats(&self, marker: String, stats: nodh_engine::stats::CatalogStats) {
+        *lock(&self.catalog_stats) = Some((marker, stats));
+    }
+
     /// Starts tracking an operation so lifecycle controls can protect it.
     pub fn start_operation(&self, operation_id: impl Into<String>) {
         lock(&self.operations).active.insert(operation_id.into());

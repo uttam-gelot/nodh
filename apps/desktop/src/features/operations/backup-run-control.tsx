@@ -1,5 +1,6 @@
+import { PathText } from "@/components/ui/path-text";
 import { useId, useState } from "react";
-import { CheckCircle2, OctagonAlert, Play, Square, TriangleAlert, Wrench } from "lucide-react";
+import { CheckCircle2, OctagonAlert, Play, TriangleAlert, Wrench } from "lucide-react";
 
 import { useBackupOperation } from "@/app/backup-operations";
 import { useRequestStopOperation, useRunBackup } from "@/app/queries";
@@ -175,7 +176,9 @@ function BackupResultPanel({
               <strong>Failed paths</strong>
               <ul>
                 {result.failed_paths.slice(0, 6).map((path) => (
-                  <li key={path}>{path}</li>
+                  <li key={path}>
+                    <PathText path={path} />
+                  </li>
                 ))}
               </ul>
             </div>
@@ -225,7 +228,7 @@ export function BackupRunControl({
           onClick={stopBackup}
           disabled={requestStop.isPending}
         >
-          <Square size={15} aria-hidden="true" /> Stop after current file
+          Stop after current file
         </Button>
       ) : (
         <DisabledHint id={runDisabledHintId} reason={runDisabledReason}>

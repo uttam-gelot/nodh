@@ -174,6 +174,15 @@ pub struct ListFlowRunsRequest {
     pub flow_id: i64,
 }
 
+/// Request payload for the Dashboard's activity across every Flow.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+pub struct ListRecentRunsRequest {
+    /// How many days back to read every operation. Capped at 366.
+    pub days: u32,
+    /// The latest operations to return even when they are older than `days`.
+    pub min_count: u32,
+}
+
 /// Request payload for browsing backed-up files.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct BrowseFilesRequest {
@@ -990,4 +999,103 @@ impl CatalogState {
             }),
         }
     }
+}
+
+/// A file count and a byte total.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct StatTotal {
+    pub files: i64,
+    pub bytes: i64,
+}
+
+impl From<nodh_engine::stats::Total> for StatTotal {
+    fn from(total: nodh_engine::stats::Total) -> Self {
+        Self {
+            files: total.files,
+            bytes: total.bytes,
+        }
+    }
+}
+
+/// The files of one Flow, split by state.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct FlowFileStats {
+    pub flow_id: i64,
+    pub verified: StatTotal,
+    pub copied: StatTotal,
+    pub pending: StatTotal,
+    pub failed: StatTotal,
+    pub deleted_from_source: StatTotal,
+}
+
+/// Protected files of one category, such as photos.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct CategoryStats {
+    pub category: &'static str,
+    pub files: i64,
+    pub bytes: i64,
+}
+
+/// Totals across the whole catalog, for the Dashboard.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct CatalogStatsSummary {
+    pub flows: Vec<FlowFileStats>,
+    pub categories: Vec<CategoryStats>,
+    pub last_verified_at: Option<String>,
+}
+
+impl From<nodh_engine::stats::CatalogStats> for CatalogStatsSummary {
+    fn from(stats: nodh_engine::stats::CatalogStats) -> Self {
+        Self {
+            flows: stats
+                .flows
+                .into_iter()
+                .map(|flow| FlowFileStats {
+                    flow_id: flow.flow_id,
+                    verified: flow.verified.into(),
+                    copied: flow.copied.into(),
+                    pending: flow.pending.into(),
+                    failed: flow.failed.into(),
+                    deleted_from_source: flow.deleted_from_source.into(),
+                })
+                .collect(),
+            categories: stats
+                .categories
+                .into_iter()
+                .map(|(category, total)| CategoryStats {
+                    category: category.as_str(),
+                    files: total.files,
+                    bytes: total.bytes,
+                })
+                .collect(),
+            last_verified_at: stats.last_verified_at,
+        }
+    }
+}
+
+/// The part of a drive one Flow's backup copies use.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DriveFlowUsage {
+    pub flow_id: i64,
+    pub bytes: i64,
+}
+
+/// One external drive: its size and free space, live when it is connected and the last
+/// saved reading when it is not. Every Location on the drive counts once here.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DriveSpaceSummary {
+    /// The drive's mount point, such as `/Volumes/HDD`. Unique in the list.
+    pub key: String,
+    /// The volume name: the last part of `key`.
+    pub name: String,
+    /// The Locations that are folders on this drive.
+    pub location_ids: Vec<i64>,
+    pub connected: bool,
+    /// Bytes. `None` when the drive was never measured.
+    pub total: Option<u64>,
+    pub free: Option<u64>,
+    /// When `total` and `free` were measured, RFC 3339.
+    pub measured_at: Option<String>,
+    /// Backup copies of each Flow that writes to this drive, through any of its Locations.
+    pub flows: Vec<DriveFlowUsage>,
 }

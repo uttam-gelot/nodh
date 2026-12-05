@@ -1,5 +1,6 @@
+import { PathText } from "@/components/ui/path-text";
 import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   ChevronsDownUp,
   ChevronsUpDown,
@@ -57,8 +58,19 @@ import { SkeletonList } from "@/components/ui/skeleton";
 
 type BrowseView = "tree" | "list" | "grid";
 type FileSortKey = "name" | "path" | "kind" | "size" | "modified" | "state";
-type FileFilter =
-  "verified" | "deleted_from_source" | "failed" | "in_progress" | "metadata_offloaded";
+const FILE_FILTERS = [
+  "verified",
+  "deleted_from_source",
+  "failed",
+  "in_progress",
+  "metadata_offloaded",
+] as const;
+type FileFilter = (typeof FILE_FILTERS)[number];
+
+/** A state filter from the URL (`?state=failed`), so other pages can link to it. */
+function filtersFromUrl(value: string | null): FileFilter[] {
+  return FILE_FILTERS.find((filter) => filter === value) ? [value as FileFilter] : [];
+}
 
 const emptyFileEntries: BrowseFileEntry[] = [];
 
@@ -713,7 +725,9 @@ function ListView({
             </span>
             <span>
               <strong>{entry.name || entry.path}</strong>
-              <small>{entry.path}</small>
+              <small>
+                <PathText path={entry.path} />
+              </small>
             </span>
           </span>
           {showFlow ? (
@@ -767,7 +781,9 @@ function GridView({
           </span>
           <span className="file-card__text">
             <strong title={entry.name || entry.path}>{entry.name || entry.path}</strong>
-            <small title={entry.path}>{entry.path}</small>
+            <small>
+              <PathText path={entry.path} />
+            </small>
           </span>
           {(entry.tags?.length ?? 0) > 0 || entry.note ? (
             <span className="file-card__badges">
@@ -776,8 +792,11 @@ function GridView({
             </span>
           ) : null}
           <span className="file-card__footer">
-            <span>
-              {kindLabels[entry.kind]} · {formatBytes(entry.size)}
+            {/* The icon already shows file or folder. Keep the word for screen readers
+                only, so the size and the state fit on one line in a narrow card. */}
+            <span className="file-card__size">
+              <span className="sr-only">{kindLabels[entry.kind]}, </span>
+              {formatBytes(entry.size)}
             </span>
             <StatusBadge tone={fileStateTone(entry.state)}>{stateLabels[entry.state]}</StatusBadge>
           </span>
@@ -1101,7 +1120,9 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
       ? (searchParams.get("view") as BrowseView)
       : "tree",
   );
-  const [filters, setFilters] = useState<FileFilter[]>([]);
+  const [filters, setFilters] = useState<FileFilter[]>(() =>
+    filtersFromUrl(searchParams.get("state")),
+  );
   const [kinds, setKinds] = useState<EntryKind[]>([]);
   const [tagQuery, setTagQuery] = useState(searchParams.get("tag") ?? "");
   const [noteQuery, setNoteQuery] = useState(searchParams.get("note") ?? "");
@@ -1111,7 +1132,9 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
   const [sortKey, setSortKey] = useState<FileSortKey>("path");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [expandedFolderKeys, setExpandedFolderKeys] = useState<Set<string>>(new Set());
-  const [selectedId, setSelectedId] = useState<number | undefined>();
+  const [selectedId, setSelectedId] = useState<number | undefined>(
+    () => Number(searchParams.get("file")) || undefined,
+  );
   const [openNotice, setOpenNotice] = useState<
     { tone: "info" | "error"; text: string } | undefined
   >();
@@ -1535,6 +1558,7 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
 }
 
 export function FilesPage() {
+  const location = useLocation();
   return (
     <main className="page file-browser-page" id="main-content">
       <PageHeader
@@ -1542,7 +1566,9 @@ export function FilesPage() {
         title="Browse"
         description="Search and inspect backed-up paths across every Flow."
       />
-      <FileBrowserSurface />
+      {/* Quick search can open Browse again with new words while it is on screen. A new
+          key per navigation starts the surface fresh from the URL. */}
+      <FileBrowserSurface key={location.key} />
     </main>
   );
 }

@@ -10,6 +10,7 @@ import type { BackupProgress, CheckChangesPreview } from "@/schemas/backup-opera
 import type { BrowseFilesInput } from "@/app/api";
 import type { FlowRunSummary } from "@/schemas/flow-runs";
 import { settingRow } from "../../../test/fixtures/setting-row";
+import { byFullText } from "../../../test/full-text";
 
 const source = {
   id: 1,
@@ -469,8 +470,8 @@ describe("FlowDetailPage", () => {
     renderPage();
 
     expect(screen.getByRole("heading", { name: "source to destination" })).toBeTruthy();
-    expect(screen.getByText("/Users/me/Source")).toBeTruthy();
-    expect(screen.getByText("/Users/me/Destination")).toBeTruthy();
+    expect(screen.getByText(byFullText("/Users/me/Source"))).toBeTruthy();
+    expect(screen.getByText(byFullText("/Users/me/Destination"))).toBeTruthy();
     expect(screen.getAllByText("Last backup complete").length).toBeGreaterThan(0);
     const [runButton] = screen.getAllByRole("button", { name: /Run Backup/ });
     expect(runButton).toBeEnabled();
@@ -571,10 +572,10 @@ describe("FlowDetailPage", () => {
     expect(screen.getByRole("heading", { name: "Check Changes" })).toBeTruthy();
     expect(screen.getByText(/Read-only preview/)).toBeTruthy();
     // The tree starts with folders closed, like Browse.
-    expect(screen.queryByText("Photos/new.jpg")).toBeNull();
+    expect(screen.queryByText(byFullText("Photos/new.jpg"))).toBeNull();
     await user.click(screen.getByRole("button", { name: "Expand all" }));
-    expect(screen.getByText("Photos/new.jpg")).toBeTruthy();
-    expect(screen.getByText("Old/archive.zip")).toBeTruthy();
+    expect(screen.getByText(byFullText("Photos/new.jpg"))).toBeTruthy();
+    expect(screen.getByText(byFullText("Old/archive.zip"))).toBeTruthy();
   });
 
   it("opens Verify Backup from the grouped action menu", async () => {
@@ -629,13 +630,13 @@ describe("FlowDetailPage", () => {
     const search = screen.getByRole("searchbox", { name: "Search preview paths" });
     await user.type(search, "new.jpg");
     // A search opens every folder, so the match shows without expanding by hand.
-    expect(screen.getByText("Photos/new.jpg")).toBeTruthy();
-    expect(screen.queryByText("Old/archive.zip")).toBeNull();
+    expect(screen.getByText(byFullText("Photos/new.jpg"))).toBeTruthy();
+    expect(screen.queryByText(byFullText("Old/archive.zip"))).toBeNull();
 
     await user.clear(search);
     await user.type(search, "missing");
     expect(screen.getByText(/No previewed paths match/)).toBeTruthy();
-    expect(screen.queryByText("Photos/new.jpg")).toBeNull();
+    expect(screen.queryByText(byFullText("Photos/new.jpg"))).toBeNull();
   });
 
   it("shows the backed-up file browser in the Files tab for the current Flow", async () => {
