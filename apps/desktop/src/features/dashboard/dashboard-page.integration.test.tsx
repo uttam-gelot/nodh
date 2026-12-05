@@ -267,19 +267,18 @@ describe("DashboardPage", () => {
 
     renderPage();
 
+    // One card says it: the verdict, then each problem once, with its fix.
     const hero = screen.getByRole("region", { name: "2 Flows need attention" });
-    expect(hero).toHaveTextContent(
-      "Drive backup: Destination Travel drive is not connected. Connect it to back up.",
-    );
-    expect(within(hero).getByRole("link", { name: "Review Location" })).toHaveAttribute(
-      "href",
-      "/locations",
-    );
-
-    const list = screen.getByRole("region", { name: /Needs attention/ });
+    const list = within(hero).getByRole("list", { name: "Needs attention" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent("Drive backup");
+    expect(rows[0]).toHaveTextContent(
+      "Drive backupDestination Travel drive is not connected. Connect it to back up.",
+    );
+    expect(
+      within(rows[0]!).getByRole("link", { name: "Review Location: Drive backup" }),
+    ).toHaveAttribute("href", "/locations");
+    expect(screen.getAllByText(/Travel drive is not connected/)).toHaveLength(1);
     expect(rows[1]).toHaveTextContent("Work docs");
     expect(within(rows[1]!).getByRole("link", { name: "Open Flow: Work docs" })).toHaveAttribute(
       "href",
@@ -316,7 +315,7 @@ describe("DashboardPage", () => {
     expect(hero).toHaveTextContent("2 Flows.");
     expect(hero).toHaveTextContent("Next backup: Docs,");
     expect(within(hero).queryByRole("link")).toBeNull();
-    expect(screen.queryByRole("region", { name: /Needs attention/ })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Needs attention" })).toBeNull();
   });
 
   it("shows recent operations of every Flow, each linking to its Runs tab", () => {
@@ -503,7 +502,7 @@ describe("DashboardPage", () => {
 
     renderPage();
 
-    const list = screen.getByRole("region", { name: /Needs attention/ });
+    const list = screen.getByRole("list", { name: "Needs attention" });
     expect(list).toHaveTextContent("Cleanup ready");
     expect(list).toHaveTextContent("12 deleted files older than 45 days · 2 MB recoverable");
     expect(within(list).getByRole("link", { name: "Review: Archive backup" })).toHaveAttribute(

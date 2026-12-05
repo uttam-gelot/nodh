@@ -5,7 +5,7 @@ import { PageHeader } from "@/app/page-shell";
 import { useAppBootstrap, useCatalogState, useFlows, useInitializeCatalog } from "@/app/queries";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { ActivitySection } from "@/features/dashboard/activity-section";
-import { AttentionList } from "@/features/dashboard/attention-list";
+import { useAttentionItems } from "@/features/dashboard/attention-list";
 import { CatalogCharts } from "@/features/dashboard/catalog-charts";
 import { DrivesSection } from "@/features/dashboard/drives-section";
 import { DashboardEmptyState } from "@/features/dashboard/dashboard-empty-state";
@@ -43,13 +43,13 @@ function DashboardNormalState({
   flows: FlowSummary[];
   setupGuide: ReactNode;
 }) {
+  const attention = useAttentionItems(flows);
   return (
     <>
       {setupGuide}
-      <StatusHero flows={flows} />
+      <StatusHero flows={flows} items={attention} />
       <AutoBackupControl variant="banner" />
       <RunningPanel flows={flows} />
-      <AttentionList flows={flows} />
       <StatTiles flows={flows} />
       <CatalogCharts />
       <DrivesSection flows={flows} />

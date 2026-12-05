@@ -558,16 +558,15 @@ a {
   padding-top: 24px;
 }
 
-/* Dashboard. Sections are unframed regions with one heading style. Only the hero and
-   the attention rows carry a state color, so the eye goes to what needs the user. */
+/* Dashboard. Sections are unframed regions with one heading style. Only the hero, with
+   the attention rows inside it, carries a state color, so the eye goes to what needs
+   the user. */
 
 .dashboard-hero {
   --hero-tone: var(--success);
   --hero-tone-subtle: var(--success-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
+  display: grid;
+  gap: var(--space-4);
   padding: var(--space-5) var(--space-6);
   border: 1px solid color-mix(in srgb, var(--hero-tone) 30%, var(--border));
   border-radius: var(--radius-panel);
@@ -596,7 +595,7 @@ a {
 .dashboard-hero__body {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-4);
   animation: fade-in var(--motion-standard) ease-out;
 }
@@ -644,8 +643,10 @@ a {
   font-weight: 600;
 }
 
-.dashboard-hero > .button {
-  flex: 0 0 auto;
+/* The rows sit on the surface color inside the tinted hero, so each reads as a line
+   to act on and the hero tint stays a frame. */
+.dashboard-hero .dashboard-attention {
+  border-color: color-mix(in srgb, var(--hero-tone) 20%, var(--border));
 }
 
 .dashboard-section {
@@ -796,9 +797,35 @@ a {
 }
 
 .stat-tiles__tile dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--muted-foreground);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* A 20px target round a 13px glyph: quiet until hovered, like the label beside it. */
+.stat-tiles__info {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  background: transparent;
+  cursor: help;
+  transition:
+    color var(--motion-fast) ease,
+    background var(--motion-fast) ease;
+}
+
+.stat-tiles__info:hover,
+.stat-tiles__info:focus-visible {
+  color: var(--foreground);
+  background: var(--muted);
 }
 
 .stat-tiles__tile dd {

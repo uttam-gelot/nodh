@@ -1,8 +1,7 @@
 import { CheckCircle2, LoaderCircle, TriangleAlert } from "lucide-react";
-import { Link } from "react-router-dom";
-
 import { useBackupSchedules } from "@/app/queries";
-import { Button } from "@/components/ui/button";
+import type { AttentionItem } from "@/features/dashboard/attention";
+import { AttentionRows } from "@/features/dashboard/attention-list";
 import {
   getDashboardVerdict,
   pickNextScheduled,
@@ -39,11 +38,8 @@ function NextBackupLine({ flows }: { flows: FlowSummary[] }) {
 function VerdictDetail({ verdict, flows }: { verdict: DashboardVerdict; flows: FlowSummary[] }) {
   switch (verdict.kind) {
     case "attention":
-      return (
-        <p>
-          <strong>{verdict.worst.name}</strong>: {verdict.reason}
-        </p>
-      );
+      // The rows below name each problem and its fix.
+      return null;
     case "running":
       return <p>Progress shows under Running now. Other Flows stay as they are.</p>;
     case "safe":
@@ -65,12 +61,13 @@ function VerdictDetail({ verdict, flows }: { verdict: DashboardVerdict; flows: F
 
 /**
  * The first thing on the Dashboard: one sentence that says whether the backups are safe,
- * the reason when they are not, and the one action that fixes the worst problem.
+ * then every problem the user can fix, each with its action. One card holds both, so
+ * the Dashboard says each problem once.
  *
  * The content is keyed on the verdict kind, so a change of state replays a short fade
  * and the user sees that something changed. A refresh with the same state does not.
  */
-export function StatusHero({ flows }: { flows: FlowSummary[] }) {
+export function StatusHero({ flows, items }: { flows: FlowSummary[]; items: AttentionItem[] }) {
   const verdict = getDashboardVerdict(flows);
 
   return (
@@ -87,11 +84,7 @@ export function StatusHero({ flows }: { flows: FlowSummary[] }) {
           <VerdictDetail verdict={verdict} flows={flows} />
         </div>
       </div>
-      {verdict.kind === "attention" ? (
-        <Button asChild variant="secondary">
-          <Link to={verdict.action.to}>{verdict.action.label}</Link>
-        </Button>
-      ) : null}
+      {items.length > 0 ? <AttentionRows items={items} /> : null}
     </section>
   );
 }
