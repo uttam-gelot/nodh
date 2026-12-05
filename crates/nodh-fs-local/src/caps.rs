@@ -297,8 +297,10 @@ fn survives(file: &Path, offset_ns: u64) -> bool {
     let Ok(meta) = fs::metadata(file) else {
         return false;
     };
-    let got = filetime::FileTime::from_last_modification_time(&meta);
-    got.seconds() == secs && got.nanoseconds() == nanos
+    // Compared as `FileTime`s, not against `secs`: on Windows `seconds()` counts from
+    // 1601, so a comparison with Unix seconds never matched and NTFS was reported as
+    // unable to keep modification times.
+    filetime::FileTime::from_last_modification_time(&meta) == wanted
 }
 
 #[cfg(test)]
