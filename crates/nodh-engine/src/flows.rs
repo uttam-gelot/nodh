@@ -1,10 +1,13 @@
 //! Creating, listing and removing flows.
 
-use nodh_core::flow::validate_pair;
+use nodh_core::flow::{
+    normalize_prefix, validate_folder_free, validate_pair, validate_prefix_free,
+};
 use nodh_core::name::validate as validate_name;
-use nodh_core::{Flow, Location, LocationManifest, NodhError, Result, ScanCfg, time};
+use nodh_core::{Flow, Location, LocationKind, LocationManifest, NodhError, Result, ScanCfg, time};
 use nodh_index::store::{flows, locations};
 use nodh_index::{Connection, FlowRow, location_file};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// What `nodh flow add` was asked for.
@@ -82,7 +85,7 @@ pub fn add(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     };
     validate_name(&name)?;
 
-    let dest_prefix = req.prefix.clone().unwrap_or_else(|| PathBuf::from(&name));
+    let dest_prefix = resolve_prefix(conn, req, &name, dst.id, &dst.location)?;
 
     let flow = Flow {
         uuid: uuid::Uuid::new_v4().to_string(),
@@ -112,6 +115,109 @@ pub fn add(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     })
 }
 
+/// The folder under the destination's `data/` that a new flow will own.
+///
+/// The flow name when no prefix was given. Refuses a folder that overlaps another
+/// flow's folder (see [`check_overlap`]).
+fn resolve_prefix(
+    conn: &Connection,
+    req: &AddRequest,
+    name: &str,
+    dst_id: i64,
+    dst: &Location,
+) -> Result<PathBuf> {
+    let prefix = req.prefix.clone().unwrap_or_else(|| PathBuf::from(name));
+    let prefix = normalize_prefix(&prefix)?;
+    check_overlap(conn, None, dst_id, dst, &prefix)
+        .map_err(|err| with_hint(err, "Choose a different --prefix"))?;
+    Ok(prefix)
+}
+
+/// Rejects a flow folder that shares files with another flow's folder.
+///
+/// Each flow mirrors its source into its folder and prunes what the source no longer
+/// has, so two flows in one folder, or in nested folders, delete each other's backups.
+/// This compares the prefix with every flow on the same destination
+/// ([`validate_prefix_free`]), and the full folder with every flow on the other local
+/// destinations ([`validate_folder_free`]). The second check finds Locations nested on
+/// one disk. Flow `except` is skipped, so a flow does not conflict with itself.
+///
+/// `flow add` calls this before it writes. A backup run calls it too, because flows
+/// added before this check existed can already overlap.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] that names the flow in the way, or
+/// [`NodhError::Catalog`] if the flows cannot be read.
+pub fn check_overlap(
+    conn: &Connection,
+    except: Option<i64>,
+    dst_id: i64,
+    dst: &Location,
+    prefix: &Path,
+) -> Result<()> {
+    let others: Vec<FlowRow> = flows::list(conn)?
+        .into_iter()
+        .filter(|row| Some(row.id) != except)
+        .collect();
+
+    validate_prefix_free(
+        prefix,
+        others
+            .iter()
+            .filter(|row| row.flow.dst_id == dst_id)
+            .map(|row| (row.flow.name.as_str(), row.flow.dest_prefix.as_path())),
+        dst.caps.case_sensitive,
+    )?;
+
+    if dst.kind != LocationKind::Local {
+        return Ok(());
+    }
+    let local_dsts: HashMap<i64, Location> = locations::list(conn)?
+        .into_iter()
+        .filter(|row| row.id != dst_id && row.location.kind == LocationKind::Local)
+        .map(|row| (row.id, row.location))
+        .collect();
+    let mut case_sensitive = dst.caps.case_sensitive;
+    let folders: Vec<(&str, PathBuf)> = others
+        .iter()
+        .filter_map(|row| {
+            let other_dst = local_dsts.get(&row.flow.dst_id)?;
+            case_sensitive &= other_dst.caps.case_sensitive;
+            Some((
+                row.flow.name.as_str(),
+                data_folder(other_dst, &row.flow.dest_prefix),
+            ))
+        })
+        .collect();
+    validate_folder_free(
+        &data_folder(dst, prefix),
+        folders
+            .iter()
+            .map(|(name, folder)| (*name, folder.as_path())),
+        case_sensitive,
+    )
+}
+
+/// The absolute folder a flow with `prefix` mirrors into on `dst`.
+///
+/// A stored prefix that fails to normalize predates the prefix check. It is joined as
+/// stored, as [`validate_prefix_free`] compares it.
+fn data_folder(dst: &Location, prefix: &Path) -> PathBuf {
+    let prefix = normalize_prefix(prefix).unwrap_or_else(|_| prefix.to_path_buf());
+    dst.path.join(location_file::DATA_DIR).join(prefix)
+}
+
+/// Adds a next step to a [`NodhError::Validation`] message. Other errors pass through.
+pub(crate) fn with_hint(err: NodhError, hint: &str) -> NodhError {
+    match err {
+        NodhError::Validation { message } => NodhError::Validation {
+            message: format!("{message}. {hint}"),
+        },
+        other => other,
+    }
+}
+
 /// What [`add`] would create, without writing to the catalog or the destination.
 ///
 /// Backs `--dry-run`. Every check `add` performs runs here too, so a dry run that
@@ -135,7 +241,7 @@ pub fn preview(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     };
     validate_name(&name)?;
 
-    let dest_prefix = req.prefix.clone().unwrap_or_else(|| PathBuf::from(&name));
+    let dest_prefix = resolve_prefix(conn, req, &name, dst.id, &dst.location)?;
 
     Ok(FlowDetail {
         flow: Flow {
@@ -542,5 +648,95 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, NodhError::Validation { .. }), "{err:?}");
+    }
+
+    fn with_prefix(from: &str, to: &str, name: &str, prefix: &str) -> AddRequest {
+        AddRequest {
+            prefix: Some(PathBuf::from(prefix)),
+            ..req(from, to, Some(name))
+        }
+    }
+
+    #[test]
+    fn two_sources_cannot_share_one_destination_folder() {
+        let (conn, dir) = seeded("shared");
+        crate::locations::add(&conn, &request(&dir.sub("music"), Some("music"))).unwrap();
+        add(&conn, &with_prefix("docs", "hdd", "a", "shared")).unwrap();
+
+        let err = add(&conn, &with_prefix("music", "hdd", "b", "shared")).unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'a'"), "{err}");
+        let err = preview(&conn, &with_prefix("music", "hdd", "b", "shared")).unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'a'"), "{err}");
+    }
+
+    #[test]
+    fn a_folder_inside_another_flows_folder_is_refused() {
+        let (conn, _dir) = seeded("nested");
+        add(&conn, &with_prefix("docs", "hdd", "outer", "a")).unwrap();
+        let err = add(&conn, &with_prefix("docs", "hdd", "inner", "a/b")).unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'outer'"), "{err}");
+    }
+
+    #[test]
+    fn the_whole_data_folder_needs_the_destination_to_itself() {
+        let (conn, _dir) = seeded("root");
+        add(&conn, &with_prefix("docs", "hdd", "root", "")).unwrap();
+        let err = add(&conn, &req("docs", "hdd", Some("other"))).unwrap_err();
+        assert!(err.to_string().contains("whole data folder"), "{err}");
+    }
+
+    #[test]
+    fn a_prefix_that_leaves_the_data_folder_is_refused() {
+        let (conn, _dir) = seeded("escape");
+        let err = add(&conn, &with_prefix("docs", "hdd", "up", "../up")).unwrap_err();
+        assert!(err.to_string().contains("relative folder"), "{err}");
+        assert!(flows::list(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_flow_folder_inside_another_locations_flow_folder_is_refused() {
+        let (conn, dir) = seeded("nested-loc");
+        add(&conn, &with_prefix("docs", "hdd", "outer", "photos")).unwrap();
+        // A second Location registered inside the first flow's folder on the same disk.
+        let inner = dir.sub("hdd/data/photos/phone");
+        crate::locations::add(&conn, &request(&inner, Some("phone"))).unwrap();
+
+        let err = add(&conn, &req("docs", "phone", Some("inner"))).unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'outer'"), "{err}");
+        assert!(
+            err.to_string().contains("Choose a different --prefix"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn flows_on_separate_locations_of_one_disk_are_allowed() {
+        let (conn, dir) = seeded("sibling-loc");
+        add(&conn, &req("docs", "hdd", Some("one"))).unwrap();
+        let next = dir.sub("hdd2");
+        crate::locations::add(&conn, &request(&next, Some("hdd2"))).unwrap();
+        add(&conn, &req("docs", "hdd2", Some("two"))).unwrap();
+    }
+
+    #[test]
+    fn an_existing_overlap_is_found_for_a_stored_flow() {
+        let (conn, dir) = seeded("stored");
+        crate::locations::add(&conn, &request(&dir.sub("music"), Some("music"))).unwrap();
+        let first = add(&conn, &with_prefix("docs", "hdd", "a", "shared")).unwrap();
+        let mut legacy = first.flow.clone();
+        legacy.uuid = "legacy".to_owned();
+        legacy.name = "b".to_owned();
+        legacy.src_id = locations::require_by_name(&conn, "music").unwrap().id;
+        flows::insert(&conn, &legacy).unwrap();
+
+        let err = check_overlap(
+            &conn,
+            Some(first.id),
+            first.flow.dst_id,
+            &first.dst,
+            &first.flow.dest_prefix,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'b'"), "{err}");
     }
 }

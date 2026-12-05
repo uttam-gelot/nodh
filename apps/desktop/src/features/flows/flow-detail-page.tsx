@@ -172,8 +172,12 @@ function OverviewTab({
   onOpenAdvancedRepair: () => void;
 }) {
   const status = getFlowStatus(flow);
-  const lastRunStatus = getLastRunStatus(flow);
   const running = Boolean(useBackupOperation(flow.id).active);
+  // The catalog row of a live run can still read as the previous outcome, or as
+  // interrupted, until the run ends. The live operation is the truth while it lasts.
+  const lastRunStatus = running
+    ? { tone: "running" as const, label: "Running" }
+    : getLastRunStatus(flow);
   const lastRun = flow.last_run_at ? (
     <RelativeTime value={flow.last_run_at} />
   ) : (

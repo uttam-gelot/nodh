@@ -9,7 +9,7 @@
 //! different file state, and creating both is a legitimate (if unusual) thing to do.
 
 use crate::error::{NodhError, Result};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// A source-to-destination pairing, as held in the catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,6 +108,127 @@ pub fn validate_pair(src: &Path, dst: &Path, case_sensitive: bool) -> Result<()>
     Ok(())
 }
 
+/// Brings a destination prefix to the form the overlap check compares.
+///
+/// The prefix is joined under the destination's `data/`, so it must stay there. An
+/// absolute path replaces `data/` outright when joined, and `..` climbs out of it, so
+/// either would let a flow write, and later prune, outside the folder nodh owns. `.`
+/// parts are dropped, so `.` and `./a` read as the root and `a`.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] for an absolute prefix or one with `..`.
+pub fn normalize_prefix(prefix: &Path) -> Result<PathBuf> {
+    let mut out = PathBuf::new();
+    for part in prefix.components() {
+        match part {
+            Component::Normal(name) => out.push(name),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(NodhError::Validation {
+                    message: format!(
+                        "the prefix {} must be a relative folder inside the destination, \
+                         with no '..' and no leading '/'",
+                        prefix.display()
+                    ),
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Rejects a prefix that shares a folder with another flow on the same destination.
+///
+/// Each flow mirrors its source into its prefix and prunes what the source no longer
+/// has. Two flows in one folder, or one in a folder inside the other's, each see the
+/// other's files as stale and delete them. The catalog's
+/// `UNIQUE (src_id, dst_id, dest_prefix)` stops only the same pair from reusing a
+/// folder, so this check compares against every flow on the destination.
+///
+/// The empty prefix is the whole `data/` folder, so it contains every other prefix.
+/// A flow there must be the only flow on the destination.
+///
+/// `others` holds `(flow name, prefix)` for the flows already on the destination.
+/// `case_sensitive` is the destination filesystem's rule, as in [`contains`].
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] that names the flow in the way.
+pub fn validate_prefix_free<'a>(
+    prefix: &Path,
+    others: impl IntoIterator<Item = (&'a str, &'a Path)>,
+    case_sensitive: bool,
+) -> Result<()> {
+    let prefix = normalize_prefix(prefix)?;
+    for (name, other) in others {
+        // A stored prefix that fails to normalize predates this check. Compare it as
+        // stored: refusing every new flow on that drive helps no one.
+        let other = normalize_prefix(other).unwrap_or_else(|_| other.to_path_buf());
+        let message = if prefix.as_os_str().is_empty() {
+            format!(
+                "flow '{name}' already writes to this destination. A flow with an empty \
+                 prefix uses the whole data folder, so it must be the only flow there"
+            )
+        } else if other.as_os_str().is_empty() {
+            format!(
+                "flow '{name}' uses the whole data folder on this destination, so no \
+                 other flow can write there"
+            )
+        } else if contains(&other, &prefix, case_sensitive)
+            || contains(&prefix, &other, case_sensitive)
+        {
+            format!(
+                "the prefix {} overlaps flow '{name}', which writes to {}. Each flow \
+                 prunes files it did not copy, so two flows in one folder delete each \
+                 other's backups",
+                prefix.display(),
+                other.display()
+            )
+        } else {
+            continue;
+        };
+        return Err(NodhError::Validation { message });
+    }
+    Ok(())
+}
+
+/// Rejects a flow folder that nests with a flow folder on a different destination.
+///
+/// [`validate_prefix_free`] compares flows on one destination only. Two local
+/// destinations can still share folders: a Location registered at `/Volumes/HDD` and
+/// another at `/Volumes/HDD/data/photos` put the second one's whole tree inside the
+/// first one's `photos` flow. That flow then prunes the other's files, as in
+/// [`validate_prefix_free`].
+///
+/// `folder` is the absolute folder the flow mirrors into (`<destination>/data/<prefix>`).
+/// `others` holds `(flow name, folder)` for flows on the other local destinations.
+/// `case_sensitive` is true only when every filesystem involved compares by case.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] that names the flow in the way.
+pub fn validate_folder_free<'a>(
+    folder: &Path,
+    others: impl IntoIterator<Item = (&'a str, &'a Path)>,
+    case_sensitive: bool,
+) -> Result<()> {
+    for (name, other) in others {
+        if contains(other, folder, case_sensitive) || contains(folder, other, case_sensitive) {
+            return Err(NodhError::Validation {
+                message: format!(
+                    "the folder {} overlaps flow '{name}', which writes to {} on another \
+                     Location. Each flow prunes files it did not copy, so two flows in one \
+                     folder delete each other's backups",
+                    folder.display(),
+                    other.display()
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +318,70 @@ mod tests {
             Path::new("/volumes/ab"),
             false
         ));
+    }
+
+    #[test]
+    fn a_prefix_stays_inside_the_data_folder() {
+        assert_eq!(
+            normalize_prefix(Path::new("./a/./b")).unwrap(),
+            Path::new("a/b")
+        );
+        assert_eq!(normalize_prefix(Path::new(".")).unwrap(), Path::new(""));
+        for bad in ["/etc", "../escape", "a/../../b"] {
+            let err = normalize_prefix(Path::new(bad)).unwrap_err();
+            assert!(err.to_string().contains("relative folder"), "{bad}: {err}");
+        }
+    }
+
+    #[test]
+    fn sibling_prefixes_on_one_destination_are_allowed() {
+        let others = [("photos", Path::new("photos")), ("ab", Path::new("ab"))];
+        validate_prefix_free(Path::new("a"), others, true).unwrap();
+    }
+
+    #[test]
+    fn the_same_prefix_from_another_source_is_refused() {
+        let err = validate_prefix_free(Path::new("./photos"), [("p", Path::new("photos"))], true)
+            .unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'p'"), "{err}");
+    }
+
+    #[test]
+    fn nested_prefixes_are_refused_both_ways() {
+        let parent = [("outer", Path::new("a"))];
+        assert!(validate_prefix_free(Path::new("a/b"), parent, true).is_err());
+        let child = [("inner", Path::new("a/b"))];
+        assert!(validate_prefix_free(Path::new("a"), child, true).is_err());
+    }
+
+    #[test]
+    fn nesting_ignores_case_on_a_case_insensitive_destination() {
+        let others = [("outer", Path::new("Photos"))];
+        assert!(validate_prefix_free(Path::new("photos/2024"), others, false).is_err());
+        validate_prefix_free(Path::new("photos/2024"), others, true).unwrap();
+    }
+
+    #[test]
+    fn the_root_prefix_must_be_alone_on_its_destination() {
+        let err = validate_prefix_free(Path::new(""), [("x", Path::new("x"))], true).unwrap_err();
+        assert!(err.to_string().contains("only flow"), "{err}");
+        let err =
+            validate_prefix_free(Path::new("y"), [("root", Path::new("."))], true).unwrap_err();
+        assert!(err.to_string().contains("whole data folder"), "{err}");
+        validate_prefix_free(Path::new(""), [], true).unwrap();
+    }
+
+    #[test]
+    fn folders_on_nested_destinations_are_compared() {
+        let others = [("outer", Path::new("/Volumes/HDD/data/photos"))];
+        let inner = Path::new("/Volumes/HDD/data/photos/data/phone");
+        let err = validate_folder_free(inner, others, true).unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'outer'"), "{err}");
+        let outer = [("inner", inner)];
+        assert!(validate_folder_free(Path::new("/Volumes/HDD/data/photos"), outer, true).is_err());
+        validate_folder_free(Path::new("/Volumes/HDD/data/music"), outer, true).unwrap();
+        assert!(
+            validate_folder_free(Path::new("/volumes/hdd/DATA/photos/x"), others, false).is_err()
+        );
     }
 }
