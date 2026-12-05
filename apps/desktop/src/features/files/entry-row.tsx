@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import type { ReactNode } from "react";
 import {
   Box,
@@ -135,7 +136,9 @@ export function EntryRow({
           </span>
           <span>
             <strong>{label}</strong>
-            <small>{path}</small>
+            <small>
+              <PathText path={path} />
+            </small>
           </span>
         </span>
         <span className="file-row__meta">{meta}</span>

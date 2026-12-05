@@ -5248,8 +5248,6 @@ a {
 }
 
 .location-tile__target {
-  display: block;
-  overflow-wrap: anywhere;
   color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.4;
@@ -5409,6 +5407,34 @@ a {
   box-shadow: var(--shadow-overlay);
   font-size: 12px;
   line-height: 1.4;
+}
+
+/* One line. The head shrinks first and ends in "…", so the ellipsis lands in the
+   middle of the path and the last part stays readable. */
+.path-text {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.path-text__head {
+  flex: 0 1 auto;
+  min-width: 1.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.path-text__tail {
+  flex: 0 0 auto;
+  max-width: 75%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.path-text__full {
+  overflow-wrap: anywhere;
 }
 
 .filter-options {

@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -83,9 +84,7 @@ function LocationTile({
         </span>
         <span className="location-tile__kind">{locationTypeLabel(location.location_type)}</span>
       </span>
-      <span className="location-tile__target" title={location.target}>
-        {location.target}
-      </span>
+      <PathText className="location-tile__target" path={location.target} />
       <span className="location-tile__meta">
         <Reachability value={location.reachability} type={location.location_type} />
         <span>{location.in_use ? "Used by a Flow" : "Available"}</span>

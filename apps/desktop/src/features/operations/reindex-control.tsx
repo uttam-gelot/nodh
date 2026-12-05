@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useId, useState } from "react";
 import { CheckCircle2, RefreshCw, TriangleAlert, Wrench } from "lucide-react";
 
@@ -84,7 +85,9 @@ function ReindexResultPanel({
           <strong>Could not be reconstructed</strong>
           <ul>
             {result.failed_paths.slice(0, 8).map((path) => (
-              <li key={path}>{path}</li>
+              <li key={path}>
+                <PathText path={path} />
+              </li>
             ))}
           </ul>
         </div>

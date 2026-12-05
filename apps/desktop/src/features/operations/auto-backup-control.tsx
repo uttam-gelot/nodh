@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useId, useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -74,7 +75,9 @@ function AutoTargetRow({ target }: { target: AutoBackupTarget }) {
           <ArrowRight size={15} aria-hidden="true" />
           {target.destination_name}
         </span>
-        <small>{target.destination_target}</small>
+        <small>
+          <PathText path={target.destination_target} />
+        </small>
       </div>
       {operation.active ? (
         <ProgressRow
@@ -300,7 +303,11 @@ export function AutoBackupControl({ variant }: AutoBackupControlProps) {
                         <article key={`${item.label}-${item.reason}`}>
                           <strong>{item.label}</strong>
                           <p>{item.reason}</p>
-                          {item.target ? <small>{item.target}</small> : null}
+                          {item.target ? (
+                            <small>
+                              <PathText path={item.target} />
+                            </small>
+                          ) : null}
                         </article>
                       ))}
                     </div>

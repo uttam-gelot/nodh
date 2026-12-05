@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useId, useState } from "react";
 import { CheckCircle2, RefreshCw, ShieldCheck, Square, TriangleAlert } from "lucide-react";
 
@@ -91,7 +92,7 @@ function VerifyResultPanel({
           <ul>
             {result.failed_paths.slice(0, 8).map((issue, index) => (
               <li key={`${issue.kind}-${issue.path}-${index}`}>
-                <span>{issue.path || "Destination"}</span>
+                <PathText path={issue.path || "Destination"} />
                 <small>{issue.reason}</small>
               </li>
             ))}

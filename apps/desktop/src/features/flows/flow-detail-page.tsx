@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -151,7 +152,9 @@ function LocationBlock({ title, location }: { title: string; location: LocationS
         <em>{locationTypeLabel(location)}</em>
       </div>
       <h3>{location.name}</h3>
-      <p>{location.target}</p>
+      <p>
+        <PathText path={location.target} />
+      </p>
       <div className="flow-detail-location__footer">
         <StatusBadge tone={reachable ? "safe" : "missing"}>
           {reachabilityCopy(location)}
@@ -504,7 +507,9 @@ function PruneResultPanel({
           <strong>Files needing attention</strong>
           <ul>
             {result.failed_paths.slice(0, 8).map((path) => (
-              <li key={path}>{path}</li>
+              <li key={path}>
+                <PathText path={path} />
+              </li>
             ))}
           </ul>
         </div>
@@ -664,7 +669,7 @@ function CleanUpDeletedFilesControl({ flow }: { flow: FlowSummary }) {
                   <ul className="prune-preview__list">
                     {preview.data.candidates.map((candidate) => (
                       <li key={candidate.path}>
-                        <span>{candidate.path}</span>
+                        <PathText path={candidate.path} />
                         <strong>{formatBytes(candidate.bytes)}</strong>
                       </li>
                     ))}

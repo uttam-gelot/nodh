@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import {
   useEffect,
   useId,
@@ -47,7 +48,7 @@ function ResultText({ entry }: { entry: BrowseFileEntry }) {
       </span>
       <span className="quick-search__text">
         <span className="quick-search__name">{entry.name}</span>
-        <span className="quick-search__path">{entry.parent || "/"}</span>
+        <PathText className="quick-search__path" path={entry.parent || "/"} />
       </span>
       <span className="quick-search__flow">{entry.flow_name}</span>
     </>

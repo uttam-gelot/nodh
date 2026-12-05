@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useId, useState } from "react";
 import { CheckCircle2, OctagonAlert, Play, Square, TriangleAlert, Wrench } from "lucide-react";
 
@@ -175,7 +176,9 @@ function BackupResultPanel({
               <strong>Failed paths</strong>
               <ul>
                 {result.failed_paths.slice(0, 6).map((path) => (
-                  <li key={path}>{path}</li>
+                  <li key={path}>
+                    <PathText path={path} />
+                  </li>
                 ))}
               </ul>
             </div>

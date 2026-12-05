@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, ChevronDown, Plus, TriangleAlert, Workflow } from "lucide-react";
@@ -59,7 +60,9 @@ function LocationPicker({
                     <strong>{selected.name}</strong>
                     <em>{locationTypeLabel(selected)}</em>
                   </span>
-                  <small>{selected.target}</small>
+                  <small>
+                    <PathText path={selected.target} />
+                  </small>
                 </span>
               </span>
             ) : (
@@ -81,7 +84,9 @@ function LocationPicker({
                   <strong>{location.name}</strong>
                   <em>{locationTypeLabel(location)}</em>
                 </span>
-                <small>{location.target}</small>
+                <small>
+                  <PathText path={location.target} />
+                </small>
               </span>
             </MenuItem>
           ))}
@@ -102,7 +107,7 @@ function FlowEndpoint({ label, location }: { label: string; location: LocationSu
         <strong title={location.name}>{location.name}</strong>
         <em>{locationTypeLabel(location)}</em>
       </span>
-      <span className="flow-endpoint__target">{location.target}</span>
+      <PathText className="flow-endpoint__target" path={location.target} />
     </div>
   );
 }

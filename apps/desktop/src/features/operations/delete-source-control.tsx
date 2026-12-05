@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useId, useState } from "react";
 import { CheckCircle2, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 
@@ -355,7 +356,7 @@ export function DeleteSourceDialog({
                   <ul className="delete-source-preview__list">
                     {preview.data.candidates.map((candidate) => (
                       <li key={candidate.path}>
-                        <span>{candidate.path}</span>
+                        <PathText path={candidate.path} />
                         <strong>{formatBytes(candidate.bytes)}</strong>
                       </li>
                     ))}

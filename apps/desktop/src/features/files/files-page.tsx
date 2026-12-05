@@ -1,3 +1,4 @@
+import { PathText } from "@/components/ui/path-text";
 import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
@@ -724,7 +725,9 @@ function ListView({
             </span>
             <span>
               <strong>{entry.name || entry.path}</strong>
-              <small>{entry.path}</small>
+              <small>
+                <PathText path={entry.path} />
+              </small>
             </span>
           </span>
           {showFlow ? (
@@ -778,7 +781,9 @@ function GridView({
           </span>
           <span className="file-card__text">
             <strong title={entry.name || entry.path}>{entry.name || entry.path}</strong>
-            <small title={entry.path}>{entry.path}</small>
+            <small>
+              <PathText path={entry.path} />
+            </small>
           </span>
           {(entry.tags?.length ?? 0) > 0 || entry.note ? (
             <span className="file-card__badges">

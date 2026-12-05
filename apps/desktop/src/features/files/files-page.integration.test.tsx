@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FilesPage } from "@/features/files/files-page";
+import { byFullText } from "../../../test/full-text";
 
 const fixtures = vi.hoisted(() => {
   const source = {
@@ -298,7 +299,7 @@ describe("FilesPage", () => {
     await user.click(screen.getByRole("button", { name: /report.pdf/ }));
 
     expect(screen.getByRole("heading", { name: "report.pdf" })).toBeTruthy();
-    expect(screen.getAllByText("2026/report.pdf")).toHaveLength(2);
+    expect(screen.getAllByText(byFullText("2026/report.pdf"))).toHaveLength(2);
     expect(screen.getByRole("link", { name: /Open Flow Restore/ })).toHaveAttribute(
       "href",
       "/flows/7?restore=1",
