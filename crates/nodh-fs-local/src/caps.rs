@@ -297,8 +297,10 @@ fn survives(file: &Path, offset_ns: u64) -> bool {
     let Ok(meta) = fs::metadata(file) else {
         return false;
     };
-    let got = filetime::FileTime::from_last_modification_time(&meta);
-    got.seconds() == secs && got.nanoseconds() == nanos
+    // Compared as `FileTime`s, not against `secs`: on Windows `seconds()` counts from
+    // 1601, so a comparison with Unix seconds never matched and NTFS was reported as
+    // unable to keep modification times.
+    filetime::FileTime::from_last_modification_time(&meta) == wanted
 }
 
 #[cfg(test)]
@@ -392,9 +394,13 @@ mod tests {
         let file = dir.0.join("t.txt");
         fs::write(&file, b"x").unwrap();
 
-        assert!(survives(&file, 1), "APFS represents a 1 ns offset");
-        assert!(survives(&file, 10_000_000), "and a 10 ms one");
-        assert_eq!(probe_mtime_granularity(&file), 1);
+        assert!(
+            survives(&file, 10_000_000),
+            "every local filesystem keeps 10 ms"
+        );
+        // 1 ns on APFS and ext4, 100 ns on NTFS.
+        let granularity = probe_mtime_granularity(&file);
+        assert!(matches!(granularity, 1 | 100), "{granularity}");
     }
 
     #[test]
@@ -441,7 +447,12 @@ mod tests {
 
     #[test]
     fn probing_an_unwritable_destination_fails_loudly() {
-        let err = probe(Path::new("/definitely/not/a/real/volume")).unwrap_err();
+        // A file stands in for the volume root. A made-up absolute path is not safe: on
+        // Windows it names a folder on the current drive, which can be created.
+        let dir = TempDir::new("unwritable");
+        let root = dir.0.join("not-a-folder");
+        fs::write(&root, b"").unwrap();
+        let err = probe(&root).unwrap_err();
         assert_eq!(err.exit_code(), 4, "{err}");
     }
 }

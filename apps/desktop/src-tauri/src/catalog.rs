@@ -134,8 +134,10 @@ mod tests {
     }
 
     #[test]
-    fn falls_back_to_tmp_without_home() {
-        assert_eq!(index_dir(None, |_| None), PathBuf::from("/tmp/nodh"));
+    fn falls_back_to_the_os_fallback_without_home() {
+        // The fallback folder is per OS (`/tmp/nodh`, or `%TEMP%\nodh` on Windows), and
+        // nodh-os tests each one.
+        assert_eq!(index_dir(None, |_| None), Current::data_dir(|_| None));
     }
 
     /// A catalog file in its own temp folder, removed on drop.

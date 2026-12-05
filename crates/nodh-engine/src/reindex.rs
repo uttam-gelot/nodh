@@ -777,7 +777,9 @@ mod tests {
         assert!(row.content_hash.is_some());
     }
 
+    // Unix only: the source needs a name with `:` and `?`, which Windows cannot store.
     #[test]
+    #[cfg(all(test, unix))]
     fn names_mapped_on_the_destination_are_cataloged_as_the_originals() {
         let mut fx = Fixture::new("mapped-names");
         let mut caps = fx.detail.dst.caps.clone();
@@ -881,7 +883,9 @@ mod tests {
         assert_eq!(summary.failed, 1, "stray.txt has no source counterpart");
     }
 
+    // Unix only: Windows has no FIFOs.
     #[test]
+    #[cfg(all(test, unix))]
     fn a_foreign_fifo_at_the_destination_is_skipped_not_turned_into_a_row() {
         let fx = Fixture::new("fifo");
         let path = fx.detail.dest_root().join("pipe");

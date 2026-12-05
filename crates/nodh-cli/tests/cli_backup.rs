@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Harness, code, stderr, stdout};
+use common::{Harness, code, native, stderr, stdout};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -244,7 +244,7 @@ fn ls_lists_what_was_backed_up() {
     let listing = stdout(&out);
     assert!(listing.contains("KIND"), "{listing}");
     assert!(listing.contains("a.txt"), "{listing}");
-    assert!(listing.contains("docs/report.pdf"), "{listing}");
+    assert!(listing.contains(&native("docs/report.pdf")), "{listing}");
     assert!(listing.contains("copied"), "{listing}");
 }
 
@@ -259,7 +259,7 @@ fn ls_with_a_prefix_is_a_path_prefix() {
     let out = p.h.run(&["ls", "nightly", "docs"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     let listing = stdout(&out);
-    assert!(listing.contains("docs/report.pdf"), "{listing}");
+    assert!(listing.contains(&native("docs/report.pdf")), "{listing}");
     assert!(!listing.contains("docsomething"), "{listing}");
 }
 

@@ -283,13 +283,14 @@ mod tests {
 
     #[test]
     fn a_destination_that_cannot_be_written_is_a_destination_error() {
-        // The unplugged-drive case: exit 4, not a confusing "flow is busy".
-        let err = acquire_local(
-            Path::new("/definitely/not/mounted"),
-            &flow("nightly", "uuid-nightly"),
-            "laptop",
-        )
-        .unwrap_err();
+        // The unplugged-drive case: exit 4, not a confusing "flow is busy". A file stands
+        // in for the drive root. A made-up absolute path is not safe: on Windows
+        // `/definitely/not/mounted` names a folder on the current drive, which can be
+        // created.
+        let dir = TempDir::new("unwritable");
+        let root = dir.0.join("not-a-folder");
+        std::fs::write(&root, b"").unwrap();
+        let err = acquire_local(&root, &flow("nightly", "uuid-nightly"), "laptop").unwrap_err();
         assert_eq!(err.exit_code(), 4, "{err}");
     }
 

@@ -41,8 +41,7 @@ const STAGE_SHARDS: u64 = 64;
 fn stage_seed() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_nanos() as u64)
 }
 
 /// Runs `op`, which creates an entry inside `dir`. When `dir` does not exist, creates
@@ -986,7 +985,10 @@ mod tests {
         // Each held file is an open descriptor, so the list must stop growing. Past the
         // limit the open files are closed and the flush covers the whole volume.
         let dest = TempDest::new("held");
-        let open = || File::open(&dest.0).unwrap();
+        // A file, not the folder: Windows opens a folder only with backup semantics.
+        let held = dest.0.join("held.bin");
+        fs::write(&held, b"").unwrap();
+        let open = || File::open(&held).unwrap();
         let mut unwaited = Unwaited::default();
         for _ in 0..HELD_FILES {
             unwaited.add(open());
@@ -1080,7 +1082,9 @@ mod tests {
         fs::remove_dir_all(&root).ok();
     }
 
+    // Unix only: the relative path holds `q:`, which Windows reads as a drive.
     #[test]
+    #[cfg(all(test, unix))]
     fn names_are_mapped_only_when_the_destination_needs_it() {
         let dest = TempDest::new("mapped");
         let rel = Path::new("q: why?/a.txt");
@@ -1852,7 +1856,9 @@ mod tests {
         assert_eq!(mode & 0o7777, 0o4755, "got {:o}", mode & 0o7777);
     }
 
+    // Unix only: NTFS has no extended attributes in this sense.
     #[test]
+    #[cfg(all(test, unix))]
     fn extended_attributes_reach_the_published_file() {
         let dest = TempDest::new("commitxattr");
         let sink = dest.sink();

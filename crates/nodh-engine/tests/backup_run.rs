@@ -902,7 +902,9 @@ fn extended_attributes_reach_the_destination() {
     assert_eq!(got.as_deref(), Some(&b"kept"[..]));
 }
 
+// Unix only: Windows cannot store a newline in a filename.
 #[test]
+#[cfg(unix)]
 fn an_awkward_but_legal_filename_survives_the_whole_pipeline() {
     let fx = Fixture::new("awkward");
     for name in ["\u{1f4b8} money.txt", " leading.txt", "new\nline.txt"] {
@@ -1997,10 +1999,12 @@ fn an_unplugged_drive_stops_the_run_and_keeps_what_it_copied() {
 
     let reported = summary.interruption().expect("the run reported no reason");
     assert_eq!(reported.exit_code(), 4, "{reported}");
+    // The last two components only: Windows hands out the temp folder in its 8.3 short
+    // form (`RUNNER~1`), and the message names the long form.
+    let dst = fx.dst();
+    let tail = Path::new(dst.parent().unwrap().file_name().unwrap()).join(dst.file_name().unwrap());
     assert!(
-        reported
-            .to_string()
-            .contains(&fx.dst().display().to_string()),
+        reported.to_string().contains(&tail.display().to_string()),
         "the message does not name the drive: {reported}"
     );
 

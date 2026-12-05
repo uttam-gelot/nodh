@@ -113,10 +113,8 @@ fn parse_batch(dir: &Path, dev: u64, buf: &[u8], out: &mut DirListing) {
         let Some(name_bytes) = buf.get(start..start + name_len) else {
             break;
         };
-        let units: Vec<u16> = name_bytes
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
+        let (pairs, _) = name_bytes.as_chunks::<2>();
+        let units: Vec<u16> = pairs.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
         if units != [u16::from(b'.')] && units != [u16::from(b'.'), u16::from(b'.')] {
             let name = OsString::from_wide(&units);
             let meta = entry_from(dir, &name, dev, &rec);

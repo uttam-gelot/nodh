@@ -21,6 +21,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# Rust is pinned to 1.94.1. Cargo 1.100 moved build scripts one folder deeper
+# (build/<pkg>/<hash>/out), and tauri-build 2.6.3 then copies the sidecar into
+# target/<profile>/build/, where `nodh` is a folder, and fails. Unpin when a Tauri
+# release fixes it.
 permissions:
   contents: read
 
@@ -53,7 +57,7 @@ jobs:
             echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.94.1
       - uses: Swatinem/rust-cache@v2
       - run: |
           sudo apt-get update
@@ -71,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.94.1
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
@@ -87,11 +91,15 @@ jobs:
           tar -czf dist/nodh-universal-apple-darwin.tar.gz -C build/cli nodh LICENSE README.md
 
       # The app ships the universal CLI as its sidecar. Tauri looks for it under the
-      # name of the build target.
+      # name of the build target. A universal build also compiles each architecture
+      # on its own, and each of those checks for its own name, so the universal
+      # binary goes in under all three.
       - name: App
         run: |
           mkdir -p apps/desktop/src-tauri/binaries
-          cp build/cli/nodh apps/desktop/src-tauri/binaries/nodh-universal-apple-darwin
+          for triple in universal-apple-darwin aarch64-apple-darwin x86_64-apple-darwin; do
+            cp build/cli/nodh "apps/desktop/src-tauri/binaries/nodh-$triple"
+          done
           cd apps/desktop
           bun install --frozen-lockfile
           bun run tauri build --target universal-apple-darwin --bundles app,dmg \
@@ -130,7 +138,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.94.1
       - uses: Swatinem/rust-cache@v2
       - uses: oven-sh/setup-bun@v2
         with:
@@ -172,7 +180,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.94.1
       - uses: Swatinem/rust-cache@v2
       - uses: oven-sh/setup-bun@v2
         with:

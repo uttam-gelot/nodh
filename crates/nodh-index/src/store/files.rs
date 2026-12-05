@@ -1174,12 +1174,17 @@ mod tests {
             put(&conn, flow_id, rel, FileState::Copied);
         }
 
-        let found: Vec<String> = list(&conn, flow_id, Some(Path::new("docs")), None)
+        // Compared as paths, so the separator Windows prints does not matter.
+        let found: Vec<PathBuf> = list(&conn, flow_id, Some(Path::new("docs")), None)
             .unwrap()
             .into_iter()
-            .map(|r| r.rel_path.display().to_string())
+            .map(|r| r.rel_path)
             .collect();
-        assert_eq!(found, ["docs", "docs/a.pdf", "docs/sub/b.pdf"], "{found:?}");
+        let want: Vec<PathBuf> = ["docs", "docs/a.pdf", "docs/sub/b.pdf"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(found, want);
     }
 
     #[test]

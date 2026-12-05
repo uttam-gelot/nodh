@@ -113,7 +113,10 @@ impl NodhServer {
     }
 }
 
-// The macro takes the instructions as a string literal only, not a constant.
+// The macro takes the instructions as a string literal only, not a constant. It also
+// writes async trait methods that do not await. Clippy older than 1.100 does not know
+// that lint, hence `unknown_lints`.
+#[allow(unknown_lints, clippy::unused_async_trait_impl)]
 #[tool_handler(
     router = self.router,
     name = "nodh",

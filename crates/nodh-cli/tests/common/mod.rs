@@ -222,6 +222,11 @@ pub fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
+/// `path` written with the platform separator, as the CLI and MCP show paths.
+pub fn native(path: &str) -> String {
+    path.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
 /// The process exit code, or `-1` if it was killed by a signal.
 pub fn code(output: &Output) -> i32 {
     output.status.code().unwrap_or(-1)
