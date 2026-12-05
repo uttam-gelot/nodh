@@ -1,0 +1,6 @@
+# Report a security problem in nodh privately. Do not open a public issue.
+Contact: https://github.com/uttam-gelot/nodh/security/advisories/new
+Policy: https://github.com/uttam-gelot/nodh/blob/main/SECURITY.md
+Preferred-Languages: en
+Canonical: https://nodh.dev/.well-known/security.txt
+Expires: 2027-12-05T00:00:00Z

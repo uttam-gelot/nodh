@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en" data-mode="light">
+<head>
+<script>
+// Set the mode before the first paint, so the page does not flash.
+(() => {
+  const root = document.documentElement;
+  const url = new URLSearchParams(location.search).get("mode");
+  let mode = url === "dark" || url === "light" ? url : null;
+  try { mode = mode || localStorage.getItem("nodh.site.mode"); } catch {}
+  // No choice yet: follow the system setting.
+  if (mode !== "dark" && mode !== "light") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  root.dataset.mode = mode;
+  root.classList.add("js");
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nodh: know what's backed up, and where · Free backup app</title>
+<meta name="description" content="Free, open-source backup for Mac, Windows and Linux. Copies folders to your drives as plain files, checks every copy, and finds files with the drive unplugged.">
+<link rel="canonical" href="https://nodh.dev/">
+<link rel="alternate" type="text/markdown" href="https://nodh.dev/index.md" title="This page as Markdown">
+<link rel="describedby" href="https://nodh.dev/llms.txt" type="text/plain">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="img/nodh-mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#F6F8F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05080A" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="nodh">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="nodh: know what&#x27;s backed up, and where">
+<meta property="og:description" content="Free, open-source backup for Mac, Windows and Linux. Copies folders to your drives as plain files, checks every copy, and finds files with the drive unplugged.">
+<meta property="og:url" content="https://nodh.dev/">
+<meta property="og:image" content="https://nodh.dev/img/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="nodh: know what's backed up, and where. The nodh app next to the headline.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="nodh: know what&#x27;s backed up, and where">
+<meta name="twitter:description" content="Free, open-source backup for Mac, Windows and Linux. Copies folders to your drives as plain files, checks every copy, and finds files with the drive unplugged.">
+<meta name="twitter:image" content="https://nodh.dev/img/og.png">
+<meta name="twitter:image:alt" content="nodh: know what's backed up, and where. The nodh app next to the headline.">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "SoftwareApplication",
+   "@id": "https://nodh.dev/#app",
+   "name": "nodh",
+   "description": "nodh is a free, open-source backup tool for Mac, Windows and Linux. It copies your folders to a drive or an S3 bucket as plain files, reads every copy back to check it, and lets your AI assistant check and run your backups.",
+   "url": "https://nodh.dev/",
+   "applicationCategory": "UtilitiesApplication",
+   "applicationSubCategory": "Backup software",
+   "operatingSystem": "macOS, Windows, Linux",
+   "softwareVersion": "0.1.0",
+   "license": "https://opensource.org/licenses/MIT",
+   "isAccessibleForFree": true,
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   },
+   "downloadUrl": "https://github.com/uttam-gelot/nodh/releases/latest",
+   "installUrl": "https://nodh.dev/#install",
+   "image": "https://nodh.dev/img/icon-512.png",
+   "screenshot": "https://nodh.dev/img/dashboard-light.webp",
+   "featureList": [
+    "Backs up folders to drives, folders and S3-compatible buckets as plain files",
+    "Reads every copy back and checks its BLAKE3 hash",
+    "Searches every backed-up file by name, path, tag or note, with the drive unplugged",
+    "Resumes a large file mid-transfer after a drive is pulled",
+    "Removes source files only after a verified copy",
+    "Model Context Protocol (MCP) server for Claude Code, Claude Desktop and Cursor",
+    "Desktop app and command-line tool for macOS, Windows and Linux"
+   ],
+   "sameAs": [
+    "https://github.com/uttam-gelot/nodh"
+   ]
+  },
+  {
+   "@type": "SoftwareSourceCode",
+   "@id": "https://nodh.dev/#code",
+   "name": "nodh",
+   "codeRepository": "https://github.com/uttam-gelot/nodh",
+   "programmingLanguage": [
+    "Rust",
+    "TypeScript"
+   ],
+   "license": "https://opensource.org/licenses/MIT",
+   "targetProduct": {
+    "@id": "https://nodh.dev/#app"
+   }
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://nodh.dev/#site",
+   "name": "nodh",
+   "url": "https://nodh.dev/",
+   "inLanguage": "en"
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://nodh.dev/#faq",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "What is nodh?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "nodh is a free, open-source backup tool for Mac, Windows and Linux. It copies your folders to a drive or an S3 bucket as plain files, reads every copy back to check it, and lets your AI assistant check and run your backups."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can I open my backup without nodh?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. nodh writes a mirror, not an archive. Your files sit in <drive>/data/<Flow name>/ as normal files. Open them in Finder, Explorer or any file manager, on any computer, with or without nodh installed."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How is nodh different from restic, Kopia or Borg?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "restic, Kopia and Borg store files as hashed blocks in a repository that only the tool can read. nodh writes plain files. The trade: nodh has no earlier versions, no encryption and no deduplication. If you need those, use restic or Kopia."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How is nodh different from an rsync script?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "nodh stores a BLAKE3 hash of every file in a catalog, re-reads the destination to verify it, removes a source file only after a verified copy, resumes a large file mid-transfer after a drive is pulled, and lets you search, tag and annotate every file it tracks."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does nodh encrypt my backup?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Files are stored as plain files. Use an encrypted APFS volume or server-side encryption on the bucket. Built-in encryption is on the roadmap."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does nodh keep old versions of a file?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. nodh is a mirror: a changed file overwrites its copy. A file deleted at the source stays at the destination until you run nodh prune --confirm."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Which systems does nodh support?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "macOS, Windows and Linux, with a desktop app and a command-line tool on each. Destinations can be local folders, external drives or S3-compatible buckets."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is nodh ready to use?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "nodh 0.1.0 is an early release. The automated tests run on macOS before every change. Linux, Windows and S3 have not yet been tested on real computers and providers, so expect issues there first. The README lists what is not tested yet."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can AI tools run my backups?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. nodh mcp is a Model Context Protocol server. Claude Code, Claude Desktop or Cursor can read backup status, search files and start a backup. Commands that remove files stay off unless you pass --allow-destructive."
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
+<link rel="preload" href="fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=5">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m10 9 5 3-5 3z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+  <symbol id="i-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.2"/></symbol>
+  <symbol id="i-unplug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></symbol>
+  <symbol id="os-mac" viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.7c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.2.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.5 1.3-2.6 0 0-2.5-1-2.5-3.7zM14.1 5.9c.6-.8 1.1-1.8 1-2.8-.9 0-2 .6-2.7 1.4-.6.7-1.1 1.7-1 2.7 1 .1 2-.5 2.7-1.3z"/></symbol>
+  <symbol id="os-win" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></symbol>
+  <symbol id="os-linux" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-2.2 0-3.6 1.9-3.6 4.6 0 1.5-.4 2.4-1.3 3.7C5.9 12 4.8 14 4.8 16.2c0 .8.1 1.5.4 2.1-.8.4-1.7.9-1.7 1.7 0 1.3 2.4 1.5 4 2 1 .3 1.8 0 2.4-.5.7.1 1.4.2 2.1.2s1.4-.1 2.1-.2c.6.5 1.4.8 2.4.5 1.6-.5 4-.7 4-2 0-.8-.9-1.3-1.7-1.7.3-.6.4-1.3.4-2.1 0-2.2-1.1-4.2-2.3-5.9-.9-1.3-1.3-2.2-1.3-3.7C15.6 3.9 14.2 2 12 2zm-1.6 4.2a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8zm3.2 0a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8zM12 9.2c.9 0 1.8.4 1.8.8S12.9 11 12 11s-1.8-.6-1.8-1 .9-.8 1.8-.8z"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 7 5 5-5 5M12 18h7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2"/></symbol>
+</svg>
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="nodh home"><img src="img/nodh-mark.svg" alt="" width="22" height="23">nodh</a>
+    <nav class="nav__links" aria-label="Sections">
+      <a href="#search">Find files</a>
+      <a href="#tour">Watch</a>
+      <a href="#plain">Open anywhere</a>
+      <a href="#checked">Safe copies</a>
+      <a href="#mcp">Ask your AI</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav__end">
+      <button class="mode" id="mode" type="button" aria-label="Dark mode" aria-pressed="false">
+        <svg class="i-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+        <svg class="i-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+      </button>
+      <a class="btn btn--ghost btn--sm" href="https://github.com/uttam-gelot/nodh"><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</a>
+      <a class="btn btn--primary btn--sm" href="#install">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="wrap hero__grid">
+    <div>
+      <p class="hook rise" style="--d:0ms"><span class="hook__drives" aria-hidden="true"><i></i><i></i><i></i></span>Three drives in a drawer. Which one has the photos?</p>
+      <h1 data-split style="--d:120ms">Know what's backed up, <span class="accent">and where.<svg class="scribble" viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 13 C 70 5, 150 3, 297 9 M 40 17 C 120 12, 200 11, 280 14"/></svg></span></h1>
+      <p class="hero__sub rise" style="--d:650ms">nodh backs up your folders to your drives as plain files and reads every copy back to check it. Search finds any file, even with the drive unplugged.</p>
+      <div class="hero__cta rise" style="--d:800ms">
+        <a class="btn btn--primary" href="#install" data-download><svg aria-hidden="true"><use href="#i-download"/></svg><span data-download-label>Download for Mac</span></a>
+        <a class="btn btn--ghost" href="#install" data-tab-link="cli"><svg aria-hidden="true"><use href="#i-term"/></svg>Install the CLI</a>
+      </div>
+      <p class="hero__proof rise" style="--d:950ms">
+        <span><svg aria-hidden="true"><use href="#i-check"/></svg>Free and open source</span>
+        <span><svg aria-hidden="true"><use href="#i-check"/></svg>Mac, Windows and Linux</span>
+        <span><svg aria-hidden="true"><use href="#i-check"/></svg>MCP server for your AI</span>
+      </p>
+    </div>
+
+    <div class="stage stage-in" id="stage">
+      <div class="window app" id="app" data-view="run" role="img" aria-label="The nodh app copies six photos and videos to a Samsung T7 drive, reads each copy back and checks its hash. Then the drive is unplugged, and a search for lisbon still finds the files and says which drive holds them.">
+        <div class="app__bar" aria-hidden="true">
+          <div class="window__lights"><i></i><i></i><i></i></div>
+          <ol class="beats"><li data-b="copy"><b>1</b>Copy</li><li data-b="check"><b>2</b>Check</li><li data-b="find"><b>3</b>Find</li></ol>
+        </div>
+        <div class="app__body" aria-hidden="true">
+          <aside class="app__side">
+            <h4>Flows</h4>
+            <div class="sd on"><svg><use href="#i-bolt"/></svg><span>Photos to T7<small>Every night</small></span></div>
+            <div class="sd"><svg><use href="#i-bolt"/></svg><span>Videos to WD<small>Every Sunday</small></span></div>
+            <h4>Drives</h4>
+            <div class="sd" id="sd-t7"><svg><use href="#i-drive"/></svg><span>Samsung T7<small><i class="dot"></i><span>Connected</span></small></span></div>
+            <div class="sd"><svg><use href="#i-drive"/></svg><span>WD Passport<small><i class="dot"></i>Connected</small></span></div>
+            <div class="sd"><svg><use href="#i-drive"/></svg><span>Archive HDD<small><i class="dot dot--off"></i>Unplugged</small></span></div>
+          </aside>
+          <div class="app__main">
+            <div class="view view--run">
+              <div class="run__head"><strong>Photos to T7</strong><span class="run__state" id="run-state">Copying</span><span class="run__cnt" id="run-cnt">0 / 1,284</span></div>
+              <div class="run__bar"><i id="run-bar"></i></div>
+              <ul class="files" id="run-files"></ul>
+              <p class="run__foot"><svg><use href="#i-check"/></svg><span><b>1,284 files</b> copied, then read back and matched.</span></p>
+            </div>
+            <div class="view view--find">
+              <div class="fbar"><svg><use href="#i-search"/></svg><span><span id="find-q"></span><span class="fbar__caret"></span></span></div>
+              <ul class="fres" id="find-res"></ul>
+              <p class="find__note"><svg><use href="#i-unplug"/></svg>The drive is in a drawer. The catalog still knows every file on it.</p>
+            </div>
+            <p class="toast"><svg><use href="#i-unplug"/></svg>Samsung T7 unplugged</p>
+          </div>
+        </div>
+      </div>
+      <p class="stage__caption"><span class="live" aria-hidden="true"></span>Copy, check, find. Example data.</p>
+    </div>
+  </div>
+
+  <div class="ribbons" id="ribbons" aria-hidden="true">
+    <div class="ribbon"><div class="ribbon__move"><div class="ribbon__track" id="ribbon"></div></div></div>
+  </div>
+</section>
+
+<section class="sec" id="search">
+  <div class="wrap">
+    <div class="sec__head sec__head--center">
+      <p class="label"><svg aria-hidden="true"><use href="#i-search"/></svg>Find files</p>
+      <h2 data-split>Every file, every drive, one search.</h2>
+      <p data-fill>Tag a shoot, add a note, and find it a year later with the drive in a drawer. The result tells you which drive to plug in.</p>
+    </div>
+
+    <div class="finder reveal" role="search" aria-label="Search demo" data-glow>
+      <div class="finder__side" role="group" aria-label="Filter by drive">
+        <h3>Drives</h3>
+        <button class="drv" type="button" data-drive="" aria-pressed="true"><svg aria-hidden="true"><use href="#i-all"/></svg><span>All drives<small>Catalog on this computer</small></span><span class="drv__n" data-n=""></span></button>
+        <button class="drv" type="button" data-drive="Samsung T7" aria-pressed="false"><svg aria-hidden="true"><use href="#i-drive"/></svg><span>Samsung T7<small><i class="dot dot--off"></i>Unplugged</small></span><span class="drv__n" data-n="Samsung T7"></span></button>
+        <button class="drv" type="button" data-drive="WD Passport" aria-pressed="false"><svg aria-hidden="true"><use href="#i-drive"/></svg><span>WD Passport<small><i class="dot"></i>Connected</small></span><span class="drv__n" data-n="WD Passport"></span></button>
+        <button class="drv" type="button" data-drive="Archive HDD" aria-pressed="false"><svg aria-hidden="true"><use href="#i-drive"/></svg><span>Archive HDD<small><i class="dot dot--off"></i>Unplugged</small></span><span class="drv__n" data-n="Archive HDD"></span></button>
+      </div>
+      <div class="finder__main">
+        <div class="finder__bar">
+          <svg aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="q" type="search" placeholder="Search every backup" value="lisbon" autocomplete="off" spellcheck="false" aria-label="Search the example catalog">
+          <kbd id="kbd">⌘K</kbd>
+        </div>
+        <div class="finder__chips" role="group" aria-label="Try a search">
+          <span>Try</span>
+          <button class="chip" type="button" data-q="lisbon" aria-pressed="true">lisbon</button>
+          <button class="chip" type="button" data-q="#print" aria-pressed="false">#print</button>
+          <button class="chip" type="button" data-q="tax" aria-pressed="false">tax</button>
+          <button class="chip" type="button" data-q=".mov" aria-pressed="false">.mov</button>
+          <button class="chip" type="button" data-q="first night" aria-pressed="false">first night</button>
+        </div>
+        <ul class="results" id="results" aria-live="polite"></ul>
+        <div class="finder__foot"><span id="count">0 results</span><span>Example catalog. Type anything.</span></div>
+      </div>
+    </div>
+
+    <div class="trio stagger">
+      <div><h3><svg aria-hidden="true"><use href="#i-unplug"/></svg>Works unplugged</h3><p>nodh keeps a catalog of every file it copied, so search does not need the drive.</p></div>
+      <div><h3><svg aria-hidden="true"><use href="#i-tag"/></svg>Tags and notes</h3><p>Mark what matters, then search for it by name, path, tag or note.</p></div>
+      <div><h3><svg aria-hidden="true"><use href="#i-drive"/></svg>Knows the drive</h3><p>Each result names the drive that holds it and says if that drive is plugged in.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="tour">
+  <div class="wrap">
+    <div class="sec__head sec__head--center">
+      <p class="label"><svg aria-hidden="true"><use href="#i-play"/></svg>Watch</p>
+      <h2 data-split>All of nodh in one minute.</h2>
+      <p data-fill>Run a backup, watch every copy get checked, tag a photo and find it again. Turn the sound on if you like.</p>
+    </div>
+    <div class="theatre" id="theatre">
+      <video id="tour-film" preload="none" playsinline poster="media/tour-poster.webp" width="1920" height="1080"
+        aria-label="A one-minute tour of nodh: why plain files, the dashboard, a backup run, the check of every copy, tags and notes in Browse, and the backup opened in Finder.">
+        <source src="media/tour.webm" type="video/webm">
+        <source src="media/tour.mp4" type="video/mp4">
+      </video>
+      <button class="theatre__play" id="tour-play" type="button" aria-label="Play the one-minute tour">
+        <span class="theatre__btn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+        <span class="theatre__txt">Play the tour<small>1:02 · sound on</small></span>
+      </button>
+    </div>
+    <ol class="chapters stagger" id="chapters">
+      <li><button type="button" data-t="0" data-end="17"><b>0:00</b>Why plain files<i></i></button></li>
+      <li><button type="button" data-t="17" data-end="24"><b>0:17</b>Dashboard<i></i></button></li>
+      <li><button type="button" data-t="24" data-end="33"><b>0:24</b>Run a backup<i></i></button></li>
+      <li><button type="button" data-t="33" data-end="39"><b>0:33</b>Check every copy<i></i></button></li>
+      <li><button type="button" data-t="39" data-end="45"><b>0:39</b>Tag and find<i></i></button></li>
+      <li><button type="button" data-t="45" data-end="62"><b>0:45</b>Open it anywhere<i></i></button></li>
+    </ol>
+  </div>
+</section>
+
+<section class="sec" id="plain">
+  <div class="wrap">
+    <div class="sec__head sec__head--center">
+      <p class="label"><svg aria-hidden="true"><use href="#i-eye"/></svg>Open anywhere</p>
+      <h2 data-split>Open it anywhere.</h2>
+      <p data-fill>Most backup apps store your files in their own format, so you need the app to get them back. Plug a nodh drive into another computer and it is a folder.</p>
+    </div>
+    <div class="compare" id="compare">
+      <div class="pane" data-glow>
+        <div class="pane__head"><h3>A typical backup repository</h3><span>Needs the app to read</span></div>
+<pre class="tree" aria-label="Folder listing of a block-based backup repository"><span class="d">backup-repo/</span>
+├── config
+├── <span class="d">data/</span>
+│   ├── <span class="d">3f/</span>
+│   │   ├── <span class="h">3fa91c0e8b27d4f1a6c95e…</span>
+│   │   └── <span class="h">3fd07b11ce4a9082e5f6d3…</span>
+│   └── <span class="d">a8/</span>
+│       └── <span class="h">a81fe72c5d90b3346e1a07…</span>
+├── <span class="d">index/</span>
+│   └── <span class="h">0c4e9d2a71f8b65e03c1d9…</span>
+└── <span class="d">snapshots/</span></pre>
+        <p class="pane__foot">Where is IMG_0412.HEIC? Ask the app.</p>
+      </div>
+      <div class="pane pane--nodh" data-glow>
+        <div class="pane__head"><h3>A nodh backup</h3><span>Any file manager reads it</span></div>
+<pre class="tree" aria-label="Folder listing of a nodh backup: normal folders and files"><span class="d">Samsung T7/</span>
+└── <span class="d">data/</span>
+    └── <span class="d">Photos to T7/</span>
+        ├── <span class="d">2024/</span>
+        │   └── <span class="d">Lisbon/</span>
+        │       ├── IMG_0411.HEIC
+        │       ├── <span class="t">IMG_0412.HEIC</span>
+        │       └── IMG_0413.MOV
+        └── <span class="d">2025/</span>
+            └── DSC_4301.HEIC</pre>
+        <p class="pane__foot">There it is. Double-click to open.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="checked">
+  <div class="wrap">
+    <div class="sec__head sec__head--center">
+      <p class="label"><svg aria-hidden="true"><use href="#i-shield"/></svg>Safe copies</p>
+      <h2 data-split>Every copy checked.</h2>
+      <p data-fill>A copy you never read back is a guess. nodh reads each file back from the drive and matches its BLAKE3 hash against the original.</p>
+    </div>
+    <div class="proof">
+    <div class="shotwrap reveal">
+      <img class="only-light" src="img/changes-light.webp" width="1600" height="1097" loading="lazy" decoding="async" alt="The Changes tab of a Flow in nodh lists the files that the next backup will copy, grouped by folder.">
+      <img class="only-dark" src="img/changes-dark.webp" width="1600" height="1097" loading="lazy" decoding="async" alt="The Changes tab of a Flow in nodh lists the files that the next backup will copy, grouped by folder.">
+      <div class="verify" id="verify" aria-hidden="true">
+        <div class="verify__row"><span class="verify__spin"></span><span><span class="v-run">Checking Photos to T7</span><span class="v-done">Photos to T7 checked</span></span><span class="verify__num"><b data-count="1284">1,284</b> / 1,284</span></div>
+        <div class="verify__bar"><i></i></div>
+        <p class="verify__foot"><svg><use href="#i-check"/></svg>Every copy matched its BLAKE3 hash</p>
+      </div>
+    </div>
+
+    <ul class="proof__list stagger">
+      <li><i><svg aria-hidden="true"><use href="#i-replay"/></svg></i><div><h3>Picks up where it stopped</h3><p>Pull the cable in the middle of a large file. nodh carries on from the same spot.</p></div></li>
+      <li><i><svg aria-hidden="true"><use href="#i-doc"/></svg></i><div><h3>Metadata kept</h3><p>Dates, permissions, extended attributes and ACLs go with the file.</p></div></li>
+      <li><i><svg aria-hidden="true"><use href="#i-eye"/></svg></i><div><h3>See what will change</h3><p>Check Changes lists every file to copy before you run.</p></div></li>
+      <li><i><svg aria-hidden="true"><use href="#i-check"/></svg></i><div><h3>Copy, check, then delete</h3><p>Free up space: nodh removes an original only after its copy checks out.</p></div></li>
+      <li><i><svg aria-hidden="true"><use href="#i-drive"/></svg></i><div><h3>Drives come and go</h3><p>nodh tells you which drive to plug in. Nothing fails quietly.</p></div></li>
+      <li><i><svg aria-hidden="true"><use href="#i-lock"/></svg></i><div><h3>Safe by default</h3><p>Faster modes say what you give up before you turn one on.</p></div></li>
+    </ul>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="mcp">
+  <div class="wrap">
+    <div class="sec__head sec__head--center">
+      <p class="label"><svg aria-hidden="true"><use href="#i-spark"/></svg>Ask your AI</p>
+      <h2 data-split>Ask your AI about your backups.</h2>
+      <p data-fill>nodh includes a Model Context Protocol server. Claude Code, Claude Desktop and Cursor can check status, search your files and run a backup. It runs on your computer and opens no network port.</p>
+    </div>
+
+    <div class="mcp">
+      <div class="chat reveal" id="chat" aria-label="Example conversation with an AI assistant that uses nodh" data-glow>
+        <div class="chat__top"><span>Example conversation</span><button class="replay" type="button" id="replay"><svg aria-hidden="true"><use href="#i-replay"/></svg>Replay</button></div>
+        <div class="chat__msg chat__msg--you" data-step><span class="chat__who">You</span>Is everything from the Lisbon trip backed up?</div>
+        <div class="chat__tool" data-step><b>nodh</b> find "lisbon" → 214 files, 2 Flows</div>
+        <div class="chat__tool" data-step><b>nodh</b> status → Photos to T7, verified 3 hours ago</div>
+        <div class="typing" data-step aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="chat__msg" data-step><span class="chat__who">Assistant</span><span class="stream">Yes. All <strong>214 files</strong> are on <strong>Samsung T7</strong> and were checked 3 hours ago. <span class="warn">12 videos</span> are not on your second drive yet. Want me to run <strong>Videos to WD</strong>?</span></div>
+        <div class="chat__ask" aria-hidden="true"><span>Ask about your backups</span><i><svg><use href="#i-arrow"/></svg></i></div>
+      </div>
+
+      <div class="setup reveal" style="transition-delay:120ms">
+        <h3>Add nodh to your AI tool</h3>
+        <p>Or open Settings › Advanced › AI assistants in the app and click Copy setup.</p>
+        <div class="tabs" role="tablist" aria-label="AI tool">
+          <span class="tabs__ind" aria-hidden="true"></span>
+          <button role="tab" id="t-cc" aria-controls="p-cc" aria-selected="true" data-tab="cc">Claude Code</button>
+          <button role="tab" id="t-cd" aria-controls="p-cd" aria-selected="false" data-tab="cd" tabindex="-1">Claude Desktop</button>
+          <button role="tab" id="t-cu" aria-controls="p-cu" aria-selected="false" data-tab="cu" tabindex="-1">Cursor</button>
+        </div>
+        <div class="panel" id="p-cc" role="tabpanel" aria-labelledby="t-cc">
+          <div class="cmd cmd--sh"><code>claude mcp add nodh -- nodh mcp</code><button class="copy" type="button" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+        </div>
+        <div class="panel" id="p-cd" role="tabpanel" aria-labelledby="t-cd" hidden>
+          <div class="cmd"><code>{
+  "mcpServers": {
+    "nodh": { "command": "nodh", "args": ["mcp"] }
+  }
+}</code><button class="copy" type="button" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+          <p class="panel__note">Add to <code>claude_desktop_config.json</code>, then restart Claude Desktop.</p>
+        </div>
+        <div class="panel" id="p-cu" role="tabpanel" aria-labelledby="t-cu" hidden>
+          <div class="cmd"><code>{
+  "mcpServers": {
+    "nodh": { "command": "nodh", "args": ["mcp"] }
+  }
+}</code><button class="copy" type="button" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+          <p class="panel__note">Add to <code>~/.cursor/mcp.json</code>.</p>
+        </div>
+
+        <div class="tools">
+          <div><h4><svg aria-hidden="true"><use href="#i-eye"/></svg>Read</h4><ul><li>status</li><li>list_flows</li><li>devices</li><li>find</li><li>diff</li><li>prune_plan</li><li>restore_plan</li></ul></div>
+          <div><h4><svg aria-hidden="true"><use href="#i-bolt"/></svg>Run and change</h4><ul><li>backup</li><li>verify</li><li>add_tag</li><li>remove_tag</li><li>set_note</li><li>remove_note</li></ul></div>
+          <div class="lock"><h4><svg aria-hidden="true"><use href="#i-lock"/></svg>Off until you turn them on</h4><ul><li>prune</li><li>restore</li></ul></div>
+        </div>
+        <p class="safe"><svg aria-hidden="true"><use href="#i-shield"/></svg><span><code>prune</code> and <code>restore</code> run only a plan the AI showed you first. A plan works once and expires after 10 minutes. <code>backup</code> never removes a source file.</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="install">
+  <div class="wrap">
+    <div class="sec__head sec__head--center">
+      <p class="label"><svg aria-hidden="true"><use href="#i-download"/></svg>Download</p>
+      <h2 data-split>Get nodh.</h2>
+      <p>Free and open source under the MIT license. Version 0.1.0.</p>
+    </div>
+    <div class="get reveal" data-glow>
+      <div class="get__app">
+        <div class="dl pick" id="pick">
+          <a class="dl__main" id="get-btn" href="https://github.com/uttam-gelot/nodh/releases/latest/download/Nodh-universal.dmg"><svg aria-hidden="true"><use href="#i-download"/></svg><span id="get-label">Download for Mac</span></a>
+          <button class="dl__os" id="pick-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="pick-list" aria-label="Choose your system. Now: macOS">
+            <svg aria-hidden="true"><use id="pick-ic" href="#os-mac"/></svg><svg class="pick__chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </button>
+          <ul class="pick__list" id="pick-list" role="listbox" tabindex="-1" aria-label="Choose your system">
+            <li role="option" id="o-mac" data-os="mac" aria-selected="true"><span><svg aria-hidden="true"><use href="#os-mac"/></svg></span><span><b>macOS</b><small>Apple silicon and Intel</small></span><svg class="pick__tick" aria-hidden="true"><use href="#i-tick"/></svg></li>
+            <li role="option" id="o-win" data-os="win" aria-selected="false"><span><svg aria-hidden="true"><use href="#os-win"/></svg></span><span><b>Windows</b><small>64-bit installer</small></span><svg class="pick__tick" aria-hidden="true"><use href="#i-tick"/></svg></li>
+            <li role="option" id="o-linux" data-os="linux" aria-selected="false"><span><svg aria-hidden="true"><use href="#os-linux"/></svg></span><span><b>Linux</b><small>AppImage or .deb</small></span><svg class="pick__tick" aria-hidden="true"><use href="#i-tick"/></svg></li>
+          </ul>
+        </div>
+        <p class="get__meta" id="get-meta"><b>Nodh-universal.dmg</b> · Apple silicon and Intel</p>
+        <p class="get__note"><span id="get-note">Not signed yet.</span></p>
+      </div>
+      <div class="get__cli" id="cli">
+        <div class="get__cli-head">
+          <h3><svg aria-hidden="true"><use href="#i-term"/></svg>Command line</h3>
+          <div class="tabs" role="tablist" aria-label="Install method" id="cli-tabs">
+            <span class="tabs__ind" aria-hidden="true"></span>
+            <button role="tab" id="t-sh" aria-controls="p-sh" aria-selected="true" data-tab="sh">Script</button>
+            <button role="tab" id="t-npm" aria-controls="p-npm" aria-selected="false" data-tab="npm" tabindex="-1">npm</button>
+            <button role="tab" id="t-cargo" aria-controls="p-cargo" aria-selected="false" data-tab="cargo" tabindex="-1">Cargo</button>
+          </div>
+        </div>
+        <div class="panel" id="p-sh" role="tabpanel" aria-labelledby="t-sh">
+          <div class="cmd cmd--sh" id="sh-box"><code id="sh-code">curl -fsSL https://github.com/uttam-gelot/nodh/releases/latest/download/install.sh | sh</code><button class="copy" type="button" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+          <p class="panel__note" id="sh-note">Puts <code>nodh</code> in <code>~/.local/bin</code>, never uses sudo, and checks the download against the release checksums.</p>
+        </div>
+        <div class="panel" id="p-npm" role="tabpanel" aria-labelledby="t-npm" hidden>
+          <div class="cmd cmd--sh" data-shell><code>npm install -g @uge/nodh</code><button class="copy" type="button" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+          <p class="panel__note">The same <code>nodh</code> tool, from the npm registry.</p>
+        </div>
+        <div class="panel" id="p-cargo" role="tabpanel" aria-labelledby="t-cargo" hidden>
+          <div class="cmd cmd--sh" data-shell><code>cargo install nodh</code><button class="copy" type="button" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+          <p class="panel__note">Builds from source. Needs Rust 1.88 or newer.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="faq">
+  <div class="wrap">
+    <div class="sec__head sec__head--center">
+      <h2 data-split>FAQ</h2>
+      <p>Something missing? <a href="https://github.com/uttam-gelot/nodh/issues">Ask on GitHub.</a></p>
+    </div>
+    <div class="faq-box reveal">
+<div class="faq">
+<details><summary><h3>What is nodh?</h3></summary><p>nodh is a free, open-source backup tool for Mac, Windows and Linux. It copies your folders to a drive or an S3 bucket as plain files, reads every copy back to check it, and lets your AI assistant check and run your backups.</p></details>
+<details><summary><h3>Can I open my backup without nodh?</h3></summary><p>Yes. nodh writes a mirror, not an archive. Your files sit in &lt;drive&gt;/data/&lt;Flow name&gt;/ as normal files. Open them in Finder, Explorer or any file manager, on any computer, with or without nodh installed.</p></details>
+<details><summary><h3>How is nodh different from restic, Kopia or Borg?</h3></summary><p>restic, Kopia and Borg store files as hashed blocks in a repository that only the tool can read. nodh writes plain files. The trade: nodh has no earlier versions, no encryption and no deduplication. If you need those, use restic or Kopia.</p></details>
+<details><summary><h3>How is nodh different from an rsync script?</h3></summary><p>nodh stores a BLAKE3 hash of every file in a catalog, re-reads the destination to verify it, removes a source file only after a verified copy, resumes a large file mid-transfer after a drive is pulled, and lets you search, tag and annotate every file it tracks.</p></details>
+<details><summary><h3>Does nodh encrypt my backup?</h3></summary><p>No. Files are stored as plain files. Use an encrypted APFS volume or server-side encryption on the bucket. Built-in encryption is on the roadmap.</p></details>
+<details><summary><h3>Does nodh keep old versions of a file?</h3></summary><p>No. nodh is a mirror: a changed file overwrites its copy. A file deleted at the source stays at the destination until you run nodh prune --confirm.</p></details>
+<details><summary><h3>Which systems does nodh support?</h3></summary><p>macOS, Windows and Linux, with a desktop app and a command-line tool on each. Destinations can be local folders, external drives or S3-compatible buckets.</p></details>
+<details><summary><h3>Is nodh ready to use?</h3></summary><p>nodh 0.1.0 is an early release. The automated tests run on macOS before every change. Linux, Windows and S3 have not yet been tested on real computers and providers, so expect issues there first. The README lists what is not tested yet.</p></details>
+<details><summary><h3>Can AI tools run my backups?</h3></summary><p>Yes. nodh mcp is a Model Context Protocol server. Claude Code, Claude Desktop or Cursor can read backup status, search files and start a backup. Commands that remove files stay off unless you pass --allow-destructive.</p></details>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="wrap">
+    <img src="img/nodh-mark.svg" alt="" width="64" height="68">
+    <h2 data-split>Know what's backed up, and where.</h2>
+    <p>Free for Mac, Windows and Linux.</p>
+    <div class="hero__cta">
+      <a class="btn btn--primary" href="#install" data-download><svg aria-hidden="true"><use href="#i-download"/></svg><span data-download-label>Download for Mac</span></a>
+      <a class="btn btn--ghost" href="https://github.com/uttam-gelot/nodh"><svg aria-hidden="true"><use href="#i-github"/></svg>Star on GitHub</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>nodh 0.1.0 · MIT license</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/uttam-gelot/nodh">GitHub</a>
+      <a href="https://github.com/uttam-gelot/nodh/releases">Releases</a>
+      <a href="https://github.com/uttam-gelot/nodh#use-with-ai-tools">MCP setup</a>
+      <a href="https://github.com/uttam-gelot/nodh/blob/main/SECURITY.md">Security</a>
+      <a href="llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="main.js?v=2" defer></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 # Formula/nodh.rb in the tap repository uttam-gelot/homebrew-nodh.
 class Nodh < Formula
   desc "Backups as plain files, with every copy checked"
-  homepage "https://github.com/uttam-gelot/nodh"
+  homepage "https://nodh.dev"
   version "@VERSION@"
   license "MIT"
 

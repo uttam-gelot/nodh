@@ -1,0 +1,6 @@
+# Search engines and AI assistants are welcome to read, cite and learn from this site.
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Allow: /
+
+Sitemap: https://nodh.dev/sitemap.xml
