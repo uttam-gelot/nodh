@@ -22,13 +22,23 @@ type BackupOperationState = {
   clearResult: (flowId: number) => void;
 };
 
+/**
+ * The phase of the last progress event of every operation. Tauri delivers events apart
+ * from command results, so this event can arrive after the result. It must end the live
+ * state, not start it again.
+ */
+const FINISHED_PHASE = "Complete";
+
 export const useBackupOperationStore = create<BackupOperationState>((set) => ({
   activeByFlow: {},
   resultByFlow: {},
   errorByFlow: {},
   setProgress: (progress) =>
     set((state) => ({
-      activeByFlow: { ...state.activeByFlow, [progress.flow_id]: progress },
+      activeByFlow: {
+        ...state.activeByFlow,
+        [progress.flow_id]: progress.phase === FINISHED_PHASE ? undefined : progress,
+      },
       errorByFlow: { ...state.errorByFlow, [progress.flow_id]: undefined },
     })),
   setResult: (result) =>
