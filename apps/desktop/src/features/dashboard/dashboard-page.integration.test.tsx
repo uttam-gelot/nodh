@@ -267,8 +267,8 @@ describe("DashboardPage", () => {
 
     renderPage();
 
-    // One card says it: the verdict, then each problem once, with its fix.
-    const hero = screen.getByRole("region", { name: "2 Flows need attention" });
+    // One card says it: the count of problems, then each problem once, with its fix.
+    const hero = screen.getByRole("region", { name: "2 issues need attention" });
     const list = within(hero).getByRole("list", { name: "Needs attention" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(2);

@@ -69,6 +69,14 @@ function VerdictDetail({ verdict, flows }: { verdict: DashboardVerdict; flows: F
  */
 export function StatusHero({ flows, items }: { flows: FlowSummary[]; items: AttentionItem[] }) {
   const verdict = getDashboardVerdict(flows);
+  // The rows under the title can name a Location, a drive or a check, not only a Flow.
+  // Count what is listed, so the title and the list never disagree.
+  const title =
+    verdict.kind === "attention" && items.length > 0
+      ? items.length === 1
+        ? "1 issue needs attention"
+        : `${items.length} issues need attention`
+      : verdict.title;
 
   return (
     <section
@@ -80,7 +88,7 @@ export function StatusHero({ flows, items }: { flows: FlowSummary[]; items: Atte
           <VerdictIcon verdict={verdict} />
         </span>
         <div className="dashboard-hero__text" role="status" aria-atomic="true">
-          <h2 id="dashboard-hero-title">{verdict.title}</h2>
+          <h2 id="dashboard-hero-title">{title}</h2>
           <VerdictDetail verdict={verdict} flows={flows} />
         </div>
       </div>

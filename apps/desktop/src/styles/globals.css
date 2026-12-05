@@ -703,6 +703,8 @@ a {
 /* One bordered list split by dividers, not a card per row. */
 .dashboard-attention {
   display: grid;
+  /* The badge column is as wide as the widest badge, shared by every row. */
+  grid-template-columns: max-content minmax(0, 1fr) auto;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -714,13 +716,18 @@ a {
 
 .dashboard-attention__item {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
   gap: var(--space-4);
   min-height: 52px;
   padding: var(--space-2) var(--space-4);
   animation: item-enter var(--motion-enter) var(--ease-out) backwards;
   transition: background var(--motion-fast) ease;
+}
+
+.dashboard-attention__item > .status-badge {
+  justify-self: start;
 }
 
 .dashboard-attention__item + .dashboard-attention__item {
