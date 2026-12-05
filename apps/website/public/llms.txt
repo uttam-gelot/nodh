@@ -1,0 +1,27 @@
+# nodh
+
+> nodh is a free, open-source backup tool for Mac, Windows and Linux. It copies your folders to a drive or an S3 bucket as plain files, reads every copy back to check it, and lets your AI assistant check and run your backups.
+
+nodh is a mirror, not an archive: the destination is a normal folder tree (`<drive>/data/<Flow name>/`) that any file manager can open without nodh. A SQLite catalog on your computer stores a BLAKE3 hash, tags and notes for every file, so search works with the drive unplugged and names the drive that holds each file. Version 0.1.0, an early release. MIT license.
+
+nodh has no encryption, no earlier versions of a file and no cross-file deduplication yet. For those, use restic or Kopia.
+
+## Pages
+
+- [Home as Markdown](https://nodh.dev/index.md): what nodh does, how to install it, FAQ
+- [README](https://github.com/uttam-gelot/nodh#readme): install per system, quick start, feature comparison, benchmarks
+- [Download](https://github.com/uttam-gelot/nodh/releases/latest): desktop app and command-line tool for macOS, Windows and Linux
+- [MCP setup](https://github.com/uttam-gelot/nodh#use-with-ai-tools): connect Claude Code, Claude Desktop or Cursor with `nodh mcp`
+
+## Install
+
+- macOS and Linux: `curl -fsSL https://github.com/uttam-gelot/nodh/releases/latest/download/install.sh | sh`
+- Windows (PowerShell): `irm https://github.com/uttam-gelot/nodh/releases/latest/download/install.ps1 | iex`
+- npm: `npm install -g @uge/nodh`
+- Cargo: `cargo install nodh`
+
+## Optional
+
+- [Speed](https://github.com/uttam-gelot/nodh#speed): 50,000 small files vs rsync and rclone, with the raw results in [docs/benchmarks](https://github.com/uttam-gelot/nodh/tree/main/docs/benchmarks)
+- [Command line](https://github.com/uttam-gelot/nodh#the-command-line): the main commands. `nodh --help` lists every flag.
+- [Security policy](https://github.com/uttam-gelot/nodh/blob/main/SECURITY.md)
