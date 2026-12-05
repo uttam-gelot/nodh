@@ -197,6 +197,13 @@ describe("FilesPage", () => {
     expect(screen.getByRole("button", { name: /List/ })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("opens a file from quick search: its Flow, its name and the file selected", () => {
+    renderPage("/files?flow=7&query=2026&file=101&view=list");
+
+    expect(fixtures.browseInput).toMatchObject({ flow_id: 7, query: "2026" });
+    expect(screen.getByRole("heading", { name: "2026" })).toBeTruthy();
+  });
+
   it("ignores a state in the URL that Browse does not know", () => {
     renderPage("/files?state=nonsense");
 

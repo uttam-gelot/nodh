@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   ChevronsDownUp,
   ChevronsUpDown,
@@ -36,7 +36,6 @@ import {
 } from "@/app/queries";
 import { Button } from "@/components/ui/button";
 import { DataToolbar } from "@/components/ui/data-toolbar";
-import { QUICK_SEARCH_TARGET } from "@/features/search/quick-search";
 import { DisabledHint } from "@/components/ui/disabled-hint";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InspectorPanel } from "@/components/ui/inspector-panel";
@@ -1103,11 +1102,6 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
   const flows = useFlows();
   const initialFlowId = Number(searchParams.get("flow"));
   const [query, setQuery] = useState(searchParams.get("query") ?? "");
-  const urlQuery = searchParams.get("query");
-  // The search shortcut can open Browse again with new words while it is on screen.
-  useEffect(() => {
-    if (urlQuery !== null) setQuery(urlQuery);
-  }, [urlQuery]);
   const [selectedFlowId, setSelectedFlowId] = useState<number | undefined>(
     lockedFlow?.id ??
       (Number.isFinite(initialFlowId) && initialFlowId > 0 ? initialFlowId : undefined),
@@ -1130,7 +1124,9 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
   const [sortKey, setSortKey] = useState<FileSortKey>("path");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [expandedFolderKeys, setExpandedFolderKeys] = useState<Set<string>>(new Set());
-  const [selectedId, setSelectedId] = useState<number | undefined>();
+  const [selectedId, setSelectedId] = useState<number | undefined>(
+    () => Number(searchParams.get("file")) || undefined,
+  );
   const [openNotice, setOpenNotice] = useState<
     { tone: "info" | "error"; text: string } | undefined
   >();
@@ -1335,7 +1331,6 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
           search={{
             label: "Search backed-up files",
             placeholder: "Search by name or path",
-            [QUICK_SEARCH_TARGET]: "",
             value: query,
             onChange: (event) => setQuery(event.currentTarget.value),
           }}
@@ -1555,6 +1550,7 @@ export function FileBrowserSurface({ lockedFlow }: FileBrowserSurfaceProps) {
 }
 
 export function FilesPage() {
+  const location = useLocation();
   return (
     <main className="page file-browser-page" id="main-content">
       <PageHeader
@@ -1562,7 +1558,9 @@ export function FilesPage() {
         title="Browse"
         description="Search and inspect backed-up paths across every Flow."
       />
-      <FileBrowserSurface />
+      {/* Quick search can open Browse again with new words while it is on screen. A new
+          key per navigation starts the surface fresh from the URL. */}
+      <FileBrowserSurface key={location.key} />
     </main>
   );
 }

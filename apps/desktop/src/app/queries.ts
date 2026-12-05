@@ -307,10 +307,11 @@ export function useFlowRuns(flowId: number, enabled = true) {
   });
 }
 
-export function useBrowseFiles(input: BrowseFilesInput) {
+export function useBrowseFiles(input: BrowseFilesInput, enabled = true) {
   return useQuery({
     queryKey: ["files", "browse", input],
     queryFn: () => browseFiles(input),
+    enabled,
     staleTime: 10_000,
     retry: false,
   });
