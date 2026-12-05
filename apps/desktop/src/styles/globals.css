@@ -7479,6 +7479,18 @@ textarea {
   font-weight: 800;
 }
 
+/* The Browse toolbar holds filters, sort and this switcher in one row. Below this
+   width the labels crowd it, so the buttons show icons only. */
+@media (max-width: 1100px) {
+  .view-switcher button {
+    padding: 0 var(--space-2);
+  }
+
+  .view-switcher__label {
+    display: none;
+  }
+}
+
 .file-browser__subbar {
   display: flex;
   min-width: 0;

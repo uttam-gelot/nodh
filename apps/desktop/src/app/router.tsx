@@ -8,36 +8,51 @@ import { FlowsPage } from "@/features/flows/flows-page";
 import { LocationsPage } from "@/features/locations/locations-page";
 import { SettingsPage } from "@/features/settings/settings-page";
 
-const router = createMemoryRouter([
+/**
+ * Opts in to every React Router v7 behavior now. Without these flags v6 logs a
+ * deprecation warning per flag on start-up, and the later move to v7 changes nothing.
+ */
+const router = createMemoryRouter(
+  [
+    {
+      path: "/",
+      element: <AppShell />,
+      children: [
+        { index: true, element: <DashboardPage /> },
+        {
+          path: "flows",
+          element: <FlowsPage />,
+        },
+        {
+          path: "flows/:flowId",
+          element: <FlowDetailPage />,
+        },
+        {
+          path: "files",
+          element: <FilesPage />,
+        },
+        {
+          path: "locations",
+          element: <LocationsPage />,
+        },
+        {
+          path: "settings",
+          element: <SettingsPage />,
+        },
+      ],
+    },
+  ],
   {
-    path: "/",
-    element: <AppShell />,
-    children: [
-      { index: true, element: <DashboardPage /> },
-      {
-        path: "flows",
-        element: <FlowsPage />,
-      },
-      {
-        path: "flows/:flowId",
-        element: <FlowDetailPage />,
-      },
-      {
-        path: "files",
-        element: <FilesPage />,
-      },
-      {
-        path: "locations",
-        element: <LocationsPage />,
-      },
-      {
-        path: "settings",
-        element: <SettingsPage />,
-      },
-    ],
+    future: {
+      v7_relativeSplatPath: true,
+      v7_fetcherPersist: true,
+      v7_normalizeFormMethod: true,
+      v7_partialHydration: true,
+      v7_skipActionErrorRevalidation: true,
+    },
   },
-]);
+);
 
 export function AppRouter() {
-  return <RouterProvider router={router} />;
+  return <RouterProvider router={router} future={{ v7_startTransition: true }} />;
 }

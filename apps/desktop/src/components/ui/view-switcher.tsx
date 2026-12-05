@@ -10,7 +10,11 @@ type ViewSwitcherProps<T extends string> = {
   onChange: (view: T) => void;
 };
 
-/** Icon-and-label buttons that switch how a page lays out the same items. */
+/**
+ * Icon-and-label buttons that switch how a page lays out the same items. In a narrow
+ * window the stylesheet hides the labels, so each button keeps its name in
+ * `aria-label` and a `title` tooltip.
+ */
 export function ViewSwitcher<T extends string>({
   label,
   value,
@@ -26,10 +30,12 @@ export function ViewSwitcher<T extends string>({
             key={option.value}
             type="button"
             aria-pressed={value === option.value}
+            aria-label={option.label}
+            title={option.label}
             onClick={() => onChange(option.value)}
           >
             <Icon size={15} aria-hidden="true" />
-            <span>{option.label}</span>
+            <span className="view-switcher__label">{option.label}</span>
           </button>
         );
       })}
