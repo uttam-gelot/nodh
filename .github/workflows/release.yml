@@ -91,11 +91,15 @@ jobs:
           tar -czf dist/nodh-universal-apple-darwin.tar.gz -C build/cli nodh LICENSE README.md
 
       # The app ships the universal CLI as its sidecar. Tauri looks for it under the
-      # name of the build target.
+      # name of the build target. A universal build also compiles each architecture
+      # on its own, and each of those checks for its own name, so the universal
+      # binary goes in under all three.
       - name: App
         run: |
           mkdir -p apps/desktop/src-tauri/binaries
-          cp build/cli/nodh apps/desktop/src-tauri/binaries/nodh-universal-apple-darwin
+          for triple in universal-apple-darwin aarch64-apple-darwin x86_64-apple-darwin; do
+            cp build/cli/nodh "apps/desktop/src-tauri/binaries/nodh-$triple"
+          done
           cd apps/desktop
           bun install --frozen-lockfile
           bun run tauri build --target universal-apple-darwin --bundles app,dmg \
