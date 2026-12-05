@@ -5409,6 +5409,41 @@ a {
   line-height: 1.4;
 }
 
+/* Numbers on a Flow or Location card: one strip, cells split by thin dividers. */
+.card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) 0;
+  margin: 0;
+}
+
+.card-stats__item {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  padding: 0 var(--space-4);
+  border-left: 1px solid var(--border);
+}
+
+.card-stats__item:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.card-stats__label {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.card-stats__value {
+  color: var(--foreground);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* One line. The head shrinks first and ends in "…", so the ellipsis lands in the
    middle of the path and the last part stays readable. */
 .path-text {

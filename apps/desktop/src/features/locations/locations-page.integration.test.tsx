@@ -58,6 +58,8 @@ vi.mock("@/app/queries", () => ({
     isPending: false,
     error: null,
   }),
+  useCatalogStats: () => ({ data: undefined, isPending: true }),
+  useFlows: () => ({ data: [], isPending: false }),
   useDriveSpace: () => ({
     data: [
       {

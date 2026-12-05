@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, ChevronDown, Plus, TriangleAlert, Workflow } from "lucide-react";
 
 import { PageHeader } from "@/app/page-shell";
-import { useAddFlow, useFlows, useLocations } from "@/app/queries";
+import { useAddFlow, useCatalogStats, useDriveSpace, useFlows, useLocations } from "@/app/queries";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +17,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormField } from "@/components/ui/form-field";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { CardStats, type CardStat } from "@/components/ui/card-stats";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { flowNumbers, type FlowNumbers } from "@/features/flows/flow-stats";
+import { driveReading } from "@/features/locations/drive-space";
+import { formatPercent } from "@/features/dashboard/catalog-summary";
+import { formatBytes } from "@/lib/format";
+import type { DriveSpace } from "@/schemas/drive-space";
 import type { FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
 import { LocationIcon, locationTypeLabel, reachabilityCopy } from "@/features/flows/flow-location";
@@ -112,7 +118,48 @@ function FlowEndpoint({ label, location }: { label: string; location: LocationSu
   );
 }
 
-function FlowTile({ flow }: { flow: FlowSummary }) {
+function plural(count: number, singular: string) {
+  return `${count.toLocaleString()} ${count === 1 ? singular : `${singular}s`}`;
+}
+
+/** What the Flow has backed up, how much is checked, and room left where it writes. */
+function flowStats(numbers: FlowNumbers | null, drive: DriveSpace | undefined): CardStat[] {
+  const stats: CardStat[] = [
+    {
+      label: "Backed up",
+      value: numbers
+        ? `${plural(numbers.protected.files, "file")} · ${formatBytes(numbers.protected.bytes)}`
+        : "Nothing yet",
+    },
+    {
+      label: "Verified",
+      value:
+        numbers?.verifiedPercent === null || !numbers
+          ? "Not yet"
+          : formatPercent(numbers.verifiedPercent),
+    },
+    { label: "On destination", value: formatBytes(numbers?.storedBytes ?? 0) },
+  ];
+  const reading = drive ? driveReading(drive) : null;
+  if (reading) {
+    stats.push({
+      label: reading.live ? "Free on drive" : "Free when last seen",
+      value: `${formatBytes(reading.free)} of ${formatBytes(reading.total)}`,
+    });
+  }
+  return stats;
+}
+
+function FlowTile({
+  flow,
+  numbers,
+  drive,
+}: {
+  flow: FlowSummary;
+  numbers: FlowNumbers | null;
+  /** Space on the destination drive, for an external drive only. */
+  drive: DriveSpace | undefined;
+}) {
   const status = getFlowStatus(flow);
   return (
     <Link to={`/flows/${flow.id}`} className="flow-tile">
@@ -129,6 +176,7 @@ function FlowTile({ flow }: { flow: FlowSummary }) {
         <ArrowRight className="flow-tile__arrow" size={18} aria-hidden="true" />
         <FlowEndpoint label="Destination" location={flow.destination} />
       </span>
+      <CardStats stats={flowStats(numbers, drive)} />
       <span className="flow-tile__footer">
         <span>Destination folder: {flow.destination_prefix}</span>
         <span>
@@ -235,6 +283,15 @@ export function FlowsPage() {
   };
 
   const availableLocations = useMemo(() => locations.data ?? [], [locations.data]);
+  const catalogStats = useCatalogStats();
+  const driveSpace = useDriveSpace();
+  const driveByLocation = useMemo(
+    () =>
+      new Map(
+        (driveSpace.data ?? []).flatMap((drive) => drive.location_ids.map((id) => [id, drive])),
+      ),
+    [driveSpace.data],
+  );
 
   return (
     <main className="page" id="main-content">
@@ -269,7 +326,11 @@ export function FlowsPage() {
         <div className="flow-grid" role="list" aria-label="Saved Flows">
           {flows.data.map((flow) => (
             <div role="listitem" key={flow.id}>
-              <FlowTile flow={flow} />
+              <FlowTile
+                flow={flow}
+                numbers={catalogStats.data ? flowNumbers(catalogStats.data, flow.id) : null}
+                drive={driveByLocation.get(flow.destination.id)}
+              />
             </div>
           ))}
         </div>

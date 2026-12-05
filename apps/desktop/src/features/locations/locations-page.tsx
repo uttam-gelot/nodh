@@ -11,9 +11,12 @@ import {
   useLocations,
   usePreviewLocalLocation,
   usePreviewS3Location,
+  useCatalogStats,
   useDriveSpace,
+  useFlows,
 } from "@/app/queries";
 import { Button } from "@/components/ui/button";
+import { CardStats, type CardStat } from "@/components/ui/card-stats";
 import { DataToolbar } from "@/components/ui/data-toolbar";
 import {
   Dialog,
@@ -37,6 +40,8 @@ import { AutoBackupControl } from "@/features/operations/auto-backup-control";
 import { FilterMenu, matchesAny, toggleValue } from "@/components/ui/filter-menu";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
 import type { DriveSpace } from "@/schemas/drive-space";
+import { locationNumbers, type LocationNumbers } from "@/features/flows/flow-stats";
+import { formatBytes } from "@/lib/format";
 import { getUserFacingMessage } from "@/lib/errors";
 import { SkeletonList } from "@/components/ui/skeleton";
 
@@ -56,15 +61,41 @@ const statusFilterLabels: Record<LocationStatusFilter, string> = {
   in_use: "In use",
 };
 
+function plural(count: number, singular: string) {
+  return `${count.toLocaleString()} ${count === 1 ? singular : `${singular}s`}`;
+}
+
+/** What the Flows move through this Location: backed up from it, and kept on it. */
+function locationStats(numbers: LocationNumbers | null): CardStat[] {
+  if (!numbers) return [];
+  const stats: CardStat[] = [];
+  if (numbers.source.flows > 0) {
+    stats.push({
+      label: "Backed up from here",
+      value: `${plural(numbers.source.protected.files, "file")} · ${formatBytes(numbers.source.protected.bytes)}`,
+    });
+  }
+  if (numbers.destination.flows > 0) {
+    stats.push({
+      label: "Backups here",
+      value: `${formatBytes(numbers.destination.storedBytes)} · ${plural(numbers.destination.flows, "Flow")}`,
+    });
+  }
+  return stats;
+}
+
 function LocationTile({
   location,
   drive,
+  numbers,
   selected,
   onSelect,
 }: {
   location: LocationSummary;
   /** Space reading, for an external drive only. */
   drive: DriveSpace | undefined;
+  /** Null while the catalog numbers load. */
+  numbers: LocationNumbers | null;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -89,6 +120,7 @@ function LocationTile({
         <Reachability value={location.reachability} type={location.location_type} />
         <span>{location.in_use ? "Used by a Flow" : "Available"}</span>
       </span>
+      <CardStats stats={locationStats(numbers)} />
       {drive ? <DriveSpaceMeter drive={drive} /> : null}
     </button>
   );
@@ -108,6 +140,8 @@ export function LocationsPage() {
   const s3Preview = usePreviewS3Location();
   const s3Location = useAddS3Location();
   const driveSpace = useDriveSpace();
+  const catalogStats = useCatalogStats();
+  const flows = useFlows();
   const driveById = useMemo(
     () =>
       new Map(
@@ -351,6 +385,11 @@ export function LocationsPage() {
                 <LocationTile
                   location={location}
                   drive={driveById.get(location.id)}
+                  numbers={
+                    catalogStats.data && flows.data
+                      ? locationNumbers(catalogStats.data, flows.data, location.id)
+                      : null
+                  }
                   selected={String(location.id) === selectedId}
                   onSelect={() => setSelectedId(String(location.id))}
                 />
