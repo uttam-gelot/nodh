@@ -9282,7 +9282,8 @@ textarea {
   display: flex;
   flex-direction: column;
   width: min(760px, calc(100vw - 48px));
-  height: min(720px, calc(100vh - 48px));
+  /* Fit the tab's content. A fixed height left a blank band under short tabs. */
+  max-height: min(720px, calc(100vh - 48px));
   padding: 0;
   overflow: hidden;
 }
