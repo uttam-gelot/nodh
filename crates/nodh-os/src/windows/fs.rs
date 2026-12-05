@@ -72,8 +72,12 @@ pub fn disk_space(path: &Path) -> Option<DiskSpace> {
     })
 }
 
-/// Takes an exclusive lock on the whole file, without waiting. `Ok(false)` when another
+/// Takes an exclusive lock on the file, without waiting. `Ok(false)` when another
 /// process holds it.
+///
+/// The lock covers one byte at the far end of the 64-bit range, not the file's
+/// contents. Windows locks are mandatory: a lock over the contents would stop a person
+/// from reading the holder note in the lock file while a run is going.
 ///
 /// Like `flock`, the lock ends when the handle closes, which Windows does when the
 /// process exits for any reason, so a stale lock cannot outlive its owner.
@@ -82,8 +86,11 @@ pub fn disk_space(path: &Path) -> Option<DiskSpace> {
 ///
 /// Returns [`NodhError::Destination`] for any failure other than the lock being held.
 pub fn try_lock_exclusive(file: &File, path: &Path) -> Result<bool> {
-    // SAFETY: plain C struct, valid zeroed; offset 0 is what the lock range starts at.
+    // SAFETY: plain C struct, valid zeroed.
     let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+    // Byte `i64::MAX - 1`: the kernel reads the offset as signed.
+    overlapped.Anonymous.Anonymous.Offset = u32::MAX - 1;
+    overlapped.Anonymous.Anonymous.OffsetHigh = 0x7FFF_FFFF;
     // SAFETY: the handle is open while `file` lives, and `overlapped` outlives the call,
     // which completes before returning for a synchronous handle.
     let ok = unsafe {
@@ -91,8 +98,8 @@ pub fn try_lock_exclusive(file: &File, path: &Path) -> Result<bool> {
             file.as_raw_handle(),
             LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
             0,
-            u32::MAX,
-            u32::MAX,
+            1,
+            0,
             &raw mut overlapped,
         )
     };
