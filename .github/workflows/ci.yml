@@ -64,7 +64,7 @@ jobs:
         shell: bash
 
       - run: cargo clippy --workspace -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
       - run: scripts/check-os-isolation.sh
         shell: bash
 

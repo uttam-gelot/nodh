@@ -244,7 +244,9 @@ fn ls_lists_what_was_backed_up() {
     let listing = stdout(&out);
     assert!(listing.contains("KIND"), "{listing}");
     assert!(listing.contains("a.txt"), "{listing}");
-    assert!(listing.contains("docs/report.pdf"), "{listing}");
+    // The table shows paths with the platform separator.
+    let report = format!("docs{}report.pdf", std::path::MAIN_SEPARATOR);
+    assert!(listing.contains(&report), "{listing}");
     assert!(listing.contains("copied"), "{listing}");
 }
 
@@ -259,7 +261,9 @@ fn ls_with_a_prefix_is_a_path_prefix() {
     let out = p.h.run(&["ls", "nightly", "docs"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     let listing = stdout(&out);
-    assert!(listing.contains("docs/report.pdf"), "{listing}");
+    // The table shows paths with the platform separator.
+    let report = format!("docs{}report.pdf", std::path::MAIN_SEPARATOR);
+    assert!(listing.contains(&report), "{listing}");
     assert!(!listing.contains("docsomething"), "{listing}");
 }
 
