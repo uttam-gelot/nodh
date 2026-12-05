@@ -181,7 +181,7 @@ pub fn validate_prefix_free<'a>(
             format!(
                 "the prefix {} overlaps flow '{name}', which writes to {}. Each flow \
                  prunes files it did not copy, so two flows in one folder delete each \
-                 other's backups. Choose a different --prefix",
+                 other's backups",
                 prefix.display(),
                 other.display()
             )
@@ -189,6 +189,42 @@ pub fn validate_prefix_free<'a>(
             continue;
         };
         return Err(NodhError::Validation { message });
+    }
+    Ok(())
+}
+
+/// Rejects a flow folder that nests with a flow folder on a different destination.
+///
+/// [`validate_prefix_free`] compares flows on one destination only. Two local
+/// destinations can still share folders: a Location registered at `/Volumes/HDD` and
+/// another at `/Volumes/HDD/data/photos` put the second one's whole tree inside the
+/// first one's `photos` flow. That flow then prunes the other's files, as in
+/// [`validate_prefix_free`].
+///
+/// `folder` is the absolute folder the flow mirrors into (`<destination>/data/<prefix>`).
+/// `others` holds `(flow name, folder)` for flows on the other local destinations.
+/// `case_sensitive` is true only when every filesystem involved compares by case.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] that names the flow in the way.
+pub fn validate_folder_free<'a>(
+    folder: &Path,
+    others: impl IntoIterator<Item = (&'a str, &'a Path)>,
+    case_sensitive: bool,
+) -> Result<()> {
+    for (name, other) in others {
+        if contains(other, folder, case_sensitive) || contains(folder, other, case_sensitive) {
+            return Err(NodhError::Validation {
+                message: format!(
+                    "the folder {} overlaps flow '{name}', which writes to {} on another \
+                     Location. Each flow prunes files it did not copy, so two flows in one \
+                     folder delete each other's backups",
+                    folder.display(),
+                    other.display()
+                ),
+            });
+        }
     }
     Ok(())
 }
@@ -333,5 +369,19 @@ mod tests {
             validate_prefix_free(Path::new("y"), [("root", Path::new("."))], true).unwrap_err();
         assert!(err.to_string().contains("whole data folder"), "{err}");
         validate_prefix_free(Path::new(""), [], true).unwrap();
+    }
+
+    #[test]
+    fn folders_on_nested_destinations_are_compared() {
+        let others = [("outer", Path::new("/Volumes/HDD/data/photos"))];
+        let inner = Path::new("/Volumes/HDD/data/photos/data/phone");
+        let err = validate_folder_free(inner, others, true).unwrap_err();
+        assert!(err.to_string().contains("overlaps flow 'outer'"), "{err}");
+        let outer = [("inner", inner)];
+        assert!(validate_folder_free(Path::new("/Volumes/HDD/data/photos"), outer, true).is_err());
+        validate_folder_free(Path::new("/Volumes/HDD/data/music"), outer, true).unwrap();
+        assert!(
+            validate_folder_free(Path::new("/volumes/hdd/DATA/photos/x"), others, false).is_err()
+        );
     }
 }

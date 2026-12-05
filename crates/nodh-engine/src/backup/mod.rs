@@ -301,7 +301,8 @@ fn global_excludes_for(conn: &Connection, detail: &flows::FlowDetail) -> Result<
 /// # Errors
 ///
 /// Returns [`NodhError::NotFound`] if the flow is unknown, [`NodhError::Validation`] if an
-/// exclude pattern is malformed, [`NodhError::Source`] if the source is not readable,
+/// exclude pattern is malformed or the flow's folder overlaps another flow's,
+/// [`NodhError::Source`] if the source is not readable,
 /// [`NodhError::Destination`] if the destination is not writable, [`NodhError::FlowBusy`] if
 /// another process is already running this flow, [`NodhError::Catalog`] if the index
 /// cannot be written, or [`NodhError::PartialRun`] if some entries failed and the rest
@@ -318,6 +319,22 @@ pub fn run(
     observer: &mut dyn Observer,
 ) -> Result<Summary> {
     let detail = flows::get(conn, flow_name)?;
+
+    // Flows added before `flow add` checked for overlap can share a folder. A run would
+    // then prune the other flow's files, so it refuses before it reads or writes.
+    flows::check_overlap(
+        conn,
+        Some(detail.id),
+        detail.flow.dst_id,
+        &detail.dst,
+        &detail.flow.dest_prefix,
+    )
+    .map_err(|err| {
+        flows::with_hint(
+            err,
+            "Remove one of the two flows, then add it again with a different prefix",
+        )
+    })?;
 
     // Global excludes apply to every Flow, then the Flow's own, then this run's.
     let mut patterns = global_excludes_for(conn, &detail)?;

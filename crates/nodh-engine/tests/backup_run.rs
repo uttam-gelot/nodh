@@ -2356,3 +2356,43 @@ fn several_writers_cancelled_mid_run_leave_no_torn_files() {
         );
     }
 }
+
+#[test]
+fn a_flow_that_already_shares_its_folder_refuses_to_run() {
+    let fx = Fixture::new("legacy-overlap");
+    fx.write("a.txt", b"a");
+    let other = fx.root.join("other");
+    fs::create_dir_all(&other).unwrap();
+    locations::add(
+        &fx.conn,
+        &locations::AddRequest {
+            path: other,
+            name: Some("other".to_owned()),
+            kind: nodh_core::LocationKind::Local,
+            s3: None,
+        },
+    )
+    .unwrap();
+    // Written straight to the catalog, as a flow added before `flow add` checked for
+    // overlap: it mirrors into the same folder as `nightly`.
+    let src = nodh_index::store::locations::require_by_name(&fx.conn, "other").unwrap();
+    let dst = nodh_index::store::locations::require_by_name(&fx.conn, "dst").unwrap();
+    nodh_index::store::flows::insert(
+        &fx.conn,
+        &nodh_core::Flow {
+            uuid: "legacy".to_owned(),
+            name: "legacy".to_owned(),
+            src_id: src.id,
+            dst_id: dst.id,
+            dest_prefix: PathBuf::from("nightly"),
+            excludes: Vec::new(),
+            created_at: "2026-01-01T00:00:00Z".to_owned(),
+        },
+    )
+    .unwrap();
+
+    let err = fx.run().unwrap_err().to_string();
+    assert!(err.contains("overlaps flow 'legacy'"), "{err}");
+    assert!(err.contains("Remove one of the two flows"), "{err}");
+    assert!(!fx.mirror("a.txt").exists());
+}
