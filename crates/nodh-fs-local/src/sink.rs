@@ -1082,7 +1082,9 @@ mod tests {
         fs::remove_dir_all(&root).ok();
     }
 
+    // Unix only: the relative path holds `q:`, which Windows reads as a drive.
     #[test]
+    #[cfg(all(test, unix))]
     fn names_are_mapped_only_when_the_destination_needs_it() {
         let dest = TempDest::new("mapped");
         let rel = Path::new("q: why?/a.txt");
@@ -1092,9 +1094,8 @@ mod tests {
             .join("q\u{F022} why\u{F025}")
             .join("a.txt");
 
-        // Set by hand: NTFS always needs mapping, APFS and ext4 never do.
         let mut caps = caps::probe(&dest.0).unwrap();
-        caps.needs_name_mapping = false;
+        assert!(!caps.needs_name_mapping);
         let plain = LocalSink::new(&dest.0, caps.clone());
         assert_eq!(plain.data_path(rel), dest.0.join("data").join(rel));
 

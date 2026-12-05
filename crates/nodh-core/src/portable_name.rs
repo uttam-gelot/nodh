@@ -194,6 +194,14 @@ mod tests {
                 .join("two\u{F025}")
                 .join("x\u{F029}")
         );
+    }
+
+    // Unix only: Windows reads a `q:` component as a drive, so the decoded path cannot
+    // be built there. Windows never holds such a name in the first place.
+    #[test]
+    #[cfg(all(test, unix))]
+    fn a_mapped_path_decodes_to_the_original() {
+        let encoded = encode_path(Path::new("dir/q: one/two?/x."));
         assert_eq!(decode_path(&encoded), Path::new("dir/q: one/two?/x."));
     }
 
