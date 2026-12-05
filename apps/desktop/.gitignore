@@ -8,3 +8,6 @@ coverage
 src-tauri/target
 src-tauri/gen
 src-tauri/binaries
+
+# Demo video clips (bun run shots --clip)
+demo-out

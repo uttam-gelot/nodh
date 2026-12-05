@@ -22,6 +22,26 @@ bun run test:unit
 bun run test:integration
 ```
 
+## Demo mode
+
+Demo mode runs the real UI in a browser with a fake native side and made-up data. Use it for screenshots and video. It lives in `demo/` and `vite.demo.config.ts`. Production builds do not include it.
+
+```bash
+bun run demo                  # http://localhost:1421
+bun run shots                 # README screenshots to docs/screenshots/
+bun run shots browse          # only the shots whose name contains "browse"
+bun run shots --clip          # video clips (WebM) to demo-out/
+```
+
+URL options:
+
+- `?demo=healthy` (default): three Flows with 30 days of history.
+- `?demo=setup`: no Flow yet. Shows the setup guide.
+- `?demo=unplugged`: the Samsung T7 drive is not connected.
+- `&run-ms=8000`: how long a demo backup takes.
+
+The first `bun run shots` needs WebKit: `bunx playwright-core install webkit`.
+
 The app does not require environment variables. The real `.env` file is never committed or read by tooling.
 
 Add shadcn primitives with:
