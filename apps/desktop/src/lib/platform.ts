@@ -66,3 +66,14 @@ export function isSearchShortcut(
   if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey) return false;
   return current === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }
+
+/**
+ * How to give the app access to a folder the OS blocks. Only macOS asks per folder
+ * (privacy controls for Desktop, Documents, Downloads and removable volumes). On other
+ * systems a blocked folder is a file-permission problem.
+ */
+export function grantAccessHint(): string {
+  return current === "macos"
+    ? "Allow nodh in System Settings › Privacy & Security › Files and Folders."
+    : "Check that your user account can read and write this folder.";
+}

@@ -87,6 +87,27 @@ fn capability_summary(caps: &nodh_core::LocationCaps) -> String {
     }
 }
 
+/// Reachability of a local Location, read by listing the folder.
+///
+/// A plain `exists()` check reports a folder that macOS privacy controls
+/// (Desktop, Documents, Downloads, removable volumes) block as "missing".
+/// Listing the folder tells the two apart, so the user is told to grant
+/// access again instead of to look for a folder that is still there.
+fn local_reachability(path: &std::path::Path, location_type: &str) -> &'static str {
+    match std::fs::read_dir(path) {
+        Ok(_) => "reachable",
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => "needs_access",
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if location_type == "external_drive" {
+                "missing_drive"
+            } else {
+                "missing_folder"
+            }
+        }
+        Err(_) => "not_reachable",
+    }
+}
+
 fn summarize_location(
     connection: &nodh_index::Connection,
     row: nodh_index::LocationRow,
@@ -102,10 +123,8 @@ fn summarize_location(
         }
         nodh_core::LocationKind::Local => "folder",
     };
-    let reachability = match (location_type, location.path.exists()) {
-        ("folder" | "external_drive", true) => "reachable",
-        ("folder", false) => "missing_folder",
-        ("external_drive", false) => "missing_drive",
+    let reachability = match location_type {
+        "folder" | "external_drive" => local_reachability(&location.path, location_type),
         _ => "not_reachable",
     };
     let capability_report = location.caps.report(Current::NATIVE_FS);
@@ -5043,4 +5062,39 @@ pub fn add_s3_location(
     };
     let row = nodh_engine::locations::add(&connection, &request).map_err(map_location_error)?;
     summarize_location(&connection, row)
+}
+
+#[cfg(test)]
+mod reachability_tests {
+    use super::local_reachability;
+
+    #[test]
+    fn existing_folder_is_reachable() {
+        let dir = std::env::temp_dir();
+        assert_eq!(local_reachability(&dir, "folder"), "reachable");
+    }
+
+    #[test]
+    fn missing_path_names_the_location_type() {
+        let path = std::env::temp_dir().join("nodh-reachability-test-missing");
+        assert_eq!(local_reachability(&path, "folder"), "missing_folder");
+        assert_eq!(local_reachability(&path, "external_drive"), "missing_drive");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_folder_needs_access() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("nodh-reachability-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let result = local_reachability(&dir, "folder");
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+        // Root ignores mode bits, so only assert when the folder was really blocked.
+        if result != "reachable" {
+            assert_eq!(result, "needs_access");
+        }
+    }
 }

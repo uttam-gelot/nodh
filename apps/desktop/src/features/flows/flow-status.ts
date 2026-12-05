@@ -1,5 +1,6 @@
 import type { StatusTone } from "@/components/ui/status-badge";
 import { reachabilityCopy } from "@/features/flows/flow-location";
+import { grantAccessHint } from "@/lib/platform";
 import type { FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
 
 export type FlowStatus = {
@@ -16,6 +17,9 @@ function unreachableReason(role: "Source" | "Destination", location: LocationSum
   }
   if (location.reachability === "missing_folder") {
     return `${role} folder for ${location.name} was not found at ${location.target}.`;
+  }
+  if (location.reachability === "needs_access") {
+    return `nodh cannot open ${role.toLowerCase()} ${location.name}. ${grantAccessHint()}`;
   }
   return `${role} ${location.name} cannot be reached.`;
 }

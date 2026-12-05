@@ -24,5 +24,6 @@ export function reachabilityCopy(location: LocationSummary) {
   if (location.reachability === "reachable") return "Reachable";
   if (location.reachability === "missing_drive") return "Drive not connected";
   if (location.reachability === "missing_folder") return "Folder not found";
+  if (location.reachability === "needs_access") return "Needs access";
   return "Not reachable";
 }
