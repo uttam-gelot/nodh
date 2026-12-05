@@ -170,6 +170,7 @@ vi.mock("@/app/queries", () => ({
 
 vi.mock("@/app/backup-operations", () => ({
   useBackupOperationEvents: () => undefined,
+  useFlowsWithLiveRuns: <T,>(flows: T[]) => flows,
   useBackupOperation: () => ({
     active: undefined,
     result: undefined,

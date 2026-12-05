@@ -1,6 +1,8 @@
 import { type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { RefreshCw } from "lucide-react";
 
-import { useBackupOperationEvents } from "@/app/backup-operations";
+import { useBackupOperationEvents, useFlowsWithLiveRuns } from "@/app/backup-operations";
 import { PageHeader } from "@/app/page-shell";
 import { useAppBootstrap, useCatalogState, useFlows, useInitializeCatalog } from "@/app/queries";
 import { SkeletonList } from "@/components/ui/skeleton";
@@ -17,19 +19,28 @@ import { LiveBackupProgress } from "@/features/operations/backup-run-control";
 import { getUserFacingMessage } from "@/lib/errors";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 
+/**
+ * Live backups, first on the page and in their own card, because a run in progress is
+ * the one thing on the Dashboard that changes while you watch. Each row opens its Flow.
+ */
 function RunningPanel({ flows }: { flows: FlowSummary[] }) {
   const runningFlows = flows.filter((flow) => flow.last_run_status === "running");
   if (runningFlows.length === 0) return null;
 
   return (
     <section className="dashboard-running" aria-labelledby="dashboard-running-heading">
-      <div>
+      <header className="dashboard-running__header">
+        <RefreshCw className="dashboard-running__icon" size={16} aria-hidden="true" />
         <h2 id="dashboard-running-heading">Running now</h2>
-        <p>Open a Flow to see its run history and results.</p>
-      </div>
+        {runningFlows.length > 1 ? (
+          <span className="dashboard-running__count">{runningFlows.length} Flows</span>
+        ) : null}
+      </header>
       <div className="dashboard-running__rows">
         {runningFlows.map((flow) => (
-          <LiveBackupProgress key={flow.id} flow={flow} />
+          <Link key={flow.id} className="dashboard-running__row" to={`/flows/${flow.id}`}>
+            <LiveBackupProgress flow={flow} />
+          </Link>
         ))}
       </div>
     </section>
@@ -37,19 +48,20 @@ function RunningPanel({ flows }: { flows: FlowSummary[] }) {
 }
 
 function DashboardNormalState({
-  flows,
+  flows: savedFlows,
   setupGuide,
 }: {
   flows: FlowSummary[];
   setupGuide: ReactNode;
 }) {
+  const flows = useFlowsWithLiveRuns(savedFlows);
   const attention = useAttentionItems(flows);
   return (
     <>
+      <RunningPanel flows={flows} />
       {setupGuide}
       <StatusHero flows={flows} items={attention} />
       <AutoBackupControl variant="banner" />
-      <RunningPanel flows={flows} />
       <StatTiles flows={flows} />
       <CatalogCharts />
       <DrivesSection flows={flows} />

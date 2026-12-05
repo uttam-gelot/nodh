@@ -89,6 +89,26 @@ export function useBackupOperation(flowId: number) {
   );
 }
 
+/**
+ * The Flows with a backup in progress shown as running. The catalog keeps the last
+ * finished run's status until the new run ends, so without this a running Flow would
+ * still read "Interrupted" or "Failed" on the Dashboard.
+ */
+export function useFlowsWithLiveRuns<T extends { id: number; last_run_status: string | null }>(
+  flows: T[],
+): T[] {
+  const activeByFlow = useBackupOperationStore((state) => state.activeByFlow);
+  return useMemo(
+    () =>
+      flows.map((flow) =>
+        activeByFlow[flow.id] && flow.last_run_status !== "running"
+          ? { ...flow, last_run_status: "running" }
+          : flow,
+      ),
+    [activeByFlow, flows],
+  );
+}
+
 export { requestStopOperation, runBackup };
 
 type VerifyOperationState = {

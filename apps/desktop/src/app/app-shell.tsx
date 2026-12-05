@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils";
 import { NodhMark, NodhWordmark } from "@/components/nodh-mark";
 import { DeleteSourceOfferHost } from "@/app/delete-source-offer-host";
 import { LifecycleController } from "@/app/lifecycle-controller";
+import { useFlowsWithLiveRuns } from "@/app/backup-operations";
+import type { FlowSummary } from "@/schemas/app-bootstrap";
 import { useFlows, useStaleRunSweep } from "@/app/queries";
 import { summarizeSafety } from "@/features/flows/flow-status";
 import { QuickSearch } from "@/features/search/quick-search";
@@ -118,6 +120,9 @@ export function AppShell() {
   );
 }
 
+/** Stable empty list, so the live-run overlay does not recompute on every render. */
+const NO_FLOWS: FlowSummary[] = [];
+
 /** A shape per state, so the sidebar status reads without relying on colour alone. */
 function SafetyIcon({ tone }: { tone: StatusTone }) {
   const props = { size: 15, "aria-hidden": true, className: "safety-summary__icon" } as const;
@@ -130,8 +135,9 @@ function SafetyIcon({ tone }: { tone: StatusTone }) {
 /** Sidebar footer that answers "am I safe?" from live Flow statuses on every screen. */
 function SafetyStatus() {
   const flows = useFlows();
+  const liveFlows = useFlowsWithLiveRuns(flows.data ?? NO_FLOWS);
   const summary = flows.data
-    ? summarizeSafety(flows.data)
+    ? summarizeSafety(liveFlows)
     : flows.isError
       ? { tone: "neutral" as const, label: "Status unavailable" }
       : { tone: "neutral" as const, label: "Checking…" };

@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, ChevronDown, Plus, TriangleAlert, Workflow } from "lucide-react";
 
 import { PageHeader } from "@/app/page-shell";
+import { useFlowsWithLiveRuns } from "@/app/backup-operations";
 import { useAddFlow, useCatalogStats, useDriveSpace, useFlows, useLocations } from "@/app/queries";
 import { Button } from "@/components/ui/button";
 import {
@@ -178,6 +179,9 @@ function flowStats(
   return stats;
 }
 
+/** Stable empty list, so the live-run overlay does not recompute on every render. */
+const NO_FLOWS: FlowSummary[] = [];
+
 function FlowTile({
   flow,
   numbers,
@@ -245,6 +249,7 @@ function locationWarning(location: LocationSummary | undefined) {
 
 export function FlowsPage() {
   const flows = useFlows();
+  const liveFlows = useFlowsWithLiveRuns(flows.data ?? NO_FLOWS);
   const locations = useLocations();
   const addFlow = useAddFlow();
   const [searchParams] = useSearchParams();
@@ -344,7 +349,7 @@ export function FlowsPage() {
         />
       ) : (
         <div className="flow-grid" role="list" aria-label="Saved Flows">
-          {flows.data.map((flow) => (
+          {liveFlows.map((flow) => (
             <div role="listitem" key={flow.id}>
               <FlowTile
                 flow={flow}
