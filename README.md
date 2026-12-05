@@ -7,14 +7,14 @@
   </picture>
 </h1>
 
-**Know what's backed up, and where.**
+**Back up to any drive. Know which one has each file.**
 
-nodh copies your folders to a drive or a bucket as plain files, and reads each copy back
-to check it against the original. Open the backup on any computer, tablet or phone that
-reads the drive, with or without nodh. nodh remembers which drive holds each file, so a
-search finds it even with the drive unplugged. It keeps permissions, timestamps,
-extended attributes and ACLs. Use the desktop app, the command line, or ask your AI tool.
-All three use the same engine.
+Every copy is checked. Tag files, add notes, and search them with the drive unplugged,
+from the app, the terminal or your AI.
+
+Free and open source. If nodh disappears, your backup is still a folder.
+
+[Install](#install) · [Quick Start](#quick-start) · [Desktop app](#the-desktop-app) · [Command line](#the-command-line) · [AI tools](#use-with-ai-tools)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: macOS | Linux | Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#requirements)
@@ -23,7 +23,7 @@ All three use the same engine.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
-  <img alt="The nodh desktop app: the Dashboard lists three Flows, one needs attention" src="docs/screenshots/dashboard-light.png" width="860">
+  <img alt="The nodh desktop app: the Dashboard shows backup totals, free space on each drive and the backups that run now" src="docs/screenshots/dashboard-light.png" width="860">
 </picture>
 
 </div>
@@ -34,13 +34,15 @@ All three use the same engine.
 
 - [What is nodh?](#what-is-nodh)
 - [Why plain files](#why-plain-files)
+- [What nodh is not](#what-nodh-is-not)
 - [Who is this for?](#who-is-this-for)
+- [Install](#install)
 - [Quick Start](#quick-start)
 - [The desktop app](#the-desktop-app)
 - [Feature comparison](#feature-comparison)
 - [The command line](#the-command-line)
 - [Use with AI tools](#use-with-ai-tools)
-- [Status](#status)
+- [What we have not tested](#what-we-have-not-tested)
 - [Requirements](#requirements)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
@@ -48,19 +50,33 @@ All three use the same engine.
 
 ## What is nodh?
 
-nodh is a backup tool for macOS, Linux and Windows. It makes a mirror of one place in a different place.
-The mirror holds **plain files** with their permissions, timestamps, extended attributes
-and ACLs. nodh records what it copied, so the next run copies only what changed.
+nodh is a free, open-source backup tool for Mac, Windows and Linux. It copies your
+folders to a drive or an S3 bucket as plain files, reads every copy back to check it,
+and lets your AI assistant check and run your backups.
 
-A **location** is a place that nodh can read or write: a folder, a full drive, or an
-S3-compatible bucket. A **flow** connects two locations and sets the direction of the
-copy. Each command identifies a flow by its name.
+The copies keep their permissions, timestamps, extended attributes and ACLs. nodh
+records each file that it copies in a **catalog**. The catalog is a small database on
+your computer. It lists each file, its hash, its tags and notes, and the drive that
+holds the copy. Because of the catalog:
+
+- The next backup copies only what changed.
+- A search works when the drive is not connected. It finds a file and names the drive
+  that holds it.
+- Each backup also puts a copy of the catalog on the drive. If you lose the catalog
+  on your computer, `nodh reindex` makes it again from the drive.
+
+Two words have a fixed meaning in this README:
+
+- A **location** is a place that nodh can read or write: a folder, a full drive, or an
+  S3-compatible bucket.
+- A **Flow** backs up one location to another, for example one folder to one drive.
+  Each command names a Flow by its name.
 
 ## Why plain files
 
 Many backup tools store your files as hashed blocks in a repository, and only the tool
 can read it. nodh writes a mirror tree. Your files are in `<drive>/data/`, with their
-metadata, and the restore is to open the folder.
+metadata. To restore a file, open the folder.
 
 - **On a Mac:** open the drive in Finder.
 - **On a Windows PC, Linux, an iPad or a phone:** format the drive as exFAT, and any
@@ -69,14 +85,22 @@ metadata, and the restore is to open the folder.
 - **In an S3 bucket:** open it with the provider's web console or any S3 client.
 
 A mirror has a cost. It cannot pack small files together, so the first copy of many
-small files is slower than with a repository format. The
-[Feature comparison](#feature-comparison) shows the difference and the reasons. In
-exchange, you can read the backup without nodh.
+small files is slower than with a repository format. In exchange, you can read the
+backup without nodh.
+
+## What nodh is not
+
+- **No encryption** yet. Anyone with the drive can read the files. Encryption is
+  [planned](#roadmap).
+- **No earlier versions of a file.** A Flow keeps the latest copy of each file only.
+  File versions are [planned](#roadmap).
 
 ## Who is this for?
 
 - **People who back up to an external drive** and want to open it on any device, years
   from now, with no other software.
+- **People with many drives** who need to know which drive holds a file. Tag a shoot,
+  add a note, and find it a year later with the drive unplugged.
 - **Photographers, editors and archivists** whose files have metadata that `cp` and
   most sync tools do not keep: tags, ACLs, extended attributes and creation dates.
 - **People with little free space on a laptop** who want to move old files to a drive.
@@ -86,31 +110,135 @@ exchange, you can read the backup without nodh.
 - **Script authors.** Each read command can write JSON. Each run can write a stream of
   JSON events. Each type of failure has its own exit code.
 
-nodh is not the correct tool if you need encryption, earlier versions of a file, or
-deduplication across machines. nodh is also not protection against ransomware: a
-mirror has no history, so the next backup copies encrypted files over the good ones.
-Keep a second backup with history next to nodh.
-
-## Quick Start
+## Install
 
 This is an early release. Expect some issues, and please
 [report them](https://github.com/uttam-gelot/nodh/issues).
 
-**Install the command-line tool.** On macOS or Linux:
+nodh has two parts: the `nodh` command-line tool and the desktop app. Install one or
+both. They use the same catalog, so a Flow that you make in one also shows in the
+other.
+
+The desktop app is not signed with a paid certificate yet. The first time you open it,
+your system asks for your permission. The steps for each system are below.
+
+### Mac
+
+**Command-line tool.** The install script is the simplest way:
 
 ```bash
 curl -fsSL https://github.com/uttam-gelot/nodh/releases/latest/download/install.sh | sh
 ```
 
-The script puts `nodh` in `~/.local/bin` and checks the download against the
-release's `SHA256SUMS`. Add `-s -- --app` after `sh` to install the desktop app on a
-Mac as well. On Windows, in PowerShell:
+You can also use a package manager:
+
+```bash
+npm install -g @uge/nodh   # npm
+cargo install nodh         # Cargo, builds from source (Rust 1.88 or newer)
+```
+
+**Desktop app.** Add `--app` to the install script. It installs the app and the
+command-line tool, and the app opens with no extra steps:
+
+```bash
+curl -fsSL https://github.com/uttam-gelot/nodh/releases/latest/download/install.sh | sh -s -- --app
+```
+
+Or download
+[`Nodh-universal.dmg`](https://github.com/uttam-gelot/nodh/releases/latest/download/Nodh-universal.dmg)
+(Apple silicon and Intel). macOS blocks this app the first time. To open it:
+
+1. Drag Nodh to Applications and open it. macOS shows that it cannot check the app.
+2. Open **System Settings › Privacy & Security**.
+3. Click **Open Anyway**, then confirm.
+
+Or run this command one time:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Nodh.app
+```
+
+### Windows
+
+**Command-line tool.** The install script is the simplest way. Run it in PowerShell:
 
 ```powershell
 irm https://github.com/uttam-gelot/nodh/releases/latest/download/install.ps1 | iex
 ```
 
-**Back up a folder:**
+The script puts `nodh.exe` in `%LOCALAPPDATA%\Programs\nodh\bin` and adds that folder
+to your user `PATH`. Open a new terminal after it finishes.
+
+You can also use a package manager:
+
+```powershell
+npm install -g @uge/nodh   # npm
+cargo install nodh         # Cargo, builds from source (Rust 1.88 or newer)
+```
+
+**Desktop app.** Download
+[`Nodh-windows-x86_64-setup.exe`](https://github.com/uttam-gelot/nodh/releases/latest/download/Nodh-windows-x86_64-setup.exe)
+and run it. Windows SmartScreen blocks it the first time. To continue:
+
+1. In the "Windows protected your PC" window, click **More info**.
+2. Click **Run anyway**.
+
+### Linux
+
+**Command-line tool.** The install script is the simplest way:
+
+```bash
+curl -fsSL https://github.com/uttam-gelot/nodh/releases/latest/download/install.sh | sh
+```
+
+You can also use a package manager:
+
+```bash
+npm install -g @uge/nodh   # npm
+cargo install nodh         # Cargo, builds from source (Rust 1.88 or newer)
+```
+
+**Desktop app.** Download the file for your processor from the
+[latest release](https://github.com/uttam-gelot/nodh/releases/latest):
+
+| Processor | AppImage | Debian and Ubuntu |
+|---|---|---|
+| x86_64 | `Nodh-linux-x86_64.AppImage` | `Nodh-linux-x86_64.deb` |
+| ARM64 | `Nodh-linux-aarch64.AppImage` | `Nodh-linux-aarch64.deb` |
+
+To open the AppImage, make it executable first. Use the name of your file:
+
+```bash
+chmod +x Nodh-linux-x86_64.AppImage
+./Nodh-linux-x86_64.AppImage
+```
+
+To install the `.deb`, run `sudo apt install ./Nodh-linux-x86_64.deb`.
+
+### About the install scripts
+
+The scripts find your system and processor and download the matching build. They check
+the download against the release's `SHA256SUMS` and stop if it does not match.
+`install.sh` puts `nodh` in `~/.local/bin` and never uses `sudo`. Run a script again
+to upgrade.
+
+### Build from source
+
+You need Rust 1.88 or newer. The app also needs [Bun](https://bun.sh) and the
+[Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```bash
+git clone https://github.com/uttam-gelot/nodh.git && cd nodh
+cargo build --release -p nodh      # the CLI is target/release/nodh
+cd apps/desktop && bun install && bun run tauri:build
+```
+
+## Quick Start
+
+**In the app.** Open it. The Dashboard shows a setup guide that takes you to your
+first backup. See [The desktop app](#the-desktop-app).
+
+**On the command line.** Back up a folder to a drive:
 
 ```bash
 nodh location add ~/Documents --name docs
@@ -119,37 +247,13 @@ nodh flow add --from docs --to hdd --name nightly
 nodh backup nightly
 ```
 
-**Desktop app.** Download it from the
-[latest release](https://github.com/uttam-gelot/nodh/releases/latest):
-
-| System | File |
-|---|---|
-| macOS (Apple silicon and Intel) | `Nodh-universal.dmg` |
-| Linux | `Nodh-linux-<arch>.AppImage` or `Nodh-linux-<arch>.deb` |
-| Windows x64 | `Nodh-windows-x86_64-setup.exe` |
-
-The app is not signed with a paid certificate yet, so your system asks before it
-opens it the first time:
-
-- **macOS:** drag Nodh to Applications and open it. When macOS blocks it, go to
-  **System Settings › Privacy & Security** and click **Open Anyway**. Or run
-  `xattr -dr com.apple.quarantine /Applications/Nodh.app`. The `install.sh --app`
-  line above needs neither step.
-- **Windows:** when SmartScreen shows "Windows protected your PC", click
-  **More info**, then **Run anyway**.
-
-**Build from source** (needs Rust 1.88 or newer; the app also needs
-[Bun](https://bun.sh) and the
-[Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)):
+Tag a file, then find it later with the drive unplugged. The `DESTINATION` column
+names the drive that holds it:
 
 ```bash
-git clone https://github.com/uttam-gelot/nodh.git && cd nodh
-cargo build --release -p nodh      # the CLI is target/release/nodh
-cd apps/desktop && bun install && bun run tauri:build
+nodh tag add nightly Taxes/2026.pdf taxes
+nodh find taxes
 ```
-
-The CLI and the app use the same catalog. A flow that you make in one also appears in
-the other.
 
 > **Note:** nodh does not delete files from a destination unless you run
 > `nodh prune --confirm`. It removes a *source* file only after it verifies the copy.
@@ -159,10 +263,10 @@ the other.
 When you start the app for the first time, the Dashboard shows a setup guide with five
 steps:
 
-1. Make the catalog.
-2. Add a source folder.
-3. Add a destination.
-4. Connect the two with a flow.
+1. Create the catalog, the database where nodh records your backups.
+2. Add the folder that you want to back up.
+3. Add the drive or bucket where the backup goes.
+4. Connect the two with a Flow.
 5. Run the first backup.
 
 Each step opens the screen that it needs. When the step is complete, the app returns
@@ -189,11 +293,11 @@ you to the guide.
 
 | Screen | What you do there |
 |---|---|
-| **Dashboard** | See the state of each flow. Act first on the flows that need attention. |
+| **Dashboard** | See the state of each Flow. Act first on the Flows that need attention. |
 | **Flows** | Back up, verify, restore and check changes. Set the backup, retention and verify schedules. |
-| **Locations** | Add, probe and forget locations. When you connect a known drive, back up its flows with one click. |
-| **Browse** | Search all files that nodh tracks in all flows, with tags and notes on files and folders. Double-click a file to open it. |
-| **Settings** | Theme, scheduled backups on or off, backup defaults, retention, files to skip in every backup, S3 credential prefixes, the command-line tool and AI tool setup. A location or a flow can change each default. |
+| **Locations** | Add, probe and forget locations. When you connect a known drive, back up its Flows with one click. |
+| **Browse** | Search all files that nodh tracks in all Flows, with tags and notes on files and folders. Double-click a file to open it. |
+| **Settings** | Theme, scheduled backups on or off, backup defaults, retention, files to skip in every backup, S3 credential prefixes, the command-line tool and AI tool setup. A location or a Flow can change each default. |
 
 The app does not run the scheduled full verify by itself yet.
 
@@ -216,22 +320,27 @@ The app does not run the scheduled full verify by itself yet.
 | S3-compatible destination | Yes | No | Yes | Yes | Yes |
 | Desktop app | Yes | No | Partial, web GUI | No | Yes |
 | MCP server for AI tools | [Yes](#use-with-ai-tools) | No | Partial, third-party | Partial, third-party | No |
-| Platforms | macOS, Linux, Windows | macOS, Linux, BSD. Windows through WSL or Cygwin | macOS, Linux, Windows, BSD | macOS, Linux, Windows, BSD | macOS, Linux, Windows |
+| Platforms | All major | macOS, Linux. Windows through WSL | All major, and BSD | All major, and BSD | All major |
 
-The nodh column comes from the code in this repository. The other columns come from
+"All major" means macOS, Linux and Windows. The nodh column comes from the code in
+this repository. The other columns come from
 the documentation of each tool, checked in December 2026. If a cell is wrong, please
 open an issue.
 
 ### Speed
+
+**nodh is 1.6× faster than rsync for the first copy, and 1.8× faster when nothing
+changed.** It also hashes each file and records it in the catalog, which rsync does
+not do.
 
 The test copied 50,000 small files (1 to 16 KiB, about 435 MB of random data) on the
 internal SSD of an Apple M4 Pro with macOS 27.2.1. The tables show wall-clock seconds,
 so lower is better. Each value is the median of 3 runs, except "1% changed", which ran
 one time.
 
-nodh has two durability modes (see [Durability](#durability) below). The first table
-uses fast mode, the mode that compares fairly with rsync and rclone: none of these
-tools waits for the drive after each file.
+nodh has two durability modes (see [Durability](#durability) below). In fast mode,
+nodh does not wait for the drive after each file. rsync and rclone also do not wait,
+so the first table compares tools that work the same way.
 
 | Tool | First copy | No change | 1% changed | Output |
 |---|---:|---:|---:|---|
@@ -239,23 +348,20 @@ tools waits for the drive after each file.
 | `rsync -aX` 3.5.2 | 13.55 | 2.10 | 2.19 | mirror tree |
 | `rclone sync` 1.76 | 12.74 | 0.35 | 0.35 | mirror tree |
 
-- **First copy.** nodh is about 39% faster than rsync and 35% faster than rclone. It
-  also does the most work, because it hashes each file and writes the catalog.
-- **No change.** nodh is about 1.8× faster than rsync. nodh compares each file with its
-  catalog and does not read the destination. rclone is faster than nodh, because it
-  compares only size and modification time.
+- **First copy.** nodh is 1.6× faster than rsync and 1.5× faster than rclone.
+- **No change.** nodh is 1.8× faster than rsync, because it compares each file with
+  its catalog and does not read the destination. rclone is faster than nodh, because
+  it compares only size and modification time.
+- **1% changed.** nodh is 1.3× faster than rsync.
 
-The second table compares the tools that wait for the drive after each file. Safe
-mode is the nodh default.
+In safe mode, the default, nodh waits until each file is on the drive. The second
+table compares it with rsync in the same mode. The first copy takes the same time,
+and nodh is still 1.8× faster when nothing changed.
 
 | Tool | First copy | No change | 1% changed |
 |---|---:|---:|---:|
 | **`nodh`** (safe, the default) | **13.92** | **1.16** | **1.52** |
 | `rsync -aX --fsync` 3.5.2 | 13.97 | 2.08 | not run |
-
-On macOS, `rsync --fsync` calls `fsync`, which does not empty the drive's own cache.
-nodh asks for a write barrier on each file and empties the drive's cache once per
-batch, so it does more work for the same time.
 
 The tables compare sync tools only. `cp` is not in them: it copies once and keeps no
 state, so it does less work than any of them. restic and kopia are not in them either:
@@ -263,8 +369,8 @@ they write a packed repository, not a copy of the files.
 
 #### Durability
 
-The `durability` setting is `safe` or `fast`. Set it for all flows, for one drive, or
-for one flow, with `nodh settings set` or in the desktop app. `--durability` sets it
+The `durability` setting is `safe` or `fast`. Set it for all Flows, for one drive, or
+for one Flow, with `nodh settings set` or in the desktop app. `--durability` sets it
 for one run.
 
 - **safe** (the default): each file waits until it is on the drive, then gets its
@@ -304,13 +410,17 @@ nodh settings set backup_schedule daily:21 --flow <flow>  # back up a flow each 
 nodh schedule show                        # each flow's schedule and when it runs next
 nodh schedule run-due                     # back up each flow that is due now
 nodh schedule install                     # run schedule run-due every hour (macOS, Linux)
-nodh schedule uninstall                   # stop the hourly job; schedules are kept
+nodh schedule uninstall                   # stop the hourly job, keep the schedules
 nodh diff <flow>                          # what the next run would do
 nodh status                               # last run, what is left, whether it is stale
 nodh verify <flow>                        # re-read the destination and check every hash
 nodh restore <flow> --to <dir>            # copy a flow's files back
+nodh reindex <flow>                       # make a flow's catalog again from the drive
 nodh prune <flow> --confirm               # remove copies gone from the source
 nodh find [QUERY]                         # search every flow, and see which drive has it
+nodh tag add <flow> <path> <tag>          # tag a file or folder (path inside the source)
+nodh note set <flow> <path> <text>        # add a note to a file or folder
+nodh find --tag <tag>                     # find what has a tag, in every flow
 nodh settings set --global durability fast  # skip the wait per file, see Speed
 nodh mcp [--allow-destructive]            # serve MCP to an AI tool over stdio
 ```
@@ -373,7 +483,7 @@ The file is in `~/Library/Application Support/Claude/` on macOS and in
 
 | Tool | What it does |
 |---|---|
-| `status` | Last run of each flow, and whether the flow is stale |
+| `status` | Last run of each Flow, and whether the Flow is stale |
 | `list_flows`, `list_locations`, `devices` | The flows, the locations, and the mounted drives |
 | `ls`, `find` | List or search the files nodh tracks |
 | `diff` | What the next backup would copy. Copies nothing. |
@@ -384,7 +494,7 @@ The file is in `~/Library/Application Support/Claude/` on macOS and in
 | `add_tag`, `remove_tag`, `set_note`, `remove_note` | Change tags and notes in the catalog |
 
 `backup` never removes a source file. Lists have a limit and say when they are cut
-short, so a large flow does not fill the context of the model.
+short, so a large Flow does not fill the context of the model.
 
 ### Tools that remove or overwrite files
 
@@ -395,24 +505,29 @@ flag:
 claude mcp add nodh -- nodh mcp --allow-destructive
 ```
 
-These two tools do not take a flow or options. They take a `plan_id` from `prune_plan`
+These two tools do not take a Flow or options. They take a `plan_id` from `prune_plan`
 or `restore_plan`, and run exactly the plan that the preview showed. The server tells
 the model to show you the plan and get your approval first. A `plan_id` works once and
 expires after 10 minutes.
 
-## Status
+## What we have not tested
 
-All commands work, and the desktop app uses the same engine. nodh can:
+The automated tests run on macOS before each push. We did not yet test the items below
+on real computers and drives. Expect issues here first, and please
+[report them](https://github.com/uttam-gelot/nodh/issues).
 
-- Copy files, and stop when you tell it to.
-- Continue a large file from where it stopped after you disconnect the drive.
-- Read a copy again to verify it.
-- Remove a verified file from the source.
-- Restore the files of a flow to any directory.
-- Rebuild the catalog of a flow from the destination drive.
-
-To check the copies right after a backup, run `nodh verify <flow>`. The
-[Roadmap](#roadmap) shows the next work.
+- **Linux and Windows on a real computer.** The code for Linux and Windows is complete,
+  but nobody ran the app or the command-line tool on a real Linux or Windows computer
+  yet.
+- **The Mac app on a new Mac.** We did not yet open the unsigned app on a Mac that
+  never built it.
+- **A full test with an external drive.** Unplug the drive during a backup, connect it
+  again, continue, verify and restore.
+- **One exFAT drive on three systems.** Back up on one system and open the drive on
+  the other two.
+- **S3.** We did not test nodh with a real S3 provider yet.
+- **AI tools.** We did not do a full test of `nodh mcp` with Claude Code, Claude
+  Desktop and Cursor yet.
 
 ## Requirements
 
