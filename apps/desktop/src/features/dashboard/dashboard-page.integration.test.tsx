@@ -417,21 +417,27 @@ describe("DashboardPage", () => {
 
   it("shows the space on each external drive, live or last saved", () => {
     queryState.catalog = readyCatalog;
-    queryState.flows = [flow({ id: 1, name: "Photos archive" })];
+    queryState.flows = [flow({ id: 1, name: "Photos archive" }), flow({ id: 2, name: "Docs" })];
     const gb = 1024 ** 3;
     queryState.drives = [
       {
-        location_id: 4,
+        key: "/Volumes/Archive HDD",
         name: "Archive HDD",
+        // Two Locations are folders on this one drive: it shows once, split by Flow.
+        location_ids: [4, 6],
         connected: true,
         total: 100 * gb,
         free: 5 * gb,
         measured_at: "2026-12-01T00:00:00Z",
-        flows: [{ flow_id: 1, bytes: 60 * gb }],
+        flows: [
+          { flow_id: 1, bytes: 60 * gb },
+          { flow_id: 2, bytes: 10 * gb },
+        ],
       },
       {
-        location_id: 5,
+        key: "/Volumes/Drawer SSD",
         name: "Drawer SSD",
+        location_ids: [5],
         connected: false,
         total: null,
         free: null,
@@ -446,8 +452,9 @@ describe("DashboardPage", () => {
     const archive = within(drives).getByRole("article", { name: "Archive HDD" });
     expect(archive).toHaveTextContent("Almost full · 5 GB free of 100 GB");
     expect(within(archive).getByRole("list", { name: "Space on Archive HDD" })).toHaveTextContent(
-      "Photos archive60 GB",
+      "Photos archive60 GBDocs10 GB",
     );
+    expect(within(drives).getAllByRole("article")).toHaveLength(2);
     const drawer = within(drives).getByRole("article", { name: "Drawer SSD" });
     expect(drawer).toHaveTextContent("Not connected");
     expect(drawer).toHaveTextContent("Not connected yet");

@@ -5,8 +5,9 @@ import type { DriveSpace } from "@/schemas/drive-space";
 
 function drive(overrides: Partial<DriveSpace> = {}): DriveSpace {
   return {
-    location_id: 1,
+    key: "/Volumes/Archive",
     name: "Archive",
+    location_ids: [1],
     connected: true,
     total: 1_000,
     free: 400,

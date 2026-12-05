@@ -136,8 +136,9 @@ describe("buildAttentionItems: schedules, verify and drives", () => {
       cleanup: [],
       drives: [
         {
-          location_id: 4,
+          key: "/Volumes/Archive HDD",
           name: "Archive HDD",
+          location_ids: [4],
           connected: false,
           total: 1000,
           free: 50,
@@ -150,7 +151,7 @@ describe("buildAttentionItems: schedules, verify and drives", () => {
 
     expect(items).toEqual([
       expect.objectContaining({
-        id: "drive-full-4",
+        id: "drive-full-/Volumes/Archive HDD",
         badge: "Almost full",
         title: "Archive HDD",
         reason: "50 B free of 1,000 B. New backups may not fit.",

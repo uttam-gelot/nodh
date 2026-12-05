@@ -110,7 +110,10 @@ export function LocationsPage() {
   const s3Location = useAddS3Location();
   const driveSpace = useDriveSpace();
   const driveById = useMemo(
-    () => new Map((driveSpace.data ?? []).map((drive) => [drive.location_id, drive])),
+    () =>
+      new Map(
+        (driveSpace.data ?? []).flatMap((drive) => drive.location_ids.map((id) => [id, drive])),
+      ),
     [driveSpace.data],
   );
   const [query, setQuery] = useState("");

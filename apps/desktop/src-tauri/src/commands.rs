@@ -4536,15 +4536,16 @@ pub fn get_drive_space(
             })
     };
 
-    let mut drives = Vec::new();
+    // Two Locations can be folders on one drive. They share one reading and one bar.
+    let mut drives: Vec<DriveSpaceSummary> = Vec::new();
     for row in locations {
         let location = &row.location;
-        if location.kind != nodh_core::LocationKind::Local
-            || !Current::is_volume_path(&location.path)
-        {
+        if location.kind != nodh_core::LocationKind::Local {
             continue;
         }
-        let connected = location.path.exists();
+        let Some(root) = Current::volume_root(&location.path) else {
+            continue;
+        };
         let live = measure_and_save_space(&connection, row.id, &location.path)?;
         let space =
             match live {
@@ -4553,22 +4554,49 @@ pub fn get_drive_space(
                     |error| AppError::failed("nodh could not read the saved drive space.", &error),
                 )?,
             };
-        drives.push(DriveSpaceSummary {
-            location_id: row.id,
-            name: location.name.clone(),
-            connected,
-            total: space.as_ref().map(|space| space.total),
-            free: space.as_ref().map(|space| space.free),
-            measured_at: space.map(|space| space.seen_at),
-            flows: flows
-                .iter()
-                .filter(|detail| detail.flow.dst_id == row.id)
-                .map(|detail| DriveFlowUsage {
-                    flow_id: detail.id,
-                    bytes: kept_bytes(detail.id),
-                })
-                .collect(),
-        });
+        let usage = flows
+            .iter()
+            .filter(|detail| detail.flow.dst_id == row.id)
+            .map(|detail| DriveFlowUsage {
+                flow_id: detail.id,
+                bytes: kept_bytes(detail.id),
+            });
+
+        let key = root.to_string_lossy().into_owned();
+        let index = drives
+            .iter()
+            .position(|drive| drive.key == key)
+            .unwrap_or_else(|| {
+                drives.push(DriveSpaceSummary {
+                    name: root
+                        .file_name()
+                        .map_or_else(|| key.clone(), |name| name.to_string_lossy().into_owned()),
+                    key,
+                    location_ids: Vec::new(),
+                    connected: false,
+                    total: None,
+                    free: None,
+                    measured_at: None,
+                    flows: Vec::new(),
+                });
+                drives.len() - 1
+            });
+        let drive = &mut drives[index];
+        drive.location_ids.push(row.id);
+        drive.connected |= location.path.exists();
+        drive.flows.extend(usage);
+        // The newest reading wins, and a live one is the newest. RFC 3339 UTC strings
+        // sort by time.
+        if let Some(space) = space
+            && drive
+                .measured_at
+                .as_ref()
+                .is_none_or(|seen| space.seen_at > *seen)
+        {
+            drive.total = Some(space.total);
+            drive.free = Some(space.free);
+            drive.measured_at = Some(space.seen_at);
+        }
     }
     Ok(drives)
 }

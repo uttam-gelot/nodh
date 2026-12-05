@@ -78,6 +78,14 @@ pub fn is_volume_path(path: &Path) -> bool {
     !is_system
 }
 
+/// The drive root, such as `E:\`. A volume path on Windows is already a drive root.
+pub fn drive_root(path: &Path) -> Option<PathBuf> {
+    if !is_volume_path(path) {
+        return None;
+    }
+    crate::common::leading_components(path, 2)
+}
+
 /// Opens Explorer with `path` selected.
 ///
 /// `raw_arg`, because Explorer parses `/select,"<path>"` itself and the standard

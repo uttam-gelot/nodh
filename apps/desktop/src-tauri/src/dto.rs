@@ -1080,18 +1080,22 @@ pub struct DriveFlowUsage {
     pub bytes: i64,
 }
 
-/// One external drive Location: its size and free space, live when it is connected
-/// and the last saved reading when it is not.
+/// One external drive: its size and free space, live when it is connected and the last
+/// saved reading when it is not. Every Location on the drive counts once here.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DriveSpaceSummary {
-    pub location_id: i64,
+    /// The drive's mount point, such as `/Volumes/HDD`. Unique in the list.
+    pub key: String,
+    /// The volume name: the last part of `key`.
     pub name: String,
+    /// The Locations that are folders on this drive.
+    pub location_ids: Vec<i64>,
     pub connected: bool,
     /// Bytes. `None` when the drive was never measured.
     pub total: Option<u64>,
     pub free: Option<u64>,
     /// When `total` and `free` were measured, RFC 3339.
     pub measured_at: Option<String>,
-    /// Backup copies of each Flow that writes to this drive.
+    /// Backup copies of each Flow that writes to this drive, through any of its Locations.
     pub flows: Vec<DriveFlowUsage>,
 }

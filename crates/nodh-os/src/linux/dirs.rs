@@ -58,6 +58,15 @@ pub fn is_volume_path(path: &Path) -> bool {
     VOLUME_ROOTS.iter().any(|root| path.starts_with(root))
 }
 
+/// The mount point under a volume root: `/run/media/<user>/<name>`,
+/// `/media/<user>/<name>`, or `/mnt/<name>`. A path that names fewer levels, such as
+/// `/media/USB`, is its own root.
+pub fn volume_root(path: &Path) -> Option<PathBuf> {
+    let root = VOLUME_ROOTS.iter().find(|root| path.starts_with(root))?;
+    let depth = Path::new(root).components().count() + if *root == "/mnt" { 1 } else { 2 };
+    crate::common::leading_components(path, depth).or_else(|| Some(path.to_path_buf()))
+}
+
 /// `xdg-open` on the folder: the desktop's file manager opens it. `xdg-open` cannot
 /// select a file, so a file opens its parent folder.
 pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
@@ -141,5 +150,20 @@ mod tests {
         assert!(is_volume_path(Path::new("/run/media/me/HDD")));
         assert!(!is_volume_path(Path::new("/mediafiles/x")));
         assert!(!is_volume_path(Path::new("/home/me")));
+    }
+
+    #[test]
+    fn a_volume_root_is_the_mount_point_under_each_volume_root() {
+        let root = |p: &str| volume_root(Path::new(p));
+        assert_eq!(
+            root("/media/me/USB/a/b"),
+            Some(PathBuf::from("/media/me/USB"))
+        );
+        assert_eq!(
+            root("/run/media/me/HDD/x"),
+            Some(PathBuf::from("/run/media/me/HDD"))
+        );
+        assert_eq!(root("/mnt/disk/x"), Some(PathBuf::from("/mnt/disk")));
+        assert_eq!(root("/home/me"), None);
     }
 }

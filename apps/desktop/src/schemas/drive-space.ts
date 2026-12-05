@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 export const driveSpaceSchema = z.object({
-  location_id: z.number().int(),
+  /** The drive's mount point. Two Locations on one drive share it. */
+  key: z.string(),
   name: z.string(),
+  location_ids: z.array(z.number().int()),
   connected: z.boolean(),
   total: z.number().int().nonnegative().nullable(),
   free: z.number().int().nonnegative().nullable(),

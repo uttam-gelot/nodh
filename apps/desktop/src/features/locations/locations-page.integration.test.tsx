@@ -61,8 +61,9 @@ vi.mock("@/app/queries", () => ({
   useDriveSpace: () => ({
     data: [
       {
-        location_id: 1,
+        key: "/Volumes/Documents",
         name: "Documents",
+        location_ids: [1],
         connected: false,
         total: 1000 * 1024 ** 3,
         free: 400 * 1024 ** 3,

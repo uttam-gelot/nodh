@@ -31,7 +31,7 @@ export function DrivesSection({ flows }: { flows: FlowSummary[] }) {
       ) : (
         <div className="dashboard-panel drive-space-list">
           {drives.data.map((drive) => (
-            <DriveSpaceRow key={drive.location_id} drive={drive} flowName={flowName} />
+            <DriveSpaceRow key={drive.key} drive={drive} flowName={flowName} />
           ))}
         </div>
       )}

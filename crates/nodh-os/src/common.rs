@@ -23,6 +23,14 @@ pub fn subdirs(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(dirs)
 }
 
+/// The first `count` components of `path`, or `None` when it has fewer. Each OS uses it
+/// to cut a path on a volume down to the volume's mount point.
+pub fn leading_components(path: &Path, count: usize) -> Option<PathBuf> {
+    let mut components = path.components();
+    let prefix: PathBuf = components.by_ref().take(count).collect();
+    (prefix.components().count() == count).then_some(prefix)
+}
+
 /// Moves a file into its volume's trash, so `--delete-source=trash` can be recovered
 /// from rather than gone for good.
 ///
@@ -253,6 +261,15 @@ mod tests {
         assert_eq!(found, vec![root.join("a"), root.join("b")]);
 
         fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn leading_components_needs_the_full_count() {
+        assert_eq!(
+            leading_components(Path::new("/Volumes/HDD/backups"), 3),
+            Some(PathBuf::from("/Volumes/HDD"))
+        );
+        assert_eq!(leading_components(Path::new("/Volumes"), 3), None);
     }
 
     #[test]

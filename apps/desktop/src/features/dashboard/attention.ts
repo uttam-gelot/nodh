@@ -115,7 +115,7 @@ export function buildAttentionItems({
     if (!reading?.almostFull) return [];
     return [
       {
-        id: `drive-full-${drive.location_id}`,
+        id: `drive-full-${drive.key}`,
         tone: "needs-backup",
         badge: "Almost full",
         title: drive.name,

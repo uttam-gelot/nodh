@@ -247,6 +247,10 @@ impl Platform for Os {
         dirs::is_volume_path(path)
     }
 
+    fn volume_root(path: &Path) -> Option<PathBuf> {
+        dirs::drive_root(path)
+    }
+
     fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
         dirs::reveal_in_file_manager(path)
     }

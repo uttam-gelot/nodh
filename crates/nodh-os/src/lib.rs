@@ -441,6 +441,11 @@ pub trait Platform {
     /// from the path alone, so it works while the volume is unplugged.
     fn is_volume_path(path: &Path) -> bool;
 
+    /// The mount point of the volume that holds `path`, judged from the path alone, so
+    /// two folders on one unplugged drive still group as one drive. `None` when
+    /// [`Platform::is_volume_path`] is false for `path`.
+    fn volume_root(path: &Path) -> Option<PathBuf>;
+
     /// Shows `path` in the OS file manager.
     ///
     /// # Errors
