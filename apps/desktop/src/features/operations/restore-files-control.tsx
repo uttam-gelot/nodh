@@ -1,7 +1,7 @@
 import { PathText } from "@/components/ui/path-text";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useId, useState } from "react";
-import { CheckCircle2, FolderOpen, RotateCcw, Square, TriangleAlert } from "lucide-react";
+import { CheckCircle2, FolderOpen, RotateCcw, TriangleAlert } from "lucide-react";
 
 import { useBackupOperation, useRestoreOperation } from "@/app/backup-operations";
 import { useRequestStopOperation, useRunRestore } from "@/app/queries";
@@ -296,7 +296,7 @@ export function RestoreFilesControl({
               onClick={stopRestore}
               disabled={requestStop.isPending}
             >
-              <Square size={15} aria-hidden="true" /> Stop after current file
+              Stop after current file
             </Button>
           ) : (
             <DisabledHint id={runDisabledHintId} reason={runDisabledReason}>

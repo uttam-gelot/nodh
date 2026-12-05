@@ -8,7 +8,6 @@ import {
   Clock,
   Info,
   RefreshCw,
-  Square,
   TriangleAlert,
   Trash2,
 } from "lucide-react";
@@ -761,7 +760,7 @@ function CleanUpDeletedFilesControl({ flow }: { flow: FlowSummary }) {
               onClick={stopCleanup}
               disabled={requestStop.isPending}
             >
-              <Square size={15} aria-hidden="true" /> Stop after current file
+              Stop after current file
             </Button>
           ) : (
             <DisabledHint id={deleteDisabledHintId} reason={deleteDisabledReason}>

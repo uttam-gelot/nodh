@@ -6,7 +6,6 @@ import {
   HardDriveDownload,
   Play,
   RefreshCw,
-  Square,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -348,7 +347,7 @@ export function AutoBackupControl({ variant }: AutoBackupControlProps) {
                 onClick={stopBatch}
                 disabled={requestStop.isPending}
               >
-                <Square size={15} aria-hidden="true" /> Stop after current file
+                Stop after current file
               </Button>
             ) : null}
             <DisabledHint id={runDisabledHintId} reason={runDisabledReason}>

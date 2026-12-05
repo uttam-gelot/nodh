@@ -1,6 +1,6 @@
 import { PathText } from "@/components/ui/path-text";
 import { useId, useState } from "react";
-import { CheckCircle2, RefreshCw, ShieldCheck, Square, TriangleAlert } from "lucide-react";
+import { CheckCircle2, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
 
 import { useBackupOperation, useVerifyOperation } from "@/app/backup-operations";
 import { useRequestStopOperation, useRunVerify } from "@/app/queries";
@@ -245,7 +245,7 @@ export function VerifyBackupControl({ flow, open, onOpenChange }: VerifyBackupCo
                 onClick={stopVerify}
                 disabled={requestStop.isPending}
               >
-                <Square size={15} aria-hidden="true" /> Stop after current file
+                Stop after current file
               </Button>
             ) : (
               <DisabledHint id={runDisabledHintId} reason={runDisabledReason}>

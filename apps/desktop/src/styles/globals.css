@@ -3656,7 +3656,7 @@ a {
   gap: 12px;
 }
 
-.verify-progress__header span {
+.verify-progress__header > span {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
@@ -3947,7 +3947,7 @@ a {
   gap: 12px;
 }
 
-.restore-progress__header span {
+.restore-progress__header > span {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
@@ -4350,7 +4350,7 @@ a {
   gap: 12px;
 }
 
-.prune-progress__header span {
+.prune-progress__header > span {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
@@ -4794,7 +4794,7 @@ a {
   gap: 12px;
 }
 
-.delete-source-progress__header span {
+.delete-source-progress__header > span {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
@@ -5051,7 +5051,7 @@ a {
   gap: 12px;
 }
 
-.reindex-progress__header span {
+.reindex-progress__header > span {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
