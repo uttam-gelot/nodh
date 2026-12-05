@@ -1,0 +1,24 @@
+# Security updates only: `open-pull-requests-limit: 0` turns off routine version bumps
+# and leaves the security PRs Dependabot opens for an advisory.
+#
+# The desktop app is managed by Bun. Without an entry here Dependabot treats it as npm,
+# cannot read bun.lock, and every security update for it fails.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /apps/desktop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
