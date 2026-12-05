@@ -126,6 +126,15 @@ body,
   margin: 0;
 }
 
+/* The window never scrolls. Only the content pane does, so the sidebar stays put and
+   the window shows no rubber-band gap below the app. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   min-width: 900px;
   min-height: 600px;
@@ -202,7 +211,8 @@ a {
   --rail-axis: calc(var(--rail) / 2 - var(--space-3));
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   transition: grid-template-columns 240ms var(--ease-out);
 }
 
@@ -236,13 +246,12 @@ a {
   opacity: 0;
 }
 
+/* Never scrolls: the nav is short, and the footer holds its place at the bottom. */
 .sidebar {
-  position: sticky;
-  top: 0;
   display: flex;
   flex-direction: column;
   height: 100vh;
-  overflow: hidden auto;
+  overflow: hidden;
   padding: var(--space-5) var(--space-3) var(--space-4);
   border-right: 1px solid var(--border);
   background: var(--sidebar);
@@ -422,11 +431,12 @@ a {
   color: var(--danger);
 }
 
+/* The one scroll area of the window. The page header sticks to its top. */
 .app-content {
   min-width: 0;
-  /* clip, not hidden: hidden would make this a scroll container and stop the page
-     header from sticking to the window. */
-  overflow-x: clip;
+  height: 100vh;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
   background: var(--background);
 }
 
@@ -765,11 +775,17 @@ a {
 }
 
 /* Activity: the chart and the latest operations side by side, stacked when narrow. */
+/* The chart spans the panel and the operations list runs under it. Side by side, the
+   list grew taller than the chart and left a blank block beside it. */
 .dashboard-activity {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-5);
+  gap: var(--space-4);
+}
+
+.dashboard-activity > .recent-runs,
+.dashboard-activity > .dashboard-activity__empty {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 
 /* Four numbers in one bordered row split by dividers; 2×2 when the window is narrow. */
@@ -1251,12 +1267,6 @@ a {
 
 .recent-runs__chevron {
   color: var(--muted-foreground);
-}
-
-@media (max-width: 1180px) {
-  .dashboard-activity {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* Reduced motion: the state fade stays, the movement and the spin go. */
