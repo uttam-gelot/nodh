@@ -41,7 +41,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -72,7 +72,7 @@ jobs:
     needs: check
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.94.1
@@ -114,7 +114,7 @@ jobs:
           cp "$bundle"/dmg/*.dmg dist/Nodh-universal.dmg
           tar -czf dist/Nodh-universal-apple-darwin.app.tar.gz -C "$bundle/macos" Nodh.app
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: files-macos
           path: dist/
@@ -135,7 +135,7 @@ jobs:
     # most distributions still in use.
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.94.1
@@ -164,7 +164,7 @@ jobs:
           cp "$bundle"/appimage/*.AppImage "dist/Nodh-linux-${{ matrix.arch }}.AppImage"
           cp "$bundle"/deb/*.deb "dist/Nodh-linux-${{ matrix.arch }}.deb"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: files-linux-${{ matrix.arch }}
           path: dist/
@@ -177,7 +177,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.94.1
@@ -199,7 +199,7 @@ jobs:
           7z a -tzip dist/nodh-x86_64-pc-windows-msvc.zip ./target/release/nodh.exe LICENSE README.md
           cp target/release/bundle/nsis/*-setup.exe dist/Nodh-windows-x86_64-setup.exe
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: files-windows
           path: dist/
@@ -213,13 +213,13 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24
-      - uses: actions/download-artifact@v4
+          node-version: 26
+      - uses: actions/download-artifact@v8
         with:
           pattern: files-*
           path: dist
@@ -243,12 +243,12 @@ jobs:
       - name: Homebrew
         run: scripts/release/render-homebrew.sh "$VERSION" dist build/homebrew
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: build/npm/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: homebrew
           path: build/homebrew/
@@ -263,10 +263,10 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: files-*
           path: dist
