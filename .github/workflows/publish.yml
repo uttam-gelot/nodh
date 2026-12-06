@@ -51,7 +51,7 @@ jobs:
       - run: scripts/release/check-version.sh "$TAG"
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           registry-url: https://registry.npmjs.org
       - name: Download the release files
         run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'nodh-*'
