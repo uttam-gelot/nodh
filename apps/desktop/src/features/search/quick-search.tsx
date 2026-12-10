@@ -175,6 +175,14 @@ function QuickSearchPanel({ onPick }: { onPick: (path: string) => void }) {
   );
 }
 
+/** The window event that opens Quick Search from a button, as ⌘K does from the keyboard. */
+const OPEN_EVENT = "nodh:open-quick-search";
+
+/** Opens Quick Search from anywhere, such as Home's search button. */
+export function openQuickSearch() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
 /**
  * Search from any page with ⌘K (Ctrl+K on Windows and Linux). Matches show while you
  * type. Enter opens the chosen file in Browse, or all results there. The shortcut does
@@ -191,8 +199,13 @@ export function QuickSearch() {
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       setOpen(true);
     };
+    const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(OPEN_EVENT, onOpen);
+    };
   }, []);
 
   const pick = (path: string) => {

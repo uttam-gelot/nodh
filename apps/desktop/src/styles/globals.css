@@ -9620,3 +9620,1343 @@ textarea {
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }
+
+/* ── Home ─────────────────────────────────────────────────────────────────────
+   Folders on a desk at the top, the places that keep copies on a shelf at the bottom,
+   and an SVG layer with one line per Flow. Home fills the window and never scrolls:
+   the two rows scroll sideways, with no visible scrollbar. The SVG paints over the
+   page and the shelf tray but under the cards and the strip, so a line meets a card's
+   edge and never crosses its text. */
+
+:root {
+  --home-bg: #eaf1f1;
+  --home-card: #ffffff;
+  --home-card-shadow: 0 8px 22px rgb(23 32 51 / 7%), 0 1px 2px rgb(23 32 51 / 6%);
+  --home-tray: #d9e3e3;
+  --home-ledge: #b9c8ca;
+  --home-heading: #3c4a4f;
+  --home-tint: color-mix(in srgb, var(--primary) 11%, transparent);
+}
+
+:root.dark {
+  --home-bg: var(--background);
+  --home-card: var(--surface-raised);
+  --home-card-shadow: 0 8px 22px rgb(0 0 0 / 30%);
+  --home-tray: #141e24;
+  --home-ledge: #2b3b40;
+  --home-heading: var(--muted-foreground);
+  --home-tint: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.app-content:has(.home-page) {
+  overflow: hidden;
+  background: var(--home-bg);
+}
+
+.home-page {
+  position: relative;
+  display: flex;
+  height: 100vh;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding-top: var(--space-4);
+  padding-bottom: 0;
+}
+
+/* Sits on the desk heading's line, at the right. */
+.home-top {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-6);
+  z-index: 3;
+}
+
+.home-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 34px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 0;
+  border-radius: 10px;
+  color: var(--foreground);
+  background: var(--home-card);
+  box-shadow: var(--home-card-shadow);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-pill kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.home-pill:hover {
+  color: var(--primary);
+}
+
+.home-board {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.home-board__lines {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.home-heading {
+  margin: 0;
+  color: var(--home-heading);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 34px;
+}
+
+/* Both rows scroll sideways with a trackpad or a wheel, and show no scrollbar. */
+.home-desk__row,
+.home-shelf__row {
+  display: flex;
+  gap: 14px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.home-desk__row::-webkit-scrollbar,
+.home-shelf__row::-webkit-scrollbar {
+  display: none;
+}
+
+/* Desk ─ white folder cards with a tab. */
+
+.home-desk {
+  display: grid;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.home-desk__row {
+  align-items: flex-start;
+  padding: 12px 4px 18px;
+}
+
+/*
+ * Every Home card draws its outline from three values, so a folder's tab and its body
+ * always share one border: --card-edge (colour), --card-edge-style and --card-edge-width.
+ */
+.desk-card {
+  --card-fill: var(--home-card);
+  --card-edge: transparent;
+  --card-edge-style: solid;
+  --card-edge-width: 2px;
+
+  position: relative;
+  z-index: 1;
+  flex: 0 0 216px;
+  min-width: 0;
+}
+
+/*
+ * The folder tab. It sits above the body and reaches down over the body's top border, so
+ * the outline goes up and around the tab instead of cutting under it.
+ */
+.desk-card::after,
+.shelf-card--folder::after {
+  position: absolute;
+  top: -9px;
+  left: 0;
+  z-index: 1;
+  width: 64px;
+  height: calc(9px + var(--card-edge-width));
+  border: var(--card-edge-width) var(--card-edge-style) var(--card-edge);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: var(--card-fill);
+  content: "";
+  pointer-events: none;
+  transition:
+    border-color var(--motion-fast) ease,
+    transform var(--motion-fast) ease;
+}
+
+.desk-card.is-drop::after,
+.shelf-card--folder.is-drop::after {
+  transform: translateY(-3px);
+}
+
+.desk-card__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 104px;
+  gap: 1px;
+  padding: 14px 14px 12px;
+  border: var(--card-edge-width) var(--card-edge-style) var(--card-edge);
+  border-radius: 0 14px 14px 14px;
+  color: var(--foreground);
+  background: var(--card-fill);
+  box-shadow: var(--home-card-shadow);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--motion-fast) ease,
+    transform var(--motion-fast) ease;
+}
+
+.desk-card.is-active,
+.desk-card.is-drop {
+  --card-edge: var(--primary);
+}
+
+.desk-card.is-drop .desk-card__body,
+.shelf-card.is-drop .shelf-card__body {
+  transform: translateY(-3px);
+}
+
+.desk-card--lonely {
+  --card-edge: color-mix(in srgb, var(--danger) 45%, var(--home-card));
+}
+
+.home-card--running.desk-card {
+  --card-edge: var(--running);
+}
+
+.desk-card__name,
+.shelf-card__name {
+  overflow: hidden;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk-card__name {
+  font-size: 15px;
+}
+
+.desk-card__meta {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk-card__chips {
+  display: flex;
+  gap: 5px;
+  margin-top: auto;
+  overflow: hidden;
+}
+
+.desk-card__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.shelf-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--primary);
+  background: var(--home-tint);
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-chip--away {
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+
+/* An old or unfinished copy: dashed, and loses its fill. */
+.shelf-chip--stale {
+  border-style: dashed;
+  border-color: var(--warning);
+  color: var(--warning);
+  background: transparent;
+}
+
+.shelf-chip--failed {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-subtle);
+}
+
+/* The first card in each row: add one more. */
+.home-add {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: 0 0 120px;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 2px dashed color-mix(in srgb, var(--primary) 35%, transparent);
+  border-radius: 14px;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+.home-add:hover {
+  border-color: var(--primary);
+  background: var(--home-tint);
+}
+
+.home-add--desk {
+  height: 104px;
+}
+
+.home-add--shelf {
+  height: 136px;
+  align-self: flex-end;
+  margin-bottom: 0;
+}
+
+/* Middle ─ the open space between desk and shelf: side panels and the hub every line passes through. */
+
+/*
+ * A size container: what sits in the middle depends on its height and width. The hub
+ * always shows. Under 430px tall the second panel on each side goes; under 300px both
+ * sides go and the hub becomes a wide strip. Narrow windows drop the right side first.
+ * The padding above the panels is where the lines gather into the hub; the space under
+ * them is where they fan out to the shelf.
+ */
+.home-middle {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 88px;
+  container: home-middle / size;
+}
+
+.home-middle__grid {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 320px) minmax(0, 1fr);
+  align-content: center;
+  column-gap: 28px;
+  /* Equal bands above and below, so the hub sits midway between folders and drives. */
+  padding-block: clamp(16px, 14cqh, 88px);
+}
+
+.home-rail {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Hub ─ the summary, the live copy and the one button; the lines run behind it. */
+.home-hub {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 20px 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--home-card);
+  box-shadow: var(--home-card-shadow);
+  text-align: center;
+}
+
+.home-hub__summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.home-hub__totals strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.home-hub__totals small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.home-hub__ring {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+}
+
+.home-hub__ring-track,
+.home-hub__ring-fill {
+  fill: none;
+  stroke-width: 6;
+}
+
+.home-hub__ring-track {
+  stroke: var(--muted);
+}
+
+.home-hub__ring-fill {
+  stroke: var(--primary);
+  stroke-linecap: round;
+}
+
+.home-hub .home-now {
+  justify-items: center;
+  max-width: 100%;
+}
+
+.home-hub .home-now__bar {
+  width: 200px;
+  max-width: 100%;
+}
+
+.home-hub__alert {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.home-hub__action {
+  display: flex;
+  width: 100%;
+  margin-top: auto;
+  padding-top: var(--space-2);
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* Now ─ the copy in progress, or when the last one finished. */
+.home-now {
+  display: grid;
+  min-width: 0;
+  max-width: 280px;
+  gap: 2px;
+}
+
+.home-now strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-now small {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.home-now__bar {
+  position: relative;
+  overflow: hidden;
+  width: 220px;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.home-now__bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width var(--motion-fast) ease;
+}
+
+.home-now__bar .home-now__fill--unknown {
+  width: 30%;
+  animation: home-now-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes home-now-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-now__bar .home-now__fill--unknown {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+/* Panels ─ white cards beside the hub, each a short list or chart. */
+.home-panel {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--home-card);
+  box-shadow: var(--home-card-shadow);
+}
+
+.home-panel__head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.home-panel__head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.home-panel__head small {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-panel__rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-panel__rows > li + li {
+  border-top: 1px solid var(--muted);
+}
+
+.home-panel__action {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.home-panel__action:hover,
+.home-panel__more:hover {
+  text-decoration: underline;
+}
+
+.home-panel__more {
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Needs you ─ one row per problem, its one action at the end. */
+.home-needs__row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 7px 0;
+}
+
+.home-needs__dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+}
+
+.home-needs__dot--failed,
+.home-needs__dot--missing {
+  background: var(--danger);
+}
+
+.home-needs__dot--needs-backup {
+  background: var(--warning);
+}
+
+.home-needs__dot--running {
+  background: var(--running);
+}
+
+/* Hollow, like the dashed outline of a folder in no Flow on the desk. */
+.home-needs__dot--lonely {
+  border: 1.5px solid var(--danger);
+}
+
+.home-needs__group {
+  padding-top: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.home-needs__text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.home-needs__text strong,
+.home-needs__text small,
+.home-drives__line strong,
+.home-coming__text strong,
+.home-coming__text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-needs__text strong,
+.home-drives__line strong,
+.home-coming__text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-needs__text small,
+.home-drives__line small,
+.home-coming__text small {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+/* Drive space ─ name and free space, then a bar of how full the drive is. */
+.home-drives__row {
+  display: grid;
+  gap: 6px;
+  padding: 7px 0;
+}
+
+/* The free space drops under the name when the rail is too narrow for both. */
+.home-drives__line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--space-3);
+}
+
+.home-drives__line strong {
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+
+.home-drives__line small {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.home-drives__bar {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.home-drives__bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--used, 0) * 100%);
+  min-width: 3px;
+  border-radius: inherit;
+  background: var(--primary);
+}
+
+.home-drives__bar--full span {
+  background: var(--danger);
+}
+
+/* Coming up ─ when, then which Flow; each row opens the Flow. */
+.home-coming__row {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 7px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-coming__row:hover strong {
+  color: var(--primary);
+}
+
+.home-coming__row time {
+  width: 128px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.home-coming__text {
+  display: grid;
+  min-width: 0;
+}
+
+/* Rhythm ─ runs per day over two weeks; a quiet stretch shows as a gap. */
+.home-rhythm__days {
+  --rhythm-height: 62px;
+  --label-room: 14px;
+
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-rhythm__day {
+  display: flex;
+  max-width: 18px;
+  height: var(--rhythm-height);
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+
+.home-rhythm__bar {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  height: calc((100% - var(--label-room, 0px)) * var(--share, 0));
+  min-height: 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--primary) 70%, transparent);
+}
+
+.home-rhythm__day.is-today .home-rhythm__bar,
+.home-rhythm__day:hover .home-rhythm__bar {
+  background: var(--primary);
+}
+
+/* A day with no run: a short grey stub. */
+.home-rhythm__day.is-quiet .home-rhythm__bar {
+  background: var(--muted);
+}
+
+.home-rhythm__label {
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.home-rhythm__day.is-today .home-rhythm__label {
+  color: var(--primary);
+}
+
+.home-rhythm__trouble {
+  position: absolute;
+  inset: 0 0 auto;
+  display: block;
+  background: var(--danger);
+}
+
+/* Shorter: one panel a side, and a smaller hub with the ring beside the totals. */
+@container home-middle (max-height: 430px) {
+  .home-rail > * + * {
+    display: none;
+  }
+
+  .home-hub {
+    padding: 14px 16px;
+  }
+
+  .home-hub__summary {
+    flex-direction: row;
+    text-align: left;
+  }
+
+  .home-hub__ring {
+    width: 44px;
+    height: 44px;
+  }
+
+  .home-hub__totals strong {
+    font-size: 15px;
+  }
+}
+
+/* Short: no side panels; the hub is a wide strip and its link stands in for "Needs you". */
+@container home-middle (max-height: 300px) {
+  .home-middle__grid {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    padding: var(--space-3) 0;
+  }
+
+  .home-rail {
+    display: none;
+  }
+
+  .home-hub {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-5);
+    padding: 10px 12px 10px 16px;
+    text-align: left;
+  }
+
+  .home-hub__summary {
+    padding-right: var(--space-5);
+    border-right: 1px solid var(--border);
+  }
+
+  .home-hub .home-now {
+    justify-items: start;
+  }
+
+  .home-hub__action {
+    width: auto;
+    margin-left: auto;
+    padding-top: 0;
+  }
+}
+
+/* Narrow: the right side goes first, then the left. */
+@container home-middle (max-width: 860px) and (min-height: 301px) {
+  .home-middle__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 280px);
+  }
+
+  .home-rail--right {
+    display: none;
+  }
+}
+
+@container home-middle (max-width: 600px) and (min-height: 301px) {
+  .home-middle__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-rail--left {
+    display: none;
+  }
+}
+
+/* Shelf ─ a tray with a ledge; places that keep copies stand on it in brand colour. */
+
+.home-shelf {
+  display: grid;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.home-shelf__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* Key for the line colours, set in the same strokes the lines use. */
+.home-legend {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px var(--space-4);
+  margin: 0;
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  list-style: none;
+}
+
+.home-legend__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.home-legend__key svg {
+  width: 22px;
+  height: 8px;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.home-legend__key--calm svg {
+  opacity: 0.35;
+}
+
+.home-legend__key--running svg {
+  stroke: var(--running);
+  stroke-dasharray: 4 4;
+}
+
+.home-legend__key--warning svg {
+  stroke: var(--warning);
+}
+
+.home-legend__key--error svg {
+  stroke: var(--danger);
+}
+
+/* Not positioned on purpose: its fill paints under the line layer. */
+.home-shelf__tray {
+  min-width: 0;
+  padding: 0 16px;
+  border-bottom: 8px solid var(--home-ledge);
+  border-radius: 20px 20px 0 0;
+  background: var(--home-tray);
+}
+
+.home-shelf__row {
+  align-items: flex-end;
+  min-height: 186px;
+  padding: 14px 4px 14px;
+}
+
+.shelf-card {
+  --card-fill: var(--primary);
+  --card-edge: transparent;
+  --card-edge-style: solid;
+  --card-edge-width: 3px;
+  --drive-light: var(--brand-secondary);
+
+  position: relative;
+  z-index: 1;
+  flex: 0 0 184px;
+  min-width: 0;
+}
+
+.shelf-card__body {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 136px;
+  gap: 1px;
+  padding: 12px 14px;
+  border: var(--card-edge-width) var(--card-edge-style) var(--card-edge);
+  border-radius: 16px;
+  color: var(--primary-foreground);
+  background: var(--card-fill);
+  box-shadow: var(--home-card-shadow);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--motion-fast) ease,
+    transform var(--motion-fast) ease;
+}
+
+/* A plugged-in drive stands taller with a sand border, like it just lit up. */
+/* A plugged-in drive stands taller with a sand border, like it just lit up. */
+.shelf-card--live {
+  --card-edge: var(--brand-secondary);
+}
+
+.shelf-card--live .shelf-card__body {
+  height: 150px;
+}
+
+.shelf-card--away {
+  --card-fill: var(--home-card);
+  --card-edge: var(--border-strong);
+  --card-edge-style: dashed;
+  --card-edge-width: 2px;
+  --drive-light: var(--border-strong);
+}
+
+.shelf-card--away .shelf-card__body {
+  color: var(--muted-foreground);
+  box-shadow: none;
+}
+
+.shelf-card.shelf-card--problem {
+  --card-edge: var(--danger);
+  --drive-light: var(--danger);
+}
+
+.home-card--running.shelf-card {
+  --card-edge: var(--brand-secondary);
+  --card-edge-style: dashed;
+}
+
+.shelf-card.is-active,
+.shelf-card.is-drop {
+  --card-edge: var(--brand-secondary);
+}
+
+/*
+ * A drive: a foot along the bottom with grip lines and a light, like the front of an
+ * external disk. The light is sand when plugged in, grey when away, red on a problem.
+ */
+.shelf-card--drive .shelf-card__body {
+  position: relative;
+  padding-bottom: 28px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 9%), transparent 45%), var(--card-fill);
+}
+
+.shelf-card--drive .shelf-card__body::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 18px;
+  border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 0 0 9px 9px;
+  background:
+    repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 6px) 12px 50% / 26px 8px
+      no-repeat,
+    color-mix(in srgb, currentColor 12%, transparent);
+  content: "";
+  opacity: 0.55;
+}
+
+.shelf-card--drive .shelf-card__body::before {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--drive-light);
+  box-shadow: 0 0 6px var(--drive-light);
+  content: "";
+}
+
+.shelf-card--away.shelf-card--drive .shelf-card__body::before {
+  box-shadow: none;
+}
+
+.home-card--running.shelf-card--drive .shelf-card__body::before {
+  animation: home-drive-blink 0.9s steps(2, jump-none) infinite;
+}
+
+@keyframes home-drive-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-card--running.shelf-card--drive .shelf-card__body::before {
+    animation: none;
+  }
+}
+
+/* A folder: square top-left corner under its tab, like the folders on the desk. */
+.shelf-card--folder .shelf-card__body {
+  border-radius: 0 16px 16px 16px;
+}
+
+.shelf-card--folder::after {
+  top: -10px;
+  width: 60px;
+  height: calc(10px + var(--card-edge-width));
+}
+
+.shelf-card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: var(--space-1);
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.shelf-card__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--brand-secondary);
+}
+
+.shelf-card__name {
+  font-size: 16px;
+}
+
+.shelf-card__meta,
+.shelf-card__holds {
+  overflow: hidden;
+  font-size: 12px;
+  opacity: 0.85;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-card__holds {
+  margin-top: auto;
+}
+
+/* The place's one job right now, at the foot of the card. */
+.shelf-card__action {
+  position: absolute;
+  right: 12px;
+  bottom: 16px;
+  left: 12px;
+  z-index: 2;
+  display: block;
+  height: 28px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  color: var(--primary);
+  background: var(--home-card);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 28px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shelf-card--drive .shelf-card__action {
+  bottom: 26px;
+}
+
+.shelf-card__action:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+/* The button covers the "Holds" line; it already names what the place is for. */
+.shelf-card:has(.shelf-card__action) .shelf-card__holds {
+  visibility: hidden;
+}
+
+/* Handle ─ centred on each card's bottom edge. Drag it to another card, or click it. */
+
+.home-handle {
+  position: absolute;
+  bottom: -11px;
+  left: calc(50% - 11px);
+  z-index: 2;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  place-items: center;
+  border: 2px solid var(--primary);
+  border-radius: 999px;
+  color: var(--primary);
+  background: var(--home-card);
+  line-height: 0;
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  transition: opacity var(--motion-fast) ease;
+}
+
+.home-handle svg {
+  display: block;
+}
+
+/* On the shelf the lines arrive from above, so the handle sits on the top edge. */
+.shelf-card .home-handle {
+  top: -11px;
+  bottom: auto;
+}
+
+.desk-card:hover .home-handle,
+.desk-card:focus-within .home-handle,
+.shelf-card:hover .home-handle,
+.shelf-card:focus-within .home-handle,
+.home-board--dragging .home-handle {
+  opacity: 1;
+}
+
+.home-board--dragging,
+.home-board--dragging * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* Lines ─ one per Flow, from a folder's bottom edge to a shelf card's top edge. */
+
+.home-line__stroke {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.35;
+  transition: opacity var(--motion-fast) ease;
+}
+
+.home-line--lit .home-line__stroke,
+.home-line--running .home-line__stroke,
+.home-line--warning .home-line__stroke,
+.home-line--error .home-line__stroke {
+  opacity: 1;
+}
+
+.home-line--lit .home-line__stroke {
+  stroke-width: 2.5;
+}
+
+/* A wide clear stroke, so a thin line is easy to hover and click. */
+.home-line__hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  cursor: pointer;
+  pointer-events: stroke;
+}
+
+.home-line--running .home-line__stroke {
+  stroke: var(--running);
+  stroke-dasharray: 7 7;
+  animation: home-line-flow 0.8s linear infinite;
+}
+
+.home-line--warning .home-line__stroke {
+  stroke: var(--warning);
+}
+
+.home-line--error .home-line__stroke {
+  stroke: var(--danger);
+}
+
+.home-line--draft {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2.5;
+  stroke-dasharray: 5 5;
+}
+
+@keyframes home-line-flow {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+/* The Flow's name beside the pointer on a hovered line. */
+.home-line__name {
+  position: absolute;
+  z-index: 3;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 3px var(--space-3);
+  border-radius: 999px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translate(12px, -130%);
+}
+
+/* The problem on a line, at its middle. It opens the Flow. */
+.home-line__flag {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  max-width: 200px;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+}
+
+.home-line__flag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-line__flag--warning {
+  color: var(--warning);
+  background: var(--warning-subtle);
+}
+
+.home-line__flag--error {
+  color: var(--danger);
+  background: var(--danger-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-line--running .home-line__stroke {
+    animation: none;
+  }
+}
+
+:root.dark .home-line__stroke {
+  opacity: 0.5;
+}
+
+:root.dark .home-line--lit .home-line__stroke,
+:root.dark .home-line--running .home-line__stroke,
+:root.dark .home-line--warning .home-line__stroke,
+:root.dark .home-line--error .home-line__stroke {
+  opacity: 1;
+}

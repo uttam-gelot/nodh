@@ -1,25 +1,16 @@
 import { PathText } from "@/components/ui/path-text";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, ChevronDown, Plus, TriangleAlert, Workflow } from "lucide-react";
+import { ArrowRight, Plus, Workflow } from "lucide-react";
 
 import { PageHeader } from "@/app/page-shell";
 import { useFlowsWithLiveRuns } from "@/app/backup-operations";
-import { useAddFlow, useCatalogStats, useDriveSpace, useFlows, useLocations } from "@/app/queries";
+import { useCatalogStats, useDriveSpace, useFlows } from "@/app/queries";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FormField } from "@/components/ui/form-field";
-import { Disclosure } from "@/components/ui/disclosure";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { CardStats, type CardStat } from "@/components/ui/card-stats";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { CreateFlowDialog } from "@/features/flows/create-flow-dialog";
 import { flowNumbers, type FlowNumbers } from "@/features/flows/flow-stats";
 import { driveReading } from "@/features/locations/drive-space";
 import { formatPercent } from "@/features/dashboard/catalog-summary";
@@ -27,81 +18,10 @@ import { formatBytes } from "@/lib/format";
 import type { DriveSpace } from "@/schemas/drive-space";
 import type { FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
-import { LocationIcon, locationTypeLabel, reachabilityCopy } from "@/features/flows/flow-location";
+import { LocationIcon, locationTypeLabel } from "@/features/flows/flow-location";
 import { getFlowStatus } from "@/features/flows/flow-status";
 import { RelativeTime } from "@/features/flows/relative-time";
 import { SkeletonList } from "@/components/ui/skeleton";
-
-function LocationPicker({
-  label,
-  value,
-  locations,
-  onChange,
-  align = "start",
-}: {
-  label: string;
-  value: string;
-  locations: LocationSummary[];
-  onChange: (id: string) => void;
-  align?: "start" | "center" | "end";
-}) {
-  const selected = locations.find((location) => String(location.id) === value);
-
-  return (
-    <div className="flow-select-field">
-      <span className="flow-select-field__label">{label}</span>
-      <Menu>
-        <MenuTrigger asChild>
-          <button
-            type="button"
-            className="flow-select-trigger"
-            role="combobox"
-            aria-label={label}
-            aria-expanded="false"
-          >
-            {selected ? (
-              <span className="flow-select-trigger__selected">
-                <LocationIcon location={selected} />
-                <span>
-                  <span className="flow-select-trigger__name">
-                    <strong>{selected.name}</strong>
-                    <em>{locationTypeLabel(selected)}</em>
-                  </span>
-                  <small>
-                    <PathText path={selected.target} />
-                  </small>
-                </span>
-              </span>
-            ) : (
-              <span className="flow-select-trigger__placeholder">Choose {label.toLowerCase()}</span>
-            )}
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-        </MenuTrigger>
-        <MenuContent className="flow-select-menu" align={align} sideOffset={6}>
-          {locations.map((location) => (
-            <MenuItem
-              key={location.id}
-              className="flow-select-menu__item"
-              onSelect={() => onChange(String(location.id))}
-            >
-              <LocationIcon location={location} />
-              <span>
-                <span className="flow-select-menu__name">
-                  <strong>{location.name}</strong>
-                  <em>{locationTypeLabel(location)}</em>
-                </span>
-                <small>
-                  <PathText path={location.target} />
-                </small>
-              </span>
-            </MenuItem>
-          ))}
-        </MenuContent>
-      </Menu>
-    </div>
-  );
-}
 
 function FlowEndpoint({
   label,
@@ -217,97 +137,14 @@ function FlowTile({
   );
 }
 
-export function validateFlowPair(
-  source: LocationSummary | undefined,
-  destination: LocationSummary | undefined,
-) {
-  if (!source || !destination) return "Choose both a Source and a Destination Location.";
-  if (source.id === destination.id) return "Source and Destination must be different Locations.";
-  if (source.kind === "local" && destination.kind === "local") {
-    const sourcePath = source.target.replace(/[\\/]$/, "");
-    const destinationPath = destination.target.replace(/[\\/]$/, "");
-    if (
-      destinationPath.startsWith(`${sourcePath}/`) ||
-      destinationPath.startsWith(`${sourcePath}\\`)
-    ) {
-      return "The Destination is inside the Source. Choose a separate Location.";
-    }
-    if (
-      sourcePath.startsWith(`${destinationPath}/`) ||
-      sourcePath.startsWith(`${destinationPath}\\`)
-    ) {
-      return "The Source is inside the Destination. Choose a separate Location.";
-    }
-  }
-  return undefined;
-}
-
-function locationWarning(location: LocationSummary | undefined) {
-  if (!location || location.reachability === "reachable") return undefined;
-  return `${location.name} is ${reachabilityCopy(location).toLowerCase()}. You can create this Flow now, but it cannot run until the Location is available.`;
-}
-
 export function FlowsPage() {
   const flows = useFlows();
   const liveFlows = useFlowsWithLiveRuns(flows.data ?? NO_FLOWS);
-  const locations = useLocations();
-  const addFlow = useAddFlow();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   // Setup guide deep link: /flows?create=1&returnTo=dashboard.
   const returnToDashboard = searchParams.get("returnTo") === "dashboard";
   const [dialogOpen, setDialogOpen] = useState(() => searchParams.get("create") === "1");
-  const [name, setName] = useState("");
-  const [sourceId, setSourceId] = useState("");
-  const [destinationId, setDestinationId] = useState("");
-  const [prefix, setPrefix] = useState("");
-  const [excludes, setExcludes] = useState("");
-  const [acknowledgedWarning, setAcknowledgedWarning] = useState(false);
-
-  const source = locations.data?.find((location) => String(location.id) === sourceId);
-  const destination = locations.data?.find((location) => String(location.id) === destinationId);
-  const pairingError = validateFlowPair(source, destination);
-  const warning = locationWarning(source) ?? locationWarning(destination);
-  const suggestedName = source && destination ? `${source.name} to ${destination.name}` : "";
-  const effectiveName = name.trim() || suggestedName;
-  const canSave = Boolean(
-    effectiveName && source && destination && !pairingError && (!warning || acknowledgedWarning),
-  );
-
-  const reset = () => {
-    setDialogOpen(false);
-    setName("");
-    setSourceId("");
-    setDestinationId("");
-    setPrefix("");
-    setExcludes("");
-    setAcknowledgedWarning(false);
-    addFlow.reset();
-  };
-
-  const createFlow = () => {
-    if (!canSave || !source || !destination) return;
-    addFlow.mutate(
-      {
-        name: effectiveName,
-        source: source.name,
-        destination: destination.name,
-        prefix: prefix.trim() || undefined,
-        excludes: excludes
-          .split("\n")
-          .map((item) => item.trim())
-          .filter(Boolean),
-      },
-      {
-        onSuccess: () => {
-          reset();
-          if (returnToDashboard) navigate("/");
-        },
-      },
-    );
-  };
-
-  const availableLocations = useMemo(() => locations.data ?? [], [locations.data]);
   const catalogStats = useCatalogStats();
   const driveSpace = useDriveSpace();
   const driveByLocation = useMemo(
@@ -360,109 +197,11 @@ export function FlowsPage() {
           ))}
         </div>
       )}
-      <Dialog open={dialogOpen} onOpenChange={(open) => !open && reset()}>
-        <DialogContent aria-describedby="create-flow-description" className="flow-dialog">
-          <DialogHeader>
-            <DialogTitle>Create Flow</DialogTitle>
-            <DialogDescription id="create-flow-description">
-              Choose saved Locations and define the relationship nodh will use for backups.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flow-dialog__body">
-            <div className="flow-route-form" aria-label="Flow relationship">
-              <LocationPicker
-                label="Source"
-                value={sourceId}
-                locations={availableLocations}
-                onChange={(id) => {
-                  setSourceId(id);
-                  setAcknowledgedWarning(false);
-                }}
-              />
-              <ArrowRight className="flow-route-form__arrow" size={20} aria-hidden="true" />
-              <LocationPicker
-                label="Destination"
-                value={destinationId}
-                locations={availableLocations}
-                onChange={(id) => {
-                  setDestinationId(id);
-                  setAcknowledgedWarning(false);
-                }}
-                align="end"
-              />
-            </div>
-            {pairingError && (sourceId || destinationId) ? (
-              <p className="flow-form-message flow-form-message--error" role="alert">
-                {pairingError}
-              </p>
-            ) : null}
-            {warning ? (
-              <div className="flow-form-message flow-form-message--warning" role="alert">
-                <TriangleAlert size={16} aria-hidden="true" />
-                <div>
-                  <strong>Location unavailable</strong>
-                  <p>{warning}</p>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={acknowledgedWarning}
-                      onChange={(event) => setAcknowledgedWarning(event.target.checked)}
-                    />{" "}
-                    I understand this Flow cannot run until the Location is available.
-                  </label>
-                </div>
-              </div>
-            ) : null}
-            <FormField
-              id="flow-name"
-              label="Flow name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder={suggestedName || "A name you will recognize"}
-              hint="Use a short name when you want something different from the suggested name."
-            />
-            <FormField
-              id="flow-prefix"
-              label="Destination folder"
-              value={prefix}
-              onChange={(event) => setPrefix(event.target.value)}
-              placeholder={effectiveName || "Flow name"}
-              hint="Stored under the Destination's backup data folder."
-            />
-            <div className="flow-advanced">
-              <Disclosure title="Advanced options">
-                <div className="flow-excludes">
-                  <p className="flow-advanced__intro">
-                    Optional rules for this Flow. These stay out of the way until you need them.
-                  </p>
-                  <label htmlFor="flow-excludes">Always exclude for this Flow</label>
-                  <textarea
-                    id="flow-excludes"
-                    value={excludes}
-                    onChange={(event) => setExcludes(event.target.value)}
-                    placeholder="One glob pattern per line, for example: node_modules/**"
-                    rows={3}
-                  />
-                  <p>These patterns apply to every backup for this Flow.</p>
-                </div>
-              </Disclosure>
-            </div>
-            {addFlow.isError ? (
-              <p className="form-field__error" role="alert">
-                {getUserFacingMessage(addFlow.error)}
-              </p>
-            ) : null}
-          </div>
-          <div className="dialog__actions">
-            <Button type="button" variant="ghost" onClick={reset}>
-              Cancel
-            </Button>
-            <Button type="button" onClick={createFlow} disabled={!canSave || addFlow.isPending}>
-              {addFlow.isPending ? "Creating…" : "Create Flow"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CreateFlowDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        onCreated={returnToDashboard ? () => navigate("/") : undefined}
+      />
     </main>
   );
 }

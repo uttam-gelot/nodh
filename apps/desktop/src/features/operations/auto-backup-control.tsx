@@ -34,7 +34,8 @@ import type {
 import { formatBackupBytes } from "./backup-run-control";
 
 type AutoBackupControlProps = {
-  variant: "banner" | "button";
+  /** `primary` is Home's main action; `button` sits quietly beside other actions. */
+  variant: "banner" | "button" | "primary";
 };
 
 const AUTO_BACKUP_OPERATION_ID = "auto-backup";
@@ -183,8 +184,13 @@ export function AutoBackupControl({ variant }: AutoBackupControlProps) {
           </Button>
         </section>
       ) : (
-        <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
-          <HardDriveDownload size={15} aria-hidden="true" /> Back Up Plugged-In Drives
+        <Button
+          type="button"
+          variant={variant === "primary" ? "primary" : "secondary"}
+          onClick={() => setOpen(true)}
+        >
+          <HardDriveDownload size={15} aria-hidden="true" />{" "}
+          {variant === "primary" ? "Back up everything plugged in" : "Back Up Plugged-In Drives"}
         </Button>
       )}
 

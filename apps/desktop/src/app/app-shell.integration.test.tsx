@@ -80,9 +80,10 @@ describe("AppShell", () => {
     staleRunSweep.mockClear();
   });
 
-  it("exposes the five primary workspaces in product order", () => {
+  it("exposes the six primary workspaces in product order", () => {
     expect(navigationItems.map(({ label }) => label)).toEqual([
-      "Dashboard",
+      "Home",
+      "Overview",
       "Flows",
       "Browse",
       "Locations",
@@ -95,7 +96,7 @@ describe("AppShell", () => {
 
     expect(screen.getByRole("heading", { name: "Locations" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Locations" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getAllByRole("link")).toHaveLength(7);
+    expect(screen.getAllByRole("link")).toHaveLength(8);
   });
 
   it("derives the safety status from Flow statuses", () => {

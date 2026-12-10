@@ -3,6 +3,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import {
   CircleDashed,
   Files,
+  House,
   LayoutDashboard,
   MapPin,
   PanelLeftClose,
@@ -28,7 +29,8 @@ import { searchShortcutAria, searchShortcutLabel } from "@/lib/platform";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 export const navigationItems = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/", label: "Home", icon: House, end: true },
+  { to: "/overview", label: "Overview", icon: LayoutDashboard },
   { to: "/flows", label: "Flows", icon: Workflow },
   { to: "/files", label: "Browse", icon: Files },
   { to: "/locations", label: "Locations", icon: MapPin },
