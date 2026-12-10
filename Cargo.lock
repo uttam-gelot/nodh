@@ -2649,7 +2649,7 @@ dependencies = [
 
 [[package]]
 name = "nodh"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "ctrlc",
@@ -2664,7 +2664,7 @@ dependencies = [
 
 [[package]]
 name = "nodh-bench"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "nodh-core",
@@ -2675,7 +2675,7 @@ dependencies = [
 
 [[package]]
 name = "nodh-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "globset",
@@ -2686,7 +2686,7 @@ dependencies = [
 
 [[package]]
 name = "nodh-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nodh-core",
  "nodh-engine",
@@ -2705,7 +2705,7 @@ dependencies = [
 
 [[package]]
 name = "nodh-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "crossbeam-channel",
@@ -2725,7 +2725,7 @@ dependencies = [
 
 [[package]]
 name = "nodh-fs-local"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "filetime",
  "nodh-core",
@@ -2735,7 +2735,7 @@ dependencies = [
 
 [[package]]
 name = "nodh-fs-s3"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "http",
  "nodh-core",
@@ -2747,7 +2747,7 @@ dependencies = [
 
 [[package]]
 name = "nodh-index"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "nodh-core",
@@ -2759,7 +2759,7 @@ dependencies = [
 
 [[package]]
 name = "nodh-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nodh-core",
  "nodh-engine",
@@ -2772,7 +2772,7 @@ dependencies = [
 
 [[package]]
 name = "nodh-os"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "nodh-core",

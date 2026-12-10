@@ -58,7 +58,7 @@
    "applicationCategory": "UtilitiesApplication",
    "applicationSubCategory": "Backup software",
    "operatingSystem": "macOS, Windows, Linux",
-   "softwareVersion": "0.1.0",
+   "softwareVersion": "0.2.0",
    "license": "https://opensource.org/licenses/MIT",
    "isAccessibleForFree": true,
    "offers": {
@@ -169,7 +169,7 @@
      "name": "Is nodh ready to use?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "nodh 0.1.0 is an early release. The automated tests run on macOS before every change. Linux, Windows and S3 have not yet been tested on real computers and providers, so expect issues there first. The README lists what is not tested yet."
+      "text": "nodh 0.2.0 is an early release. The automated tests run on macOS before every change. Linux, Windows and S3 have not yet been tested on real computers and providers, so expect issues there first. The README lists what is not tested yet."
      }
     },
     {
@@ -512,7 +512,7 @@
     <div class="sec__head sec__head--center">
       <p class="label"><svg aria-hidden="true"><use href="#i-download"/></svg>Download</p>
       <h2 data-split>Get nodh.</h2>
-      <p>Free and open source under the MIT license. Version 0.1.0.</p>
+      <p>Free and open source under the MIT license. Version 0.2.0.</p>
     </div>
     <div class="get reveal" data-glow>
       <div class="get__app">
@@ -572,7 +572,7 @@
 <details><summary><h3>Does nodh encrypt my backup?</h3></summary><p>No. Files are stored as plain files. Use an encrypted APFS volume or server-side encryption on the bucket. Built-in encryption is on the roadmap.</p></details>
 <details><summary><h3>Does nodh keep old versions of a file?</h3></summary><p>No. nodh is a mirror: a changed file overwrites its copy. A file deleted at the source stays at the destination until you run nodh prune --confirm.</p></details>
 <details><summary><h3>Which systems does nodh support?</h3></summary><p>macOS, Windows and Linux, with a desktop app and a command-line tool on each. Destinations can be local folders, external drives or S3-compatible buckets.</p></details>
-<details><summary><h3>Is nodh ready to use?</h3></summary><p>nodh 0.1.0 is an early release. The automated tests run on macOS before every change. Linux, Windows and S3 have not yet been tested on real computers and providers, so expect issues there first. The README lists what is not tested yet.</p></details>
+<details><summary><h3>Is nodh ready to use?</h3></summary><p>nodh 0.2.0 is an early release. The automated tests run on macOS before every change. Linux, Windows and S3 have not yet been tested on real computers and providers, so expect issues there first. The README lists what is not tested yet.</p></details>
 <details><summary><h3>Can AI tools run my backups?</h3></summary><p>Yes. nodh mcp is a Model Context Protocol server. Claude Code, Claude Desktop or Cursor can read backup status, search files and start a backup. Commands that remove files stay off unless you pass --allow-destructive.</p></details>
 </div>
     </div>
@@ -595,7 +595,7 @@
 
 <footer>
   <div class="wrap">
-    <span>nodh 0.1.0 · MIT license · Maintained by <a href="https://uttamgelot.com">Uttam Gelot</a></span>
+    <span>nodh 0.2.0 · MIT license · Maintained by <a href="https://uttamgelot.com">Uttam Gelot</a></span>
     <nav aria-label="Footer">
       <a href="https://github.com/uttam-gelot/nodh">GitHub</a>
       <a href="https://github.com/uttam-gelot/nodh/releases">Releases</a>

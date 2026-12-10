@@ -1,6 +1,6 @@
 [package]
 name = "nodh-index"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -9,8 +9,8 @@ description = "SQLite catalog for the nodh backup tool"
 
 [dependencies]
 base64 = "0.22.1"
-nodh-core = { version = "0.1.0", path = "../nodh-core" }
-nodh-os = { version = "0.1.0", path = "../nodh-os" }
+nodh-core = { version = "0.2.0", path = "../nodh-core" }
+nodh-os = { version = "0.2.0", path = "../nodh-os" }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
