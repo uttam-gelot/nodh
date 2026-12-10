@@ -38,7 +38,7 @@ export function createHandlers(state: DemoState): Record<string, Handler> {
 
   return {
     get_platform: () => "macos",
-    get_app_bootstrap: () => ({ app_version: "0.1.0", backend_ready: true, catalog: ready }),
+    get_app_bootstrap: () => ({ app_version: "0.2.0", backend_ready: true, catalog: ready }),
     get_catalog_state: () => ready,
     initialize_catalog: () => ready,
     get_lifecycle_state: () => ({ active_operations: false, stop_requested: false }),

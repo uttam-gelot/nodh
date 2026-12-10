@@ -1,6 +1,6 @@
 [package]
 name = "nodh-bench"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -13,10 +13,10 @@ name = "nodh-bench"
 path = "src/main.rs"
 
 [dependencies]
-nodh-core = { version = "0.1.0", path = "../nodh-core" }
-nodh-engine = { version = "0.1.0", path = "../nodh-engine" }
-nodh-index = { version = "0.1.0", path = "../nodh-index" }
-nodh-os = { version = "0.1.0", path = "../nodh-os" }
+nodh-core = { version = "0.2.0", path = "../nodh-core" }
+nodh-engine = { version = "0.2.0", path = "../nodh-engine" }
+nodh-index = { version = "0.2.0", path = "../nodh-index" }
+nodh-os = { version = "0.2.0", path = "../nodh-os" }
 clap = { version = "4.6.6", features = ["derive"] }
 
 [lints]

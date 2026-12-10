@@ -7,7 +7,7 @@
 # It edits files only. Commit and tag by hand; the release workflow runs
 # scripts/release/check-version.sh against the tag.
 [tool.bumpversion]
-current_version = "0.1.0"
+current_version = "0.2.0"
 commit = false
 tag = false
 allow_dirty = true

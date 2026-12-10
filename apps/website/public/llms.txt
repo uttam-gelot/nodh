@@ -2,7 +2,7 @@
 
 > nodh is a free, open-source backup tool for Mac, Windows and Linux. It copies your folders to a drive or an S3 bucket as plain files, reads every copy back to check it, and lets your AI assistant check and run your backups.
 
-nodh is a mirror, not an archive: the destination is a normal folder tree (`<drive>/data/<Flow name>/`) that any file manager can open without nodh. A SQLite catalog on your computer stores a BLAKE3 hash, tags and notes for every file, so search works with the drive unplugged and names the drive that holds each file. Version 0.1.0, an early release. MIT license.
+nodh is a mirror, not an archive: the destination is a normal folder tree (`<drive>/data/<Flow name>/`) that any file manager can open without nodh. A SQLite catalog on your computer stores a BLAKE3 hash, tags and notes for every file, so search works with the drive unplugged and names the drive that holds each file. Version 0.2.0, an early release. MIT license.
 
 nodh has no encryption, no earlier versions of a file and no cross-file deduplication yet. For those, use restic or Kopia.
 

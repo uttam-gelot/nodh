@@ -6,7 +6,17 @@ All notable changes to nodh are in this file. The format follows
 
 ## [Unreleased]
 
+## [0.2.0]
+
 ### Added
+
+- A new Home screen in the desktop app. Your folders sit at the top, the drives that
+  hold their copies at the bottom, and one line per flow joins them. The line's colour
+  shows whether the copy is fine, copying, old or failed, and a key explains the
+  colours. A card in the middle shows how many files have a copy and has the back up
+  button. Panels beside it list what needs you, the runs of the last 14 days, the free
+  space on each backup drive and the next scheduled backups. They hide as the window
+  gets smaller. The old Dashboard is now the Overview page.
 
 - A `durability` setting, `safe` (the default) or `fast`. Set it for all flows, for
   one drive, or for one flow, with `nodh settings set` or in the desktop app, or for
@@ -50,5 +60,6 @@ First public release. This is an early release, so expect some issues.
 - `install.sh` and `install.ps1` install the command-line tool and check each
   download against `SHA256SUMS`.
 
-[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/uttam-gelot/nodh/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/uttam-gelot/nodh/releases/tag/v0.1.0

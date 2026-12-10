@@ -1,6 +1,6 @@
 [package]
 name = "nodh-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Standalone desktop application for nodh"
 edition.workspace = true
 rust-version.workspace = true
@@ -16,11 +16,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-nodh-core = { version = "0.1.0", path = "../../../crates/nodh-core" }
-nodh-engine = { version = "0.1.0", path = "../../../crates/nodh-engine" }
-nodh-fs-s3 = { version = "0.1.0", path = "../../../crates/nodh-fs-s3" }
-nodh-index = { version = "0.1.0", path = "../../../crates/nodh-index" }
-nodh-os = { version = "0.1.0", path = "../../../crates/nodh-os" }
+nodh-core = { version = "0.2.0", path = "../../../crates/nodh-core" }
+nodh-engine = { version = "0.2.0", path = "../../../crates/nodh-engine" }
+nodh-fs-s3 = { version = "0.2.0", path = "../../../crates/nodh-fs-s3" }
+nodh-index = { version = "0.2.0", path = "../../../crates/nodh-index" }
+nodh-os = { version = "0.2.0", path = "../../../crates/nodh-os" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
