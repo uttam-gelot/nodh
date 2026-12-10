@@ -5,6 +5,7 @@ import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { FilesPage } from "@/features/files/files-page";
 import { FlowDetailPage } from "@/features/flows/flow-detail-page";
 import { FlowsPage } from "@/features/flows/flows-page";
+import { HomePage } from "@/features/home/home-page";
 import { LocationsPage } from "@/features/locations/locations-page";
 import { SettingsPage } from "@/features/settings/settings-page";
 
@@ -18,7 +19,8 @@ const router = createMemoryRouter(
       path: "/",
       element: <AppShell />,
       children: [
-        { index: true, element: <DashboardPage /> },
+        { index: true, element: <HomePage /> },
+        { path: "overview", element: <DashboardPage /> },
         {
           path: "flows",
           element: <FlowsPage />,

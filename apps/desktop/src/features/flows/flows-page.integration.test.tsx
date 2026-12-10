@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { FlowsPage, validateFlowPair } from "@/features/flows/flows-page";
+import { validateFlowPair } from "@/features/flows/create-flow-dialog";
+import { FlowsPage } from "@/features/flows/flows-page";
 
 const source = {
   id: 1,
