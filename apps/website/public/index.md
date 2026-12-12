@@ -6,7 +6,7 @@ If nodh disappears tomorrow, your backup is still a folder.
 
 ## Find any file, on any drive
 
-nodh keeps a catalog of every file it copied: its path, its BLAKE3 hash, its tags and notes, and the drive that holds it. Search by name, path, tag or note. Search works with the drive unplugged, and each result names the drive to plug in.
+nodh keeps a catalog of every file it copied: its path, its BLAKE3 hash, its tags and notes, and the drive that holds it. Search by name, path, tag or note. Search works with the drive unplugged, and each result names the drive that holds it.
 
 ## Open it anywhere
 
