@@ -1,8 +1,8 @@
-import type { BrowseFilesInput } from "@/app/api";
+import type { BrowseFilesInput, FlowInput } from "@/app/api";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 
 import { catalogStats, driveSpace, hoursAgo, type DemoState } from "./data";
-import { simulateBackup } from "./progress";
+import { previewAutoBackup, simulateAutoBackup, simulateBackup } from "./progress";
 
 type Args = Record<string, unknown> | undefined;
 type Handler = (args: Args) => unknown;
@@ -63,7 +63,8 @@ export function createHandlers(state: DemoState): Record<string, Handler> {
           (query.flow_id === undefined || file.flow_id === query.flow_id) &&
           (!query.prefix || file.path.startsWith(query.prefix)) &&
           (!text || file.path.toLowerCase().includes(text)) &&
-          (!query.tags?.length || query.tags.some((tag) => file.tags.includes(tag))),
+          (!query.tags?.length || query.tags.some((tag) => file.tags.includes(tag))) &&
+          (!query.states?.length || query.states.includes(file.state)),
       );
       const limit = query.limit ?? 500;
       return {
@@ -128,6 +129,48 @@ export function createHandlers(state: DemoState): Record<string, Handler> {
         ],
         warnings: [],
       };
+    },
+
+    add_file_tag: (args) => {
+      const { file_id, tag } = input(args) as { file_id: number; tag: string };
+      const file = state.files.find((entry) => entry.id === file_id);
+      if (file && !file.tags.includes(tag)) file.tags = [...file.tags, tag];
+      return null;
+    },
+    remove_file_tag: (args) => {
+      const { file_id, tag } = input(args) as { file_id: number; tag: string };
+      const file = state.files.find((entry) => entry.id === file_id);
+      if (file) file.tags = file.tags.filter((existing) => existing !== tag);
+      return null;
+    },
+    save_file_note: (args) => {
+      const { file_id, body } = input(args) as { file_id: number; body: string };
+      const file = state.files.find((entry) => entry.id === file_id);
+      if (file) file.note = body.trim() || null;
+      return null;
+    },
+
+    add_flow: (args) => {
+      // add_flow takes its fields at the top level, not under `input`.
+      const fields = args as unknown as FlowInput;
+      const byName = (name: string) => {
+        const found = state.locations.find((location) => location.name === name);
+        if (!found) throw new Error(`demo: no Location named ${name}`);
+        found.in_use = true;
+        return found;
+      };
+      const flow: FlowSummary = {
+        id: Math.max(0, ...state.flows.map((existing) => existing.id)) + 1,
+        name: fields.name ?? `${fields.source} to ${fields.destination}`,
+        source: byName(fields.source),
+        destination: byName(fields.destination),
+        destination_prefix: fields.prefix ?? fields.name ?? fields.source,
+        excludes: fields.excludes,
+        last_run_status: null,
+        last_run_at: null,
+      };
+      state.flows = [...state.flows, flow];
+      return flow;
     },
 
     run_backup: (args) => simulateBackup(state, flowById(args)),
@@ -218,12 +261,8 @@ export function createHandlers(state: DemoState): Record<string, Handler> {
       skipped_gone: 0,
       warnings: [],
     }),
-    preview_auto_backup: () => ({
-      targets: [],
-      skipped: [],
-      mounted_devices: 1,
-      runnable_flows: 2,
-    }),
+    preview_auto_backup: () => previewAutoBackup(state),
+    run_auto_backup: () => simulateAutoBackup(state),
     "plugin:dialog|open": () => "/Users/sam/Music",
   };
 }

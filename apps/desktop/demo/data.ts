@@ -63,6 +63,40 @@ const DOCS = [
   "Notes/reading-list.md",
 ];
 
+/** Files whose last check failed, with the reason the engine stores. */
+const ENTRY_ERRORS: Record<string, string> = {
+  "2025/Iceland/IMG_4201.HEIC": "verify: content hash mismatch",
+  "Taxes/2025/receipts.zip": "copy: permission denied",
+};
+
+const ENTRY_NOTES: Record<string, string> = {
+  "2026/Lisbon/DSC_4013.HEIC": "Cover shot for the photo book.",
+  "2026/Kyoto/IMG_4102.HEIC": "Print A3 for the hallway.",
+  "Work/contract-signed.pdf": "Original is in the blue folder.",
+};
+
+/** A mix of states, so Browse and its filters show more than "Verified". */
+function entryState(path: string, index: number): BrowseFileEntry["state"] {
+  if (ENTRY_ERRORS[path]) return "failed";
+  if (path.startsWith("2026/Kyoto/") && index % 40 >= 36) return "copying";
+  if (path.startsWith("2026/Kyoto/") && index % 40 >= 33) return "pending";
+  if (path.startsWith("2025/Family/") && index % 11 === 3) return "deleted_from_source";
+  return index % 23 === 7 ? "copied" : "verified";
+}
+
+/** Tags a person would use: picks for printing, a portfolio, and paperwork. */
+function entryTags(path: string, index: number): string[] {
+  const tags: string[] = ENTRY_NOTES[path]?.startsWith("Print") ? ["print"] : [];
+  if (path.startsWith("2026/Lisbon/") && index % 4 === 1) tags.push("print");
+  if (path.startsWith("2026/Kyoto/") && index % 6 === 2) tags.push("print");
+  if (path.startsWith("2025/Iceland/") && index % 7 === 0) tags.push("print");
+  if (index % 9 === 0 && !path.startsWith("Taxes/")) tags.push("favorite");
+  if (path.endsWith(".DNG") && index % 3 === 0) tags.push("portfolio");
+  if (path.startsWith("Taxes/")) tags.push("taxes");
+  if (path.startsWith("Work/")) tags.push("client");
+  return tags;
+}
+
 function makeFiles(flows: FlowSummary[], unplugged: boolean): BrowseFileEntry[] {
   const [photos, docs] = flows;
   if (!photos || !docs) return [];
@@ -78,16 +112,16 @@ function makeFiles(flows: FlowSummary[], unplugged: boolean): BrowseFileEntry[] 
       name: path.slice(slash + 1),
       parent: slash === -1 ? "" : path.slice(0, slash),
       kind: "file",
-      state: index % 23 === 7 ? "copied" : "verified",
+      state: entryState(path, index),
       size,
       modified_ms: Date.now() - (index + 2) * 26 * HOUR,
       meta_offloaded: flow.destination.location_type === "external_drive",
-      error: null,
+      error: ENTRY_ERRORS[path] ?? null,
       state_changed_at: hoursAgo(3 + index),
       destination_path: `${flow.destination.target}/${flow.destination_prefix}/${path}`,
       destination_reachable: !unplugged || flow.destination.location_type !== "external_drive",
-      tags: index % 9 === 0 ? ["favorite"] : index % 13 === 0 ? ["print"] : [],
-      note: index === 0 ? "Cover shot for the photo book." : null,
+      tags: entryTags(path, index),
+      note: ENTRY_NOTES[path] ?? null,
     });
   };
   TRIPS.forEach((folder, t) => {
@@ -159,6 +193,40 @@ export function createState(scenario: Scenario): DemoState {
     credential_env: "NODH_S3",
   });
 
+  const projects = location({ id: 6, name: "Projects", in_use: false });
+  const lacie = location({
+    id: 7,
+    name: "LaCie Archive",
+    location_type: "external_drive",
+    target: "/Volumes/LaCie Archive",
+    reachability: "missing_drive",
+    capability_summary: "APFS: full metadata fidelity",
+    probed_at: hoursAgo(12 * 24),
+  });
+  // More folders and drives than one row shows, so Home's rows scroll.
+  const desktop = location({ id: 8, name: "Desktop" });
+  const music = location({ id: 9, name: "Music" });
+  const movies = location({ id: 10, name: "Movies" });
+  const code = location({ id: 11, name: "Code" });
+  const sandisk = location({
+    id: 12,
+    name: "SanDisk Extreme",
+    location_type: "external_drive",
+    target: "/Volumes/SanDisk Extreme",
+    in_use: false,
+    capability_summary: "APFS: full metadata fidelity",
+  });
+  const b2 = location({
+    id: 13,
+    name: "Backblaze B2",
+    kind: "s3",
+    location_type: "s3",
+    target: "s3://sam-code/macbook",
+    capability_summary: "Object storage: content and modified time",
+    capability_report: ["Owners, modes and extended attributes are saved in sidecar files"],
+    credential_env: "NODH_B2",
+  });
+
   if (scenario === "setup") {
     return {
       scenario,
@@ -201,8 +269,58 @@ export function createState(scenario: Scenario): DemoState {
       destination: offsite,
       destination_prefix: "documents",
       excludes: [],
-      last_run_status: "complete",
+      last_run_status: "failed",
       last_run_at: hoursAgo(26),
+    },
+    {
+      id: 4,
+      name: "Pictures to LaCie",
+      source: pictures,
+      destination: lacie,
+      destination_prefix: "Pictures",
+      excludes: [],
+      last_run_status: "complete",
+      last_run_at: hoursAgo(12 * 24 + 4),
+    },
+    {
+      id: 5,
+      name: "Desktop to T7",
+      source: desktop,
+      destination: t7,
+      destination_prefix: "Desktop",
+      excludes: [],
+      last_run_status: "complete",
+      last_run_at: hoursAgo(2),
+    },
+    {
+      id: 6,
+      name: "Music offsite",
+      source: music,
+      destination: offsite,
+      destination_prefix: "music",
+      excludes: [],
+      last_run_status: "complete",
+      last_run_at: hoursAgo(8),
+    },
+    {
+      id: 7,
+      name: "Movies to LaCie",
+      source: movies,
+      destination: lacie,
+      destination_prefix: "Movies",
+      excludes: [],
+      last_run_status: "complete",
+      last_run_at: hoursAgo(12 * 24 + 6),
+    },
+    {
+      id: 8,
+      name: "Code to B2",
+      source: code,
+      destination: b2,
+      destination_prefix: "code",
+      excludes: ["node_modules", "target"],
+      last_run_status: "complete",
+      last_run_at: hoursAgo(1),
     },
   ];
 
@@ -210,13 +328,22 @@ export function createState(scenario: Scenario): DemoState {
   for (let day = 0; day < 30; day++) {
     for (const flow of flows) {
       if (flow.id === 3 && day % 2 === 1) continue;
-      const startHours = day * 24 + (flow.id === 1 ? 3 : flow.id === 2 ? 5 : 26);
+      if ((flow.id === 4 || flow.id === 7) && (day < 12 || day % 7 !== 5)) continue;
+      if (flow.id > 4 && day % 3 !== 0) continue;
+      const startHours =
+        day * 24 +
+        ({ 1: 3, 2: 5, 3: 26, 4: 4, 5: 2, 6: 8, 7: 6, 8: 1 } as Record<number, number>)[flow.id]!;
       const files = flow.id === 1 ? 12 + ((day * 7) % 40) : 1 + (day % 4);
       runs.push({
         id: runs.length + 1,
         flow_id: flow.id,
         kind: day % 7 === 6 && flow.id === 1 ? "verify" : "backup",
-        status: day === 9 && flow.id === 2 ? "interrupted" : "complete",
+        status:
+          flow.id === 3 && day === 0
+            ? "failed"
+            : day === 9 && flow.id === 2
+              ? "interrupted"
+              : "complete",
         started_at: hoursAgo(startHours),
         finished_at: hoursAgo(startHours - 0.05),
         host: "sams-macbook",
@@ -230,7 +357,20 @@ export function createState(scenario: Scenario): DemoState {
 
   return {
     scenario,
-    locations: [pictures, documents, t7, offsite],
+    locations: [
+      pictures,
+      documents,
+      projects,
+      desktop,
+      music,
+      movies,
+      code,
+      t7,
+      offsite,
+      lacie,
+      sandisk,
+      b2,
+    ],
     flows,
     runs,
     files: makeFiles(flows, unplugged),
@@ -238,17 +378,34 @@ export function createState(scenario: Scenario): DemoState {
   };
 }
 
+/** What each demo Flow has verified, as [files, GB]. A Flow made in the demo has none. */
+const VERIFIED_SIZES: Record<number, [number, number]> = {
+  1: [12_480, 38.2],
+  2: [2_314, 4.6],
+  3: [2_303, 4.5],
+  4: [12_480, 38.2],
+  5: [1_862, 2.9],
+  6: [6_410, 31.7],
+  7: [318, 212.4],
+  8: [48_205, 3.8],
+};
+const VERIFIED = Object.fromEntries(
+  Object.entries(VERIFIED_SIZES).map(([id, [files, gb]]) => [
+    id,
+    { files, bytes: Math.round(gb * GB) },
+  ]),
+) as Record<number, { files: number; bytes: number }>;
+
 export function catalogStats(state: DemoState): CatalogStats {
   const total = (files: number, bytes: number) => ({ files, bytes });
   const none = total(0, 0);
   return {
     flows: state.flows.map((flow) => ({
       flow_id: flow.id,
-      verified:
-        flow.id === 1 ? total(12_480, Math.round(38.2 * GB)) : total(2_314, Math.round(4.6 * GB)),
+      verified: VERIFIED[flow.id] ?? none,
       copied: flow.id === 1 ? total(46, Math.round(0.4 * GB)) : none,
       pending: none,
-      failed: none,
+      failed: flow.id === 3 ? total(11, 48_000_000) : flow.id === 1 ? total(1, 3_400_000) : none,
       deleted_from_source: flow.id === 1 ? total(1_120, Math.round(6.1 * GB)) : none,
     })),
     categories:
@@ -269,7 +426,35 @@ export function driveSpace(state: DemoState): DriveSpace[] {
   const t7 = state.locations.find((loc) => loc.id === 3);
   if (!t7) return [];
   const connected = t7.reachability === "reachable";
+  const lacie = state.locations.some((loc) => loc.id === 7)
+    ? [
+        {
+          key: "/Volumes/LaCie Archive",
+          name: "LaCie Archive",
+          location_ids: [7],
+          connected: false,
+          total: 2_000 * GB,
+          free: 1_310 * GB,
+          measured_at: hoursAgo(12 * 24),
+          flows: [
+            { flow_id: 4, bytes: Math.round(41.9 * GB) },
+            { flow_id: 7, bytes: Math.round(212.4 * GB) },
+          ],
+        },
+        {
+          key: "/Volumes/SanDisk Extreme",
+          name: "SanDisk Extreme",
+          location_ids: [12],
+          connected: true,
+          total: 2_000 * GB,
+          free: 1_940 * GB,
+          measured_at: hoursAgo(0),
+          flows: [],
+        },
+      ]
+    : [];
   return [
+    ...lacie,
     {
       key: "/Volumes/Samsung T7",
       name: "Samsung T7",

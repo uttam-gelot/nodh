@@ -9,6 +9,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "demo": "vite --config vite.demo.config.ts",
     "shots": "bun scripts/screenshots.ts",
+    "capture": "bun scripts/capture.ts",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "eslint .",
     "format": "prettier --write package.json components.json src test demo scripts *.config.*",
