@@ -367,7 +367,12 @@ function FileFilterMenu({
         },
       ]}
     >
-      <div className="file-filter-menu__fields" onClick={(event) => event.stopPropagation()}>
+      {/* Keys stay in the fields: the menu's type-ahead would move focus to an option. */}
+      <div
+        className="file-filter-menu__fields"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
         <label>
           <span>Tag</span>
           <input

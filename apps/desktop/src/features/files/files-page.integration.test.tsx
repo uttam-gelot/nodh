@@ -250,6 +250,20 @@ describe("FilesPage", () => {
     expect(screen.getByText("3 of 3 entries")).toBeTruthy();
   });
 
+  it("keeps every typed letter in the tag filter field", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "File filters" }));
+    const tag = screen.getByRole("textbox", { name: "Tag" });
+    await user.click(tag);
+    await user.keyboard("print");
+
+    expect((tag as HTMLInputElement).value).toBe("print");
+    expect(document.activeElement).toBe(tag);
+    expect(fixtures.browseInput).toMatchObject({ tags: ["print"] });
+  });
+
   it("collapses tree folders from a disclosure control", async () => {
     const user = userEvent.setup();
     renderPage();

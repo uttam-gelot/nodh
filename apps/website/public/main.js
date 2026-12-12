@@ -130,128 +130,38 @@ const RIBBON = [
   $("#ribbon").innerHTML = row + row;
 }
 
-/* ---------- hero scene: copy, check, find on a loop ---------- */
-const app = $("#app");
-const RUN = [
-  { n: "IMG_0412.HEIC", s: "4.1 MB", k: "image", h: "b3:9f2c41e0…" },
-  { n: "IMG_0413.MOV", s: "182 MB", k: "film", h: "b3:07d1ac5b…" },
-  { n: "IMG_0420.HEIC", s: "3.8 MB", k: "image", h: "b3:c4e87a12…" },
-  { n: "DSC_4301.HEIC", s: "3.2 MB", k: "image", h: "b3:5a90fe3d…" },
-  { n: "DSC_4304.MOV", s: "96 MB", k: "film", h: "b3:e2b6610c…" },
-  { n: "Wedding-001.CR3", s: "28 MB", k: "image", h: "b3:81cd0f97…" },
-];
-const FOUND = [
-  { n: "IMG_0412.HEIC", p: "2024/Lisbon/IMG_0412.HEIC", k: "image" },
-  { n: "IMG_0413.MOV", p: "2024/Lisbon/IMG_0413.MOV", k: "film" },
-  { n: "IMG_0420.HEIC", p: "2024/Lisbon/IMG_0420.HEIC", k: "image" },
-  { n: "Lisbon itinerary.pdf", p: "Documents/Travel/Lisbon itinerary.pdf", k: "doc", d: "WD Passport", on: true },
-];
-const runFiles = $("#run-files"), runBar = $("#run-bar"), runCnt = $("#run-cnt"), runState = $("#run-state");
-const t7 = $("#sd-t7"), findQ = $("#find-q"), findRes = $("#find-res"), beats = $$(".beats li");
-runFiles.innerHTML = RUN.map((f) => `<li class="file"><span class="file__ic"><svg><use href="#i-${f.k}"/></svg></span><span class="file__n">${f.n}</span><span class="file__s">${f.s}</span><span class="file__x"><i></i><code>${f.h}</code></span><svg class="file__ok"><use href="#i-check"/></svg></li>`).join("");
-findRes.innerHTML = FOUND.map((f) => `<li><span class="file__ic"><svg><use href="#i-${f.k}"/></svg></span><span style="min-width:0"><span class="file__n" style="display:block">${f.n}</span><small>${f.p.replace(/Lisbon/g, "<mark>Lisbon</mark>")}</small></span><span class="drive${f.on ? "" : " drive--off"}"><i class="dot${f.on ? "" : " dot--off"}"></i>${f.d || "Samsung T7"}</span></li>`).join("");
-const rows = $$(".file", runFiles), hits = $$("li", findRes);
-const TOTAL = 1284, fmt = (n) => n.toLocaleString("en-US");
-let story = 0;
-const beat = (b) => beats.forEach((li) => li.classList.toggle("on", li.dataset.b === b));
-function tween(ms, fn, id) {
-  return new Promise((res) => {
-    const t0 = performance.now();
-    const step = (now) => {
-      if (id !== story) return res();
-      const p = Math.min(1, (now - t0) / ms);
-      fn(p);
-      p < 1 ? requestAnimationFrame(step) : res();
-    };
-    requestAnimationFrame(step);
-  });
+/* ---------- hero: the recorded app loop, light or dark to match the page ---------- */
+const loops = $$("video[data-loop]"), beats = $$(".beats li");
+const visible = () => loops.find((v) => v.offsetParent !== null);
+function syncBeats() {
+  const v = visible();
+  const t = v ? v.currentTime : 0;
+  let on = beats[0];
+  beats.forEach((li) => { if (t >= Number(li.dataset.b)) on = li; });
+  beats.forEach((li) => li.classList.toggle("on", li === on));
 }
-function resetScene() {
-  app.classList.remove("is-done", "is-pulled", "is-found");
-  app.dataset.view = "run";
-  rows.forEach((r) => { r.classList.remove("hashing", "hashed"); r.style.setProperty("--p", 0); });
-  hits.forEach((h) => h.classList.remove("in"));
-  runBar.style.setProperty("--p", 0);
-  runCnt.textContent = `0 / ${fmt(TOTAL)}`;
-  runState.textContent = "Copying";
-  t7.classList.remove("pulled");
-  $("small .dot", t7).classList.remove("dot--off");
-  $("small span", t7).textContent = "Connected";
-  findQ.textContent = "";
-}
-function endState() {
-  resetScene();
-  rows.forEach((r) => { r.style.setProperty("--p", 1); r.classList.add("hashed"); });
-  runBar.style.setProperty("--p", 1);
-  runCnt.textContent = `${fmt(TOTAL)} / ${fmt(TOTAL)}`;
-  runState.textContent = "Done";
-  app.classList.add("is-done");
-  beat("check");
-}
-async function playStory() {
-  const id = ++story;
-  const ok = () => id === story;
-  const wait = async (ms) => { await sleep(ms); return ok(); };
-  while (ok()) {
-    resetScene();
-    app.classList.remove("is-reset");
-    beat("copy");
-    // 1. copy: rows fill one after another, the counter climbs
-    await tween(3200, (p) => {
-      const e = 1 - Math.pow(1 - p, 2);
-      runBar.style.setProperty("--p", (e * 0.5).toFixed(3));
-      runCnt.textContent = `${fmt(Math.round(TOTAL * e))} / ${fmt(TOTAL)}`;
-      rows.forEach((r, i) => r.style.setProperty("--p", Math.min(1, Math.max(0, (p * 3200 - i * 380) / 900)).toFixed(3)));
-    }, id);
-    if (!(await wait(300))) return;
-    // 2. check: each copy is read back and gets its hash
-    beat("check");
-    runState.textContent = "Reading back every copy";
-    for (let i = 0; i < rows.length; i++) {
-      rows[i].classList.add("hashing");
-      if (!(await wait(330))) return;
-      rows[i].classList.remove("hashing"); rows[i].classList.add("hashed");
-      const n = Math.round(TOTAL * (i + 1) / rows.length);
-      runCnt.textContent = `${fmt(n)} / ${fmt(TOTAL)} checked`;
-      runBar.style.setProperty("--p", (0.5 + 0.5 * (i + 1) / rows.length).toFixed(3));
-    }
-    runState.textContent = "Done";
-    app.classList.add("is-done");
-    if (!(await wait(1500))) return;
-    // 3. unplug the drive, then find the files anyway
-    t7.classList.add("pulled");
-    $("small .dot", t7).classList.add("dot--off");
-    $("small span", t7).textContent = "Unplugged";
-    app.classList.add("is-pulled");
-    if (!(await wait(1500))) return;
-    beat("find");
-    app.dataset.view = "find";
-    if (!(await wait(500))) return;
-    for (const ch of "lisbon") { findQ.textContent += ch; if (!(await wait(110))) return; }
-    for (const h of hits) { h.classList.add("in"); if (!(await wait(120))) return; }
-    app.classList.add("is-found");
-    if (!(await wait(3600))) return;
-    app.classList.add("is-reset");
-    if (!(await wait(400))) return;
-  }
-}
-if (reduce) endState();
-else new IntersectionObserver(([e]) => { if (e.isIntersecting) { if (!app._on) { app._on = true; playStory(); } } else { app._on = false; story++; } }).observe(app);
+loops.forEach((v) => v.addEventListener("timeupdate", syncBeats));
+syncBeats();
+// Play only the copy that matches the mode, and only while it is on screen.
+let heroSeen = false;
+const playHero = () => loops.forEach((v) => (v === visible() && heroSeen && !reduce ? v.play().catch(() => {}) : v.pause()));
+new IntersectionObserver(([e]) => { heroSeen = e.isIntersecting; playHero(); }).observe($("#app"));
+new MutationObserver(playHero).observe(root, { attributes: true, attributeFilter: ["data-mode"] });
 
 /* ---------- search demo (example catalog, made-up files) ---------- */
 const FILES = [
-  { n: "IMG_0412.HEIC", p: "2024/Lisbon/IMG_0412.HEIC", k: "image", tag: "print", d: "Samsung T7", on: false },
-  { n: "IMG_0413.MOV", p: "2024/Lisbon/IMG_0413.MOV", k: "film", d: "Samsung T7", on: false },
-  { n: "IMG_0420.HEIC", p: "2024/Lisbon/IMG_0420.HEIC", k: "image", note: "first night", d: "Samsung T7", on: false },
-  { n: "Lisbon itinerary.pdf", p: "Documents/Travel/Lisbon itinerary.pdf", k: "doc", d: "WD Passport", on: true },
-  { n: "IMG_0431.MOV", p: "2024/Lisbon/IMG_0431.MOV", k: "film", d: "WD Passport", on: true },
-  { n: "DSC_4310.DNG", p: "2025/Family/DSC_4310.DNG", k: "image", tag: "print", d: "Samsung T7", on: false },
-  { n: "Wedding-001.CR3", p: "2023/Wedding/Wedding-001.CR3", k: "image", tag: "print", d: "Archive HDD", on: false },
-  { n: "Tax return 2025.pdf", p: "Documents/Tax/Tax return 2025.pdf", k: "doc", d: "WD Passport", on: true },
-  { n: "Tax receipts.zip", p: "Documents/Tax/Tax receipts.zip", k: "doc", d: "Archive HDD", on: false },
-  { n: "DSC_4304.MOV", p: "2025/Family/DSC_4304.MOV", k: "film", d: "Samsung T7", on: false },
-  { n: "Set-02.flac", p: "Music/Live/Set-02.flac", k: "doc", note: "best encore", d: "WD Passport", on: true },
-  { n: "Wedding-speech.MOV", p: "2023/Wedding/Wedding-speech.MOV", k: "film", tag: "print", d: "Archive HDD", on: false },
+  { n: "IMG_0412.HEIC", s: "4.1 MB", p: "2024/Lisbon/IMG_0412.HEIC", k: "image", tag: "print", d: "Samsung T7", on: false },
+  { n: "IMG_0413.MOV", s: "182 MB", p: "2024/Lisbon/IMG_0413.MOV", k: "film", d: "Samsung T7", on: false },
+  { n: "IMG_0420.HEIC", s: "3.8 MB", p: "2024/Lisbon/IMG_0420.HEIC", k: "image", note: "first night", d: "Samsung T7", on: false },
+  { n: "Lisbon itinerary.pdf", s: "312 KB", p: "Documents/Travel/Lisbon itinerary.pdf", k: "doc", d: "WD Passport", on: true },
+  { n: "IMG_0431.MOV", s: "96 MB", p: "2024/Lisbon/IMG_0431.MOV", k: "film", d: "WD Passport", on: true },
+  { n: "DSC_4310.DNG", s: "24 MB", p: "2025/Family/DSC_4310.DNG", k: "image", tag: "print", d: "Samsung T7", on: false },
+  { n: "Wedding-001.CR3", s: "28 MB", p: "2023/Wedding/Wedding-001.CR3", k: "image", tag: "print", d: "Archive HDD", on: false },
+  { n: "Tax return 2025.pdf", s: "1.2 MB", p: "Documents/Tax/Tax return 2025.pdf", k: "doc", d: "WD Passport", on: true },
+  { n: "Tax receipts.zip", s: "18 MB", p: "Documents/Tax/Tax receipts.zip", k: "doc", d: "Archive HDD", on: false },
+  { n: "DSC_4304.MOV", s: "140 MB", p: "2025/Family/DSC_4304.MOV", k: "film", d: "Samsung T7", on: false },
+  { n: "Set-02.flac", s: "62 MB", p: "Music/Live/Set-02.flac", k: "doc", note: "best encore", d: "WD Passport", on: true },
+  { n: "Wedding-speech.MOV", s: "410 MB", p: "2023/Wedding/Wedding-speech.MOV", k: "film", tag: "print", d: "Archive HDD", on: false },
 ];
 const q = $("#q"), list = $("#results"), count = $("#count");
 const chips = $$(".chip"), drives = $$(".drv");
@@ -275,11 +185,14 @@ function render() {
   list.innerHTML = hits.length ? hits.map((f) => `
     <li class="result${shown.has(f.p) || reduce ? "" : " is-new"}" style="--i:${shown.has(f.p) ? 0 : i++}">
       <span class="result__icon"><svg aria-hidden="true"><use href="#i-${f.k}"/></svg></span>
-      <span style="min-width:0">
+      <span class="result__file">
         <span class="result__name">${hl(f.n, term)}</span>
-        <span class="result__path">${hl(f.p, term)}${f.tag ? ` <span class="result__tag">#${f.tag}</span>` : ""}${f.note ? ` <span class="result__tag">“${hl(f.note, term)}”</span>` : ""}</span>
+        <span class="result__path">${hl(f.p, term)}${f.note ? ` <span class="result__note">“${hl(f.note, term)}”</span>` : ""}</span>
       </span>
-      <span class="drive${f.on ? "" : " drive--off"}"><i class="dot${f.on ? "" : " dot--off"}"></i>${f.d} · ${f.on ? "connected" : "unplugged"}</span>
+      <span class="result__size">${f.s}</span>
+      <span class="result__tags">${f.tag ? `<span class="tagpill">${f.tag}</span>` : ""}</span>
+      <span class="drive${f.on ? "" : " drive--off"}" title="${f.on ? "Connected" : "Unplugged"}"><i class="dot${f.on ? "" : " dot--off"}"></i>${f.d}</span>
+      <span class="state">Verified</span>
     </li>`).join("") : `<li class="results__empty">No files match “${esc(q.value)}”${drive ? ` on ${esc(drive)}` : ""}.</li>`;
   shown = next;
 }

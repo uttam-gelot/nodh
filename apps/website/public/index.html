@@ -265,38 +265,23 @@
     </div>
 
     <div class="stage stage-in" id="stage">
-      <div class="window app" id="app" data-view="run" role="img" aria-label="The nodh app copies six photos and videos to a Samsung T7 drive, reads each copy back and checks its hash. Then the drive is unplugged, and a search for lisbon still finds the files and says which drive holds them.">
+      <div class="window app" id="app">
         <div class="app__bar" aria-hidden="true">
           <div class="window__lights"><i></i><i></i><i></i></div>
-          <ol class="beats"><li data-b="copy"><b>1</b>Copy</li><li data-b="check"><b>2</b>Check</li><li data-b="find"><b>3</b>Find</li></ol>
+          <ol class="beats"><li data-b="0"><b>1</b>Map</li><li data-b="4"><b>2</b>Back up</li><li data-b="9"><b>3</b>Find</li></ol>
         </div>
-        <div class="app__body" aria-hidden="true">
-          <aside class="app__side">
-            <h4>Flows</h4>
-            <div class="sd on"><svg><use href="#i-bolt"/></svg><span>Photos to T7<small>Every night</small></span></div>
-            <div class="sd"><svg><use href="#i-bolt"/></svg><span>Videos to WD<small>Every Sunday</small></span></div>
-            <h4>Drives</h4>
-            <div class="sd" id="sd-t7"><svg><use href="#i-drive"/></svg><span>Samsung T7<small><i class="dot"></i><span>Connected</span></small></span></div>
-            <div class="sd"><svg><use href="#i-drive"/></svg><span>WD Passport<small><i class="dot"></i>Connected</small></span></div>
-            <div class="sd"><svg><use href="#i-drive"/></svg><span>Archive HDD<small><i class="dot dot--off"></i>Unplugged</small></span></div>
-          </aside>
-          <div class="app__main">
-            <div class="view view--run">
-              <div class="run__head"><strong>Photos to T7</strong><span class="run__state" id="run-state">Copying</span><span class="run__cnt" id="run-cnt">0 / 1,284</span></div>
-              <div class="run__bar"><i id="run-bar"></i></div>
-              <ul class="files" id="run-files"></ul>
-              <p class="run__foot"><svg><use href="#i-check"/></svg><span><b>1,284 files</b> copied, then read back and matched.</span></p>
-            </div>
-            <div class="view view--find">
-              <div class="fbar"><svg><use href="#i-search"/></svg><span><span id="find-q"></span><span class="fbar__caret"></span></span></div>
-              <ul class="fres" id="find-res"></ul>
-              <p class="find__note"><svg><use href="#i-unplug"/></svg>The drive is in a drawer. The catalog still knows every file on it.</p>
-            </div>
-            <p class="toast"><svg><use href="#i-unplug"/></svg>Samsung T7 unplugged</p>
-          </div>
+        <div class="app__film">
+          <video class="only-light" data-loop muted playsinline loop preload="metadata" poster="media/loop-light.webp" width="1240" height="820"
+            aria-label="The nodh app. A folder is dragged onto a drive to connect them, a backup runs and every copy is checked, then search finds a photo and a tag filters the list.">
+            <source src="media/loop-light.webm" type="video/webm"><source src="media/loop-light.mp4" type="video/mp4">
+          </video>
+          <video class="only-dark" data-loop muted playsinline loop preload="metadata" poster="media/loop-dark.webp" width="1240" height="820"
+            aria-label="The nodh app in dark mode. A folder is dragged onto a drive to connect them, a backup runs and every copy is checked, then search finds a photo and a tag filters the list.">
+            <source src="media/loop-dark.webm" type="video/webm"><source src="media/loop-dark.mp4" type="video/mp4">
+          </video>
         </div>
       </div>
-      <p class="stage__caption"><span class="live" aria-hidden="true"></span>Copy, check, find. Example data.</p>
+      <p class="stage__caption"><span class="live" aria-hidden="true"></span>The real app, with example data.</p>
     </div>
   </div>
 
@@ -310,7 +295,7 @@
     <div class="sec__head sec__head--center">
       <p class="label"><svg aria-hidden="true"><use href="#i-search"/></svg>Find files</p>
       <h2 data-split>Every file, every drive, one search.</h2>
-      <p data-fill>Tag a shoot, add a note, and find it a year later with the drive in a drawer. The result tells you which drive to plug in.</p>
+      <p data-fill>Tag a shoot, add a note, and find it a year later with the drive in a drawer. Each result names the drive that holds it.</p>
     </div>
 
     <div class="finder reveal" role="search" aria-label="Search demo" data-glow>
@@ -322,6 +307,7 @@
         <button class="drv" type="button" data-drive="Archive HDD" aria-pressed="false"><svg aria-hidden="true"><use href="#i-drive"/></svg><span>Archive HDD<small><i class="dot dot--off"></i>Unplugged</small></span><span class="drv__n" data-n="Archive HDD"></span></button>
       </div>
       <div class="finder__main">
+        <div class="finder__head"><p>Workspace</p><h3>Browse</h3><span>Search and inspect backed-up files across every drive.</span></div>
         <div class="finder__bar">
           <svg aria-hidden="true"><use href="#i-search"/></svg>
           <input id="q" type="search" placeholder="Search every backup" value="lisbon" autocomplete="off" spellcheck="false" aria-label="Search the example catalog">
@@ -335,6 +321,7 @@
           <button class="chip" type="button" data-q=".mov" aria-pressed="false">.mov</button>
           <button class="chip" type="button" data-q="first night" aria-pressed="false">first night</button>
         </div>
+        <div class="results__cols" aria-hidden="true"><span>Name</span><span>Size</span><span>Tags</span><span>Drive</span><span>State</span></div>
         <ul class="results" id="results" aria-live="polite"></ul>
         <div class="finder__foot"><span id="count">0 results</span><span>Example catalog. Type anything.</span></div>
       </div>
@@ -343,7 +330,7 @@
     <div class="trio stagger">
       <div><h3><svg aria-hidden="true"><use href="#i-unplug"/></svg>Works unplugged</h3><p>nodh keeps a catalog of every file it copied, so search does not need the drive.</p></div>
       <div><h3><svg aria-hidden="true"><use href="#i-tag"/></svg>Tags and notes</h3><p>Mark what matters, then search for it by name, path, tag or note.</p></div>
-      <div><h3><svg aria-hidden="true"><use href="#i-drive"/></svg>Knows the drive</h3><p>Each result names the drive that holds it and says if that drive is plugged in.</p></div>
+      <div><h3><svg aria-hidden="true"><use href="#i-drive"/></svg>Knows the drive</h3><p>Each result names the drive that holds it, so you know which one to get from the drawer.</p></div>
     </div>
   </div>
 </section>
@@ -353,26 +340,26 @@
     <div class="sec__head sec__head--center">
       <p class="label"><svg aria-hidden="true"><use href="#i-play"/></svg>Watch</p>
       <h2 data-split>All of nodh in one minute.</h2>
-      <p data-fill>Run a backup, watch every copy get checked, tag a photo and find it again. Turn the sound on if you like.</p>
+      <p data-fill>See every folder and drive on one map, drag to connect them, run a backup that checks each copy, then find a file by name or tag.</p>
     </div>
     <div class="theatre" id="theatre">
       <video id="tour-film" preload="none" playsinline poster="media/tour-poster.webp" width="1920" height="1080"
-        aria-label="A one-minute tour of nodh: why plain files, the dashboard, a backup run, the check of every copy, tags and notes in Browse, and the backup opened in Finder.">
+        aria-label="A 90-second tour of the nodh app: the map of folders and drives, dragging a folder onto a drive to connect them, a backup that reads back every copy, search with the drive unplugged, tags in Browse, and dark mode.">
         <source src="media/tour.webm" type="video/webm">
         <source src="media/tour.mp4" type="video/mp4">
       </video>
-      <button class="theatre__play" id="tour-play" type="button" aria-label="Play the one-minute tour">
+      <button class="theatre__play" id="tour-play" type="button" aria-label="Play the 90-second tour">
         <span class="theatre__btn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
-        <span class="theatre__txt">Play the tour<small>1:02 · sound on</small></span>
+        <span class="theatre__txt">Play the tour<small>1:38 · sound on</small></span>
       </button>
     </div>
     <ol class="chapters stagger" id="chapters">
-      <li><button type="button" data-t="0" data-end="17"><b>0:00</b>Why plain files<i></i></button></li>
-      <li><button type="button" data-t="17" data-end="24"><b>0:17</b>Dashboard<i></i></button></li>
-      <li><button type="button" data-t="24" data-end="33"><b>0:24</b>Run a backup<i></i></button></li>
-      <li><button type="button" data-t="33" data-end="39"><b>0:33</b>Check every copy<i></i></button></li>
-      <li><button type="button" data-t="39" data-end="45"><b>0:39</b>Tag and find<i></i></button></li>
-      <li><button type="button" data-t="45" data-end="62"><b>0:45</b>Open it anywhere<i></i></button></li>
+      <li><button type="button" data-t="0" data-end="22"><b>0:00</b>The map<i></i></button></li>
+      <li><button type="button" data-t="22" data-end="42"><b>0:22</b>Connect a drive<i></i></button></li>
+      <li><button type="button" data-t="42" data-end="60"><b>0:42</b>Back up and check<i></i></button></li>
+      <li><button type="button" data-t="60" data-end="73"><b>1:00</b>Search<i></i></button></li>
+      <li><button type="button" data-t="73" data-end="88"><b>1:13</b>Tags<i></i></button></li>
+      <li><button type="button" data-t="88" data-end="98"><b>1:28</b>Light or dark<i></i></button></li>
     </ol>
   </div>
 </section>

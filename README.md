@@ -22,9 +22,11 @@ Free and open source. If nodh disappears, your backup is still a folder.
 [![Desktop: Tauri v2](https://img.shields.io/badge/desktop-Tauri%20v2-24c8db?logo=tauri)](apps/desktop)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
-  <img alt="The nodh desktop app: the Dashboard shows backup totals, free space on each drive and the next scheduled backup" src="docs/screenshots/dashboard-light.png" width="860">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-dark.gif">
+  <img alt="The nodh desktop app: a folder is dragged onto a drive to connect them, a backup reads back and checks every copy, search finds files with the drive unplugged, and a tag filters the list" src="docs/media/readme-light.gif" width="800">
 </picture>
+
+[Watch the 90-second tour](https://nodh.dev/#tour)
 
 </div>
 

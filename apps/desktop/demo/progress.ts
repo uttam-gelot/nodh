@@ -1,7 +1,13 @@
 import { emit } from "@tauri-apps/api/event";
 
 import type { FlowSummary } from "@/schemas/app-bootstrap";
-import type { BackupProgress, BackupRunResult } from "@/schemas/backup-operation";
+import type {
+  AutoBackupFlowResult,
+  AutoBackupPreview,
+  AutoBackupResult,
+  BackupProgress,
+  BackupRunResult,
+} from "@/schemas/backup-operation";
 
 import type { DemoState } from "./data";
 
@@ -85,5 +91,65 @@ export async function simulateBackup(
     files_failed: 0,
     failed_paths: [],
     warnings: [],
+  };
+}
+
+/** The Flows that back up to a drive that is plugged in: what "Back up everything" runs. */
+export function pluggedInFlows(state: DemoState): FlowSummary[] {
+  return state.flows.filter(
+    (flow) =>
+      flow.destination.location_type === "external_drive" &&
+      flow.destination.reachability === "reachable",
+  );
+}
+
+/** What the native side answers before "Back up everything plugged in" runs. */
+export function previewAutoBackup(state: DemoState): AutoBackupPreview {
+  const flows = pluggedInFlows(state);
+  return {
+    targets: flows.map((flow) => ({
+      flow_id: flow.id,
+      flow_name: flow.name,
+      source_name: flow.source.name,
+      destination_name: flow.destination.name,
+      destination_type: "external_drive",
+      destination_target: flow.destination.target,
+      mount_path: flow.destination.target,
+      volume_id_mismatch: false,
+      warnings: [],
+    })),
+    skipped: [],
+    mounted_devices: flows.length > 0 ? 1 : 0,
+    runnable_flows: flows.length,
+  };
+}
+
+/** Backs up every plugged-in Flow in turn, each with the progress of `simulateBackup`. */
+export async function simulateAutoBackup(state: DemoState): Promise<AutoBackupResult> {
+  const flows = pluggedInFlows(state);
+  const results: AutoBackupFlowResult[] = [];
+  for (const flow of flows) {
+    const run = await simulateBackup(state, flow);
+    results.push({
+      flow_id: run.flow_id,
+      flow_name: run.flow_name,
+      status: "complete",
+      message: run.message,
+      files_copied: run.files_copied,
+      bytes_copied: run.bytes_copied,
+      files_seen: run.files_seen,
+      files_failed: 0,
+      warnings: [],
+    });
+  }
+  return {
+    operation_id: `demo-auto-${Date.now()}`,
+    status: "success",
+    message: `Backed up ${results.length} Flows`,
+    attempted: results.length,
+    succeeded: results.length,
+    skipped: 0,
+    failed: 0,
+    flows: results,
   };
 }
