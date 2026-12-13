@@ -19,6 +19,7 @@ use nodh_core::xattr_codec;
 use nodh_core::{NodhError, Result, time};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::fmt::Write as _;
+use std::ops::ControlFlow;
 use std::path::Path;
 
 /// The change-detection lookup, run once per walked entry.
@@ -477,6 +478,29 @@ pub struct FindFilter {
 ///
 /// Returns [`NodhError::Catalog`] if the query fails.
 pub fn find(conn: &Connection, filter: &FindFilter) -> Result<Vec<FileRow>> {
+    let mut rows = Vec::new();
+    find_each(conn, filter, &mut |row| {
+        rows.push(row);
+        ControlFlow::Continue(())
+    })?;
+    Ok(rows)
+}
+
+/// Visits [`find`]'s rows in order, one at a time, until `visit` breaks.
+///
+/// For a caller that filters rows in Rust (free text against the `BLOB` path, tags,
+/// notes) and wants the first N matches. Such a caller must not put N in
+/// `filter.limit`: SQL would cut the rows before the Rust filter sees them, and a match
+/// past the cut would never be found. It sets no limit and breaks after N matches.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Catalog`] if the query fails.
+pub fn find_each(
+    conn: &Connection,
+    filter: &FindFilter,
+    visit: &mut dyn FnMut(FileRow) -> ControlFlow<()>,
+) -> Result<()> {
     let mut sql = format!("SELECT {FILE_COLUMNS} FROM files WHERE 1 = 1");
     let mut args: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 
@@ -522,12 +546,19 @@ pub fn find(conn: &Connection, filter: &FindFilter) -> Result<Vec<FileRow>> {
     let mut stmt = conn
         .prepare(&sql)
         .map_err(|e| NodhError::catalog("files_find_prepare", e))?;
-    let rows = stmt
-        .query_map(rusqlite::params_from_iter(args.iter()), FileRow::from_row)
-        .map_err(|e| NodhError::catalog("files_find", e))?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|e| NodhError::catalog("files_find_map", e))?;
-    Ok(rows)
+    let mut rows = stmt
+        .query(rusqlite::params_from_iter(args.iter()))
+        .map_err(|e| NodhError::catalog("files_find", e))?;
+    while let Some(row) = rows
+        .next()
+        .map_err(|e| NodhError::catalog("files_find_next", e))?
+    {
+        let row = FileRow::from_row(row).map_err(|e| NodhError::catalog("files_find_map", e))?;
+        if visit(row).is_break() {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Visits every one of a flow's entries in path order, one at a time.
@@ -1312,6 +1343,26 @@ mod tests {
             found.into_iter().map(|r| r.meta.size).collect::<Vec<_>>(),
             [300, 200, 100]
         );
+    }
+
+    #[test]
+    fn find_each_stops_when_the_visitor_breaks() {
+        let (conn, flow_id) = seeded();
+        for rel in ["a.txt", "b.txt", "c.txt"] {
+            put(&conn, flow_id, rel, FileState::Copied);
+        }
+
+        let mut seen = Vec::new();
+        find_each(&conn, &no_filter(Some(flow_id)), &mut |row| {
+            seen.push(row.rel_path);
+            if seen.len() == 2 {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        })
+        .unwrap();
+        assert_eq!(seen, [PathBuf::from("a.txt"), PathBuf::from("b.txt")]);
     }
 
     #[test]
