@@ -1,16 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ZodType, ZodTypeDef } from "zod";
+import type { output, ZodType } from "zod";
 
 import { TauriCommandError, ValidationError, getNativeDetails } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 
 /** Keeps the untyped Rust-to-TypeScript boundary in one place. */
-export async function invokeCommand<T>(
+export async function invokeCommand<S extends ZodType>(
   command: string,
-  // Any input type: the payload is unknown until the schema has checked it.
-  schema: ZodType<T, ZodTypeDef, unknown>,
+  // Generic over the schema, so the result type is what the schema outputs.
+  schema: S,
   args?: Record<string, unknown>,
-): Promise<T> {
+): Promise<output<S>> {
   let payload: unknown;
 
   try {
