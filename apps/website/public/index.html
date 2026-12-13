@@ -169,7 +169,7 @@
      "name": "Is nodh ready to use?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "nodh 0.2.1 is an early release. The automated tests run on macOS before every change. Linux, Windows and S3 have not yet been tested on real computers and providers, so expect issues there first. The README lists what is not tested yet."
+      "text": "nodh 0.2.1 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. S3 has not yet been tested with a real provider, so expect issues there first. The README lists what is not tested yet."
      }
     },
     {
@@ -559,7 +559,7 @@
 <details><summary><h3>Does nodh encrypt my backup?</h3></summary><p>No. Files are stored as plain files. Use an encrypted APFS volume or server-side encryption on the bucket. Built-in encryption is on the roadmap.</p></details>
 <details><summary><h3>Does nodh keep old versions of a file?</h3></summary><p>No. nodh is a mirror: a changed file overwrites its copy. A file deleted at the source stays at the destination until you run nodh prune --confirm.</p></details>
 <details><summary><h3>Which systems does nodh support?</h3></summary><p>macOS, Windows and Linux, with a desktop app and a command-line tool on each. Destinations can be local folders, external drives or S3-compatible buckets.</p></details>
-<details><summary><h3>Is nodh ready to use?</h3></summary><p>nodh 0.2.1 is an early release. The automated tests run on macOS before every change. Linux, Windows and S3 have not yet been tested on real computers and providers, so expect issues there first. The README lists what is not tested yet.</p></details>
+<details><summary><h3>Is nodh ready to use?</h3></summary><p>nodh 0.2.1 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. S3 has not yet been tested with a real provider, so expect issues there first. The README lists what is not tested yet.</p></details>
 <details><summary><h3>Can AI tools run my backups?</h3></summary><p>Yes. nodh mcp is a Model Context Protocol server. Claude Code, Claude Desktop or Cursor can read backup status, search files and start a backup. Commands that remove files stay off unless you pass --allow-destructive.</p></details>
 </div>
     </div>

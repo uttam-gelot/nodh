@@ -526,15 +526,11 @@ expires after 10 minutes.
 
 ## What we have not tested
 
-The automated tests run on macOS before each push. We did not yet test the items below
-on real computers and drives. Expect issues here first, and please
+The automated tests run on macOS, Linux and Windows before each change, and the app and
+the command-line tool have been tried on real computers on all three. We did not yet test
+the items below. Expect issues here first, and please
 [report them](https://github.com/uttam-gelot/nodh/issues).
 
-- **Linux and Windows on a real computer.** The code for Linux and Windows is complete,
-  but nobody ran the app or the command-line tool on a real Linux or Windows computer
-  yet.
-- **The Mac app on a new Mac.** We did not yet open the unsigned app on a Mac that
-  never built it.
 - **A full test with an external drive.** Unplug the drive during a backup, connect it
   again, continue, verify and restore.
 - **One exFAT drive on three systems.** Back up on one system and open the drive on

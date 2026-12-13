@@ -87,7 +87,7 @@ macOS, Windows and Linux, with a desktop app and a command-line tool on each. De
 
 ### Is nodh ready to use?
 
-nodh 0.2.1 is an early release. The automated tests run on macOS before every change. Linux, Windows and S3 have not yet been tested on real computers and providers, so expect issues there first. The README lists what is not tested yet.
+nodh 0.2.1 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. S3 has not yet been tested with a real provider, so expect issues there first. The README lists what is not tested yet.
 
 ### Can AI tools run my backups?
 
