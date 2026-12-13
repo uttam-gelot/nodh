@@ -21,10 +21,7 @@ Free and open source. If nodh disappears, your backup is still a folder.
 [![Rust 1.88+](https://img.shields.io/badge/Rust-1.88%2B-orange?logo=rust)](https://www.rust-lang.org/)
 [![Desktop: Tauri v2](https://img.shields.io/badge/desktop-Tauri%20v2-24c8db?logo=tauri)](apps/desktop)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-dark.gif">
-  <img alt="The nodh desktop app: a folder is dragged onto a drive to connect them, a backup reads back and checks every copy, search finds files with the drive unplugged, and a tag filters the list" src="docs/media/readme-light.gif" width="800">
-</picture>
+https://github.com/user-attachments/assets/c3519556-bf5f-4efc-ac0e-786f57fed828
 
 [Watch the 90-second tour](https://nodh.dev/#tour)
 
