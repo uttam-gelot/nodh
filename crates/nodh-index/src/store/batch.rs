@@ -28,6 +28,7 @@ pub type BeforeCommit<'c> = &'c dyn Fn() -> Result<()>;
 pub struct Batch<'c> {
     conn: &'c Connection,
     open: bool,
+    max_age: Duration,
     rows: usize,
     opened_at: Instant,
     before_commit: Option<BeforeCommit<'c>>,
@@ -50,6 +51,7 @@ impl<'c> Batch<'c> {
         Self {
             conn,
             open: false,
+            max_age: MAX_AGE,
             rows: 0,
             opened_at: Instant::now(),
             before_commit: None,
@@ -102,7 +104,36 @@ impl<'c> Batch<'c> {
     /// Returns [`NodhError::Catalog`] if the commit fails.
     pub fn done(&mut self) -> Result<bool> {
         self.rows += 1;
-        if self.rows >= MAX_ROWS || self.opened_at.elapsed() >= MAX_AGE {
+        if self.rows >= MAX_ROWS || self.opened_at.elapsed() >= self.max_age {
+            self.flush()?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// How long until the open transaction reaches its age limit, or `None` when no
+    /// transaction is open.
+    ///
+    /// [`Batch::done`] checks the age only when a write completes. A caller that blocks
+    /// between writes, such as a backup that waits for a large copy to finish, uses this
+    /// value as its wait timeout and then calls [`Batch::commit_if_stale`]. Otherwise the
+    /// write lock stays held for the whole wait, and every other writer to the index
+    /// (the desktop app, a scheduled run) fails with "database is locked".
+    #[must_use]
+    pub fn time_left(&self) -> Option<Duration> {
+        self.open
+            .then(|| self.max_age.saturating_sub(self.opened_at.elapsed()))
+    }
+
+    /// Commits the open transaction if it has reached its age limit. Returns whether it
+    /// committed. See [`Batch::time_left`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NodhError::Catalog`] if the commit fails, or the `before_commit` hook's
+    /// error.
+    pub fn commit_if_stale(&mut self) -> Result<bool> {
+        if self.time_left() == Some(Duration::ZERO) {
             self.flush()?;
             return Ok(true);
         }
@@ -255,6 +286,79 @@ mod tests {
             put(&mut batch, flow_id, "a.txt");
         }
         assert_eq!(count(&conn), 1);
+    }
+
+    #[test]
+    fn an_idle_batch_has_no_time_left() {
+        let (conn, _) = seeded();
+        let batch = Batch::new(&conn);
+        assert_eq!(batch.time_left(), None);
+    }
+
+    #[test]
+    fn commit_if_stale_keeps_a_young_batch_open() {
+        let (conn, flow_id) = seeded();
+        let mut batch = Batch::new(&conn);
+        put(&mut batch, flow_id, "a.txt");
+
+        assert!(!batch.commit_if_stale().unwrap());
+        assert!(batch.time_left().is_some());
+    }
+
+    #[test]
+    fn commit_if_stale_commits_an_aged_batch_and_releases_the_lock() {
+        // The bug this guards: a backup waiting on a slow copy kept its transaction, so
+        // a second connection could not write until the copy finished.
+        let dir = std::env::temp_dir().join(format!("nodh-batch-stale-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("index.sqlite");
+        let writer = crate::open(&path).unwrap();
+        crate::migrate(&mut crate::open(&path).unwrap()).unwrap();
+        let location = crate::store::locations::tests::location;
+        let src =
+            crate::store::locations::insert(&writer, &location("docs", "/Users/u/Docs")).unwrap();
+        let dst =
+            crate::store::locations::insert(&writer, &location("hdd", "/Volumes/HDD")).unwrap();
+        let flow_id = flows::insert(&writer, &flows::tests::flow("nightly", src, dst)).unwrap();
+
+        let mut batch = Batch::new(&writer);
+        batch.max_age = Duration::ZERO;
+        let meta = meta();
+        upsert(
+            batch.begin().unwrap(),
+            &FileWrite {
+                flow_id,
+                rel_path: Path::new("a.txt"),
+                kind: EntryKind::File,
+                meta: &meta,
+                state: FileState::Copied,
+                run_id: None,
+                link_target: None,
+                hardlink_of: None,
+                meta_offloaded: false,
+                content_hash: None,
+                error: None,
+                bytes_done: 0,
+                staged_name: None,
+            },
+        )
+        .unwrap();
+
+        assert!(batch.commit_if_stale().unwrap());
+        assert_eq!(batch.time_left(), None);
+
+        let other = crate::open(&path).unwrap();
+        other.busy_timeout(Duration::ZERO).unwrap();
+        other
+            .execute(
+                "UPDATE files SET bytes_done = 1 WHERE flow_id = ?1",
+                [flow_id],
+            )
+            .expect("a second connection can write once the stale batch commits");
+
+        drop(batch);
+        drop((writer, other));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

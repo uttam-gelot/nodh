@@ -56,7 +56,6 @@ const RECENT_RUNS_MAX: i64 = 3_000;
 const RECENT_RUNS_MAX_DAYS: u32 = 366;
 const BROWSE_FILES_DEFAULT_LIMIT: i64 = 500;
 const BROWSE_FILES_MAX_LIMIT: i64 = 2_000;
-const BROWSE_FILES_SEARCH_SCAN_LIMIT: i64 = 5_000;
 const PRUNE_PREVIEW_LIMIT: usize = 120;
 const DELETE_SOURCE_PREVIEW_LIMIT: usize = 120;
 
@@ -4577,7 +4576,6 @@ pub fn get_drive_space(
 
 /// Returns a capped read-only view of backed-up files for the Files route.
 #[tauri::command(async)]
-#[allow(clippy::too_many_lines)]
 pub fn browse_files(
     _state: tauri::State<'_, AppState>,
     input: BrowseFilesRequest,
@@ -4596,8 +4594,18 @@ pub fn browse_files(
         });
     }
 
-    let connection = catalog_connection()?;
-    let flows = nodh_engine::flows::list(&connection).map_err(map_location_error)?;
+    browse_files_in(&catalog_connection()?, input)
+}
+
+/// [`browse_files`] against an open catalog, so tests can run it on a fixture.
+// One linear pipeline: parse the request, read the matches, then shape the entries.
+// Splitting it would spread the filter rules over several functions.
+#[allow(clippy::too_many_lines)]
+fn browse_files_in(
+    connection: &nodh_index::Connection,
+    input: BrowseFilesRequest,
+) -> Result<BrowseFilesResult, AppError> {
+    let flows = nodh_engine::flows::list(connection).map_err(map_location_error)?;
     let flow_names: HashMap<i64, String> = flows
         .iter()
         .map(|detail| (detail.id, detail.flow.name.clone()))
@@ -4642,14 +4650,66 @@ pub fn browse_files(
         .collect::<Vec<_>>();
     let note_query = normalize_optional_text(input.note_query);
     let sort = parse_file_sort(input.sort.as_deref())?;
-    let scan_limit = if query.is_some() {
-        BROWSE_FILES_SEARCH_SCAN_LIMIT
+    let limit_usize = usize::try_from(limit).map_err(|error| AppError::Catalog {
+        message: "nodh could not browse backed-up files. The number of rows to show must be \
+                  zero or more."
+            .to_owned(),
+        details: Some(error.to_string()),
+    })?;
+
+    // The query also matches tags and notes, so those id sets are read before the rows.
+    let query_matches = match query_lower.as_deref() {
+        Some(query) => Some((
+            nodh_index::store::tags::find_file_ids_containing(connection, query)
+                .map_err(|error| AppError::failed("nodh could not search file tags.", &error))?,
+            nodh_index::store::notes::find_file_ids_containing(connection, query)
+                .map_err(|error| AppError::failed("nodh could not search file notes.", &error))?,
+        )),
+        None => None,
+    };
+    let tag_matches = if tag_filters.is_empty() {
+        None
     } else {
-        limit + 1
+        Some(
+            nodh_index::store::tags::find_file_ids(connection, &tag_filters)
+                .map_err(|error| AppError::failed("nodh could not filter file tags.", &error))?,
+        )
+    };
+    let note_matches = match note_query.as_deref() {
+        Some(note_query) => Some(
+            nodh_index::store::notes::find_file_ids_containing(connection, note_query)
+                .map_err(|error| AppError::failed("nodh could not filter file notes.", &error))?,
+        ),
+        None => None,
+    };
+    let prefix_path = prefix.as_ref().map(PathBuf::from);
+    let keep = |row: &nodh_index::FileRow| {
+        let matches_query = match (query_lower.as_deref(), &query_matches) {
+            (Some(query), Some((tag_ids, note_ids))) => {
+                path_contains_query(&row.rel_path, query)
+                    || tag_ids.contains(&row.id)
+                    || note_ids.contains(&row.id)
+            }
+            _ => true,
+        };
+        matches_query
+            && prefix_path
+                .as_ref()
+                .is_none_or(|prefix| row.rel_path.starts_with(prefix))
+            && (state_filters.is_empty() || state_filters.contains(&row.state))
+            && tag_matches.as_ref().is_none_or(|ids| ids.contains(&row.id))
+            && note_matches
+                .as_ref()
+                .is_none_or(|ids| ids.contains(&row.id))
     };
 
-    let mut rows = nodh_index::store::files::find(
-        &connection,
+    // The filters above run while the rows stream past, and the read stops one row past
+    // `limit` (that row only sets `truncated`). An earlier version read a fixed number of
+    // rows and filtered them afterwards, so a search across every Flow missed any match
+    // past that cap.
+    let mut rows = Vec::new();
+    nodh_index::store::files::find_each(
+        connection,
         &nodh_index::store::files::FindFilter {
             flow_id: input.flow_id,
             kinds: kind_filters,
@@ -4657,58 +4717,31 @@ pub fn browse_files(
             max_size: input.max_size,
             sort,
             descending: input.descending.unwrap_or(false),
-            limit: Some(scan_limit),
+            limit: None,
+        },
+        &mut |row| {
+            if keep(&row) {
+                rows.push(row);
+            }
+            if rows.len() > limit_usize {
+                std::ops::ControlFlow::Break(())
+            } else {
+                std::ops::ControlFlow::Continue(())
+            }
         },
     )
     .map_err(|error| AppError::failed("nodh could not browse backed-up files.", &error))?;
 
-    if let Some(query) = query_lower.as_deref() {
-        let tag_matches = nodh_index::store::tags::find_file_ids_containing(&connection, query)
-            .map_err(|error| AppError::failed("nodh could not search file tags.", &error))?;
-        let note_matches =
-            nodh_index::store::notes::find_file_ids_containing(&connection, query)
-                .map_err(|error| AppError::failed("nodh could not search file notes.", &error))?;
-        rows.retain(|row| {
-            path_contains_query(&row.rel_path, query)
-                || tag_matches.contains(&row.id)
-                || note_matches.contains(&row.id)
-        });
-    }
-    if let Some(prefix) = prefix.as_ref() {
-        let prefix_path = PathBuf::from(prefix);
-        rows.retain(|row| row.rel_path.starts_with(&prefix_path));
-    }
-    if !state_filters.is_empty() {
-        rows.retain(|row| state_filters.contains(&row.state));
-    }
-    if !tag_filters.is_empty() {
-        let tag_matches = nodh_index::store::tags::find_file_ids(&connection, &tag_filters)
-            .map_err(|error| AppError::failed("nodh could not filter file tags.", &error))?;
-        rows.retain(|row| tag_matches.contains(&row.id));
-    }
-    if let Some(note_query) = note_query.as_deref() {
-        let note_matches =
-            nodh_index::store::notes::find_file_ids_containing(&connection, note_query)
-                .map_err(|error| AppError::failed("nodh could not filter file notes.", &error))?;
-        rows.retain(|row| note_matches.contains(&row.id));
-    }
-
-    let limit_usize = usize::try_from(limit).map_err(|error| AppError::Catalog {
-        message: "nodh could not browse backed-up files. The number of rows to show must be \
-                  zero or more."
-            .to_owned(),
-        details: Some(error.to_string()),
-    })?;
     let truncated = rows.len() > limit_usize;
-    let folder_sizes = folder_total_sizes(&connection, &rows)?;
+    let folder_sizes = folder_total_sizes(connection, &rows)?;
     let visible_file_ids = rows
         .iter()
         .take(limit_usize)
         .map(|row| row.id)
         .collect::<Vec<_>>();
-    let tags_by_file = nodh_index::store::tags::list_for_files(&connection, &visible_file_ids)
+    let tags_by_file = nodh_index::store::tags::list_for_files(connection, &visible_file_ids)
         .map_err(|error| AppError::failed("nodh could not load file tags.", &error))?;
-    let notes_by_file = nodh_index::store::notes::list_for_files(&connection, &visible_file_ids)
+    let notes_by_file = nodh_index::store::notes::list_for_files(connection, &visible_file_ids)
         .map_err(|error| AppError::failed("nodh could not load file notes.", &error))?;
     let entries = rows
         .into_iter()
@@ -5059,5 +5092,155 @@ mod reachability_tests {
         if result != "reachable" {
             assert_eq!(result, "needs_access");
         }
+    }
+}
+
+#[cfg(test)]
+mod browse_files_tests {
+    use super::browse_files_in;
+    use crate::dto::BrowseFilesRequest;
+    use nodh_core::meta::{EntryKind, FileState, Meta};
+    use nodh_core::{Flow, Location, LocationCaps, LocationKind};
+    use nodh_index::store::files::{FileWrite, upsert};
+    use std::path::{Path, PathBuf};
+
+    fn meta() -> Meta {
+        Meta {
+            size: 1,
+            mtime_ns: 1,
+            ctime_ns: 1,
+            btime_ns: None,
+            atime_ns: 1,
+            mode: 0o100_644,
+            uid: 501,
+            gid: 20,
+            flags: 0,
+            dev: 1,
+            ino: 1,
+            nlink: 1,
+            xattrs: Vec::new(),
+            acl: None,
+            win_attrs: None,
+        }
+    }
+
+    fn location(name: &str, path: &str) -> Location {
+        Location {
+            uuid: format!("uuid-{name}"),
+            name: name.to_owned(),
+            kind: LocationKind::Local,
+            path: PathBuf::from(path),
+            volume_id: None,
+            caps: LocationCaps::default(),
+            s3: None,
+            probed_at: None,
+            created_at: "2026-12-13T00:00:00Z".to_owned(),
+        }
+    }
+
+    fn flow(name: &str, src_id: i64, dst_id: i64) -> Flow {
+        Flow {
+            uuid: format!("uuid-{name}"),
+            name: name.to_owned(),
+            src_id,
+            dst_id,
+            dest_prefix: PathBuf::from(name),
+            excludes: Vec::new(),
+            created_at: "2026-12-13T00:00:00Z".to_owned(),
+        }
+    }
+
+    fn put(conn: &nodh_index::Connection, flow_id: i64, rel: &str) {
+        let meta = meta();
+        upsert(
+            conn,
+            &FileWrite {
+                flow_id,
+                rel_path: Path::new(rel),
+                kind: EntryKind::File,
+                meta: &meta,
+                state: FileState::Copied,
+                run_id: None,
+                link_target: None,
+                hardlink_of: None,
+                meta_offloaded: false,
+                content_hash: None,
+                error: None,
+                bytes_done: 0,
+                staged_name: None,
+            },
+        )
+        .unwrap();
+    }
+
+    fn search(query: &str, flow_id: Option<i64>) -> BrowseFilesRequest {
+        BrowseFilesRequest {
+            flow_id,
+            prefix: None,
+            query: Some(query.to_owned()),
+            kinds: None,
+            states: None,
+            tags: None,
+            note_query: None,
+            min_size: None,
+            max_size: None,
+            sort: None,
+            descending: None,
+            limit: Some(50),
+        }
+    }
+
+    #[test]
+    fn a_search_across_every_flow_finds_a_match_past_the_first_thousands_of_rows() {
+        // The reported bug: the search read the first 5,000 rows across every Flow and
+        // filtered them afterwards. One Flow alone had fewer rows, so the same name was
+        // found only when that Flow was selected.
+        let mut conn = nodh_index::connection::open_in_memory().unwrap();
+        nodh_index::migrate(&mut conn).unwrap();
+        let src =
+            nodh_index::store::locations::insert(&conn, &location("mac", "/Users/u")).unwrap();
+        let dst =
+            nodh_index::store::locations::insert(&conn, &location("hdd", "/Volumes/HDD")).unwrap();
+        let busy = nodh_index::store::flows::insert(&conn, &flow("busy", src, dst)).unwrap();
+        let small = nodh_index::store::flows::insert(&conn, &flow("small", src, dst)).unwrap();
+
+        let tx = conn.unchecked_transaction().unwrap();
+        for i in 0..6_000 {
+            put(&tx, busy, &format!("a/file-{i:05}.txt"));
+        }
+        put(&tx, small, "work/yogert/index.html");
+        tx.commit().unwrap();
+
+        let everywhere = browse_files_in(&conn, search("yogert", None)).unwrap();
+        let one_flow = browse_files_in(&conn, search("yogert", Some(small))).unwrap();
+
+        let paths = |entries: &[crate::dto::BrowseFileEntry]| {
+            entries
+                .iter()
+                .map(|entry| entry.path.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(paths(&everywhere.entries), ["work/yogert/index.html"]);
+        assert_eq!(paths(&one_flow.entries), ["work/yogert/index.html"]);
+        assert!(!everywhere.truncated);
+    }
+
+    #[test]
+    fn a_search_stops_one_row_past_the_limit_and_reports_truncation() {
+        let mut conn = nodh_index::connection::open_in_memory().unwrap();
+        nodh_index::migrate(&mut conn).unwrap();
+        let src =
+            nodh_index::store::locations::insert(&conn, &location("mac", "/Users/u")).unwrap();
+        let dst =
+            nodh_index::store::locations::insert(&conn, &location("hdd", "/Volumes/HDD")).unwrap();
+        let id = nodh_index::store::flows::insert(&conn, &flow("busy", src, dst)).unwrap();
+        for i in 0..60 {
+            put(&conn, id, &format!("match-{i:02}.txt"));
+        }
+
+        let result = browse_files_in(&conn, search("match", None)).unwrap();
+
+        assert_eq!(result.entries.len(), 50);
+        assert!(result.truncated);
     }
 }

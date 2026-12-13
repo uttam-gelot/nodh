@@ -12,10 +12,12 @@ use std::time::Duration;
 
 /// How long a writer waits for a competing lock before giving up.
 ///
-/// `nodh` funnels all writes through one thread, so contention should only ever come
-/// from a second `nodh` process — which the repo lock is supposed to have refused
-/// already. Five seconds is enough to ride out a WAL checkpoint.
-const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// Several writers share the index: the desktop app opens a connection per command, a
+/// scheduled run is a separate `nodh` process, and a backup holds a write transaction
+/// for up to its batch age plus the destination flush before each commit. On a slow USB
+/// drive that flush alone can take several seconds, so a short timeout turns ordinary
+/// contention into a "database is locked" failure.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Opens the index at `path`, creating it if absent, and applies every PRAGMA.
 ///
