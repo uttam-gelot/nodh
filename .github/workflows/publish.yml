@@ -117,6 +117,23 @@ jobs:
             "$archive"
           tar xzf "$archive" mcp-publisher
           rm -f "$archive" "$archive.sigstore.json"
+      # npm publish returns before the registry serves the new version, and the MCP
+      # Registry rejects a version that npm does not serve yet. Wait up to 10 minutes.
+      - name: Wait for the npm package
+        if: steps.server.outputs.found == 'true' && env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          pkg=$(jq -r '.packages[] | select(.registryType == "npm") | "\(.identifier)@\(.version)"' server.json)
+          for _ in $(seq 60); do
+            if npm view "$pkg" version >/dev/null 2>&1; then
+              echo "$pkg is on npm"
+              exit 0
+            fi
+            echo "$pkg is not on npm yet"
+            sleep 10
+          done
+          echo "::error::$pkg did not appear on npm in 10 minutes"
+          exit 1
       - name: Publish
         if: steps.server.outputs.found == 'true'
         run: |
