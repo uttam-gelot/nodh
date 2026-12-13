@@ -6,6 +6,24 @@ All notable changes to nodh are in this file. The format follows
 
 ## [Unreleased]
 
+## [0.2.1]
+
+### Added
+
+- nodh is in the [MCP Registry](https://registry.modelcontextprotocol.io) as
+  `io.github.uttam-gelot/nodh`. AI tools that read the registry can find it and start
+  it with `npx -y @uge/nodh mcp`, with nothing to install first.
+
+### Changed
+
+- The README shows the desktop app in a sharp video in place of the blurry GIF.
+
+### Security
+
+- The desktop app uses zod 4.6.6, which fixes a way to exhaust memory with an oversized
+  list (GHSA-mrhx-c7xc-m3w5). Its tests use vitest 4.1.11, which fixes two ways to read
+  files through the test runner (GHSA-82fw-gwwq-j7x9, GHSA-5xrq-8626-4rwp).
+
 ## [0.2.0]
 
 ### Added
@@ -60,6 +78,7 @@ First public release. This is an early release, so expect some issues.
 - `install.sh` and `install.ps1` install the command-line tool and check each
   download against `SHA256SUMS`.
 
-[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/uttam-gelot/nodh/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/uttam-gelot/nodh/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/uttam-gelot/nodh/releases/tag/v0.1.0
