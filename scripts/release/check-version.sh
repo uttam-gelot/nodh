@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stops a release when the tag does not match the version in every manifest.
-# The CLI, the app bundle and the app frontend each carry a version, and a
-# release with two different numbers in it cannot be traced back to one commit.
+# The CLI, the app bundle, the app frontend and the MCP Registry entry each carry a
+# version, and a release with two different numbers in it cannot be traced back to
+# one commit.
 #
 # A tag is always vX.Y.Z: a "v" and three numbers, nothing after them. npm, crates.io
 # and Homebrew take the X.Y.Z part as the version.
@@ -33,6 +34,9 @@ for manifest in "$root"/crates/*/Cargo.toml "$root/apps/desktop/src-tauri/Cargo.
 done
 check apps/desktop/src-tauri/tauri.conf.json "$(json "$root/apps/desktop/src-tauri/tauri.conf.json")"
 check apps/desktop/package.json "$(json "$root/apps/desktop/package.json")"
+# server.json names the version twice: the MCP Registry entry, and the npm package in it.
+check server.json "$(json "$root/server.json")"
+check "server.json packages" "$(sed -n 's/^      "version": "\(.*\)",/\1/p' "$root/server.json" | head -n 1)"
 
 if [[ "$fail" -ne 0 ]]; then
   exit 1

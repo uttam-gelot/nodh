@@ -12,6 +12,9 @@
 # version, and npm installs only the one whose "os" and "cpu" match the system.
 # Publish the platform packages first and the launcher last.
 #
+# The launcher's "mcpName" must match "name" in server.json: the MCP Registry reads it
+# from npm to prove that this package belongs to that server.
+#
 # Usage: scripts/release/npm-packages.sh <version> <dist-dir> <out-dir>
 set -euo pipefail
 
@@ -71,6 +74,7 @@ cat >"$launcher/package.json" <<JSON
 {
   "name": "$scope/nodh",
   "version": "$version",
+  "mcpName": "io.github.uttam-gelot/nodh",
   "description": "Backups as plain files, with every copy checked",
   "license": "MIT",
   "homepage": "https://nodh.dev",

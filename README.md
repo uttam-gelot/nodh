@@ -478,6 +478,21 @@ The file is in `~/Library/Application Support/Claude/` on macOS and in
 
 **Cursor:** add the same `mcpServers` entry to `~/.cursor/mcp.json`.
 
+**Without installing nodh:** if you have Node.js 18 or later, `npx` can download and run
+nodh for you. Use `npx` in place of `nodh`:
+
+```bash
+claude mcp add nodh -- npx -y @uge/nodh mcp
+```
+
+```json
+{
+  "mcpServers": {
+    "nodh": { "command": "npx", "args": ["-y", "@uge/nodh", "mcp"] }
+  }
+}
+```
+
 ### Tools
 
 | Tool | What it does |
