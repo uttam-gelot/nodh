@@ -52,6 +52,7 @@ use nodh_index::{Connection, journal};
 use nodh_os::{Current, Platform as _};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub use event::{Event, Observer, Progress, Tally};
 pub use plan::{Action, CacheKey, DiffOpts};
@@ -867,6 +868,11 @@ fn execute(
         // long as `outstanding` says a job of its is still unaccounted for.
         while outstanding > 0 {
             crossbeam_channel::select! {
+                default(wait_timeout(&batch)) => {
+                    if batch.commit_if_stale()? {
+                        journal.flush(observer);
+                    }
+                }
                 recv(ckpt_rx) -> msg => {
                     if let Ok(msg) = msg {
                         drain_checkpoint(&msg, ctx, observer, &mut batch)?;
@@ -970,7 +976,10 @@ fn dispatch(
             }
             Err(crossbeam_channel::TrySendError::Full(returned)) => {
                 pending = returned;
-                wait_for_room_or_message(job_tx, result_rx, ckpt_rx);
+                wait_for_room_or_message(job_tx, result_rx, ckpt_rx, wait_timeout(batch));
+                if batch.commit_if_stale()? {
+                    journal.flush(observer);
+                }
             }
             // Every worker panicked; the scope unwinds once joined below.
             Err(crossbeam_channel::TrySendError::Disconnected(_)) => return Ok(true),
@@ -978,8 +987,22 @@ fn dispatch(
     }
 }
 
-/// Blocks until the job queue has room, a result is waiting, or a worker asked for a
-/// checkpoint reply. It only waits: the caller's loop does the drain and the send.
+/// Longest the run thread waits on the pool when no index transaction is open. The wait
+/// only ends early to commit an open batch, so with none open this just loops.
+const IDLE_WAIT: Duration = Duration::from_secs(60);
+
+/// How long the run thread may block on the pool before it must commit the open batch.
+///
+/// A blocked run thread cannot reach [`Batch::done`], so without this an open
+/// transaction would hold the index's write lock for as long as the slowest copy takes.
+/// Every other writer then fails with "database is locked".
+fn wait_timeout(batch: &Batch<'_>) -> Duration {
+    batch.time_left().unwrap_or(IDLE_WAIT)
+}
+
+/// Blocks until the job queue has room, a result is waiting, a worker asked for a
+/// checkpoint reply, or `timeout` passes. It only waits: the caller's loop does the
+/// drain, the stale-batch commit and the send.
 ///
 /// A disconnected channel counts as ready, so this cannot hang once the workers are
 /// gone. The next `try_send` then reports the disconnect.
@@ -987,12 +1010,14 @@ fn wait_for_room_or_message(
     job_tx: &crossbeam_channel::Sender<pool::PendingCopy>,
     result_rx: &crossbeam_channel::Receiver<pool::JobResult>,
     ckpt_rx: &crossbeam_channel::Receiver<pool::CheckpointMsg>,
+    timeout: Duration,
 ) {
     let mut sel = crossbeam_channel::Select::new();
     sel.send(job_tx);
     sel.recv(result_rx);
     sel.recv(ckpt_rx);
-    sel.ready();
+    // A timeout is not an error here: the caller commits a stale batch and tries again.
+    sel.ready_timeout(timeout).ok();
 }
 
 /// Drains whatever is already waiting in the pool's channels, without blocking.
