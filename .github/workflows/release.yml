@@ -146,9 +146,12 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
-            libayatana-appindicator3-dev patchelf
+            libayatana-appindicator3-dev patchelf squashfs-tools
 
       # tauri:build builds the CLI first and puts it in place as the sidecar.
+      # Keep @tauri-apps/cli at 2.12 or later. Older versions put AppRun.wrapped in
+      # the x86_64 AppImage with mode 0770, so a user who did not mount the image
+      # (firejail, the AppImage catalog test) cannot start the app (tauri#16155).
       - name: App
         working-directory: apps/desktop
         run: |
@@ -163,6 +166,24 @@ jobs:
           bundle=target/release/bundle
           cp "$bundle"/appimage/*.AppImage "dist/Nodh-linux-${{ matrix.arch }}.AppImage"
           cp "$bundle"/deb/*.deb "dist/Nodh-linux-${{ matrix.arch }}.deb"
+
+      # Reads the modes stored in the image. --appimage-extract is no use here: the
+      # extracted files belong to the user who extracts them. Every directory and
+      # program must be readable and runnable by other users, and every file readable.
+      - name: Check the AppImage file modes
+        run: |
+          set -o pipefail
+          image="dist/Nodh-linux-${{ matrix.arch }}.AppImage"
+          chmod +x "$image"
+          offset="$("$image" --appimage-offset)"
+          bad="$(unsquashfs -lln -o "$offset" "$image" | awk '$1 ~ /^[-d]/ &&
+            (substr($1, 8, 1) != "r" ||
+             ((substr($1, 1, 1) == "d" || substr($1, 4, 1) == "x") && substr($1, 10, 1) != "x"))')"
+          if [ -n "$bad" ]; then
+            echo "::error::The AppImage has files that other users cannot read or run"
+            echo "$bad"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
