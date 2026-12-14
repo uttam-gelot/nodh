@@ -6,6 +6,21 @@ All notable changes to nodh are in this file. The format follows
 
 ## [Unreleased]
 
+## [0.2.2]
+
+### Fixed
+
+- Backups no longer fail with "database is locked" while a slow copy or a stalled drive
+  holds them up. A backup used to keep the catalog's write lock for the whole wait, so
+  every other backup, scheduled run or desktop action failed after 5 seconds.
+- Searching across all backups finds every match. With more than 5,000 files in the
+  catalog, the desktop app searched only the first 5,000 and could miss a file that a
+  single backup's search found.
+- The Linux x86_64 AppImage starts when another user mounted it, for example under
+  `firejail --appimage`. Its launcher was stored so that only root could run it.
+- The Linux AppImage no longer bundles `libwayland-client`, which can stop Tauri apps
+  from starting on newer Mesa versions.
+
 ## [0.2.1]
 
 ### Added
@@ -78,7 +93,8 @@ First public release. This is an early release, so expect some issues.
 - `install.sh` and `install.ps1` install the command-line tool and check each
   download against `SHA256SUMS`.
 
-[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/uttam-gelot/nodh/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/uttam-gelot/nodh/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/uttam-gelot/nodh/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/uttam-gelot/nodh/releases/tag/v0.1.0
