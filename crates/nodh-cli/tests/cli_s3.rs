@@ -319,6 +319,30 @@ fn a_bucket_can_be_backed_up_to_a_folder() {
 }
 
 #[test]
+fn a_download_that_is_cut_off_is_asked_for_again() {
+    let fx = downloading("s3half", 1);
+
+    fx.s3.cut_downloads(1);
+    fx.ok(&["backup", "down"]);
+
+    assert_eq!(
+        fs::read(fx.local.join("data/down/dir/0.txt")).unwrap(),
+        b"body"
+    );
+}
+
+#[test]
+fn a_download_that_is_always_cut_off_is_a_failure_and_not_a_short_file() {
+    let fx = downloading("s3halves", 1);
+
+    fx.s3.cut_downloads(usize::MAX);
+    let out = fx.run(&["backup", "down"]);
+
+    assert_ne!(code(&out), 0, "{}", stdout(&out));
+    assert!(!fx.local.join("data/down/dir/0.txt").exists());
+}
+
+#[test]
 fn a_bucket_listing_that_stops_early_marks_nothing_deleted() {
     let fx = downloading("s3cut", 8);
     fx.ok(&["backup", "down"]);

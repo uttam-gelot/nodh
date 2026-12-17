@@ -9,9 +9,10 @@
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 /// The bucket every server holds.
 pub const BUCKET: &str = "backups";
@@ -35,6 +36,8 @@ struct State {
     files_left: Option<usize>,
     /// Answers 403 to everything.
     refuse_all: bool,
+    /// Downloads still to be cut off in the middle.
+    cut_downloads: usize,
 }
 
 /// A running server. Stops when dropped.
@@ -136,6 +139,11 @@ impl FakeS3 {
         self.state().files_left = Some(files);
     }
 
+    /// Closes the connection in the middle of the next `count` downloads.
+    pub fn cut_downloads(&self, count: usize) {
+        self.state().cut_downloads = count;
+    }
+
     /// Refuses every request while `refuse` is true.
     pub fn refuse_all(&self, refuse: bool) {
         let mut state = self.state();
@@ -157,10 +165,15 @@ fn serve(stream: &TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
     let Some(request) = read_request(&mut reader)? else {
         return Ok(());
     };
-    let response = answer(
-        &request,
-        &mut state.lock().expect("a server thread panicked"),
-    );
+    let (response, cut) = {
+        let mut state = state.lock().expect("a server thread panicked");
+        let response = answer(&request, &mut state);
+        let cut = response.status == 206 && state.cut_downloads > 0;
+        if cut {
+            state.cut_downloads -= 1;
+        }
+        (response, cut)
+    };
     let mut out = stream;
     write!(
         out,
@@ -175,9 +188,19 @@ fn serve(stream: &TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
     }
     write!(out, "\r\n")?;
     if request.method != "HEAD" {
-        out.write_all(&response.body)?;
+        let sent = if cut {
+            response.body.len() / 2
+        } else {
+            response.body.len()
+        };
+        out.write_all(&response.body[..sent])?;
     }
-    out.flush()
+    out.flush()?;
+    // Windows can discard what was sent but not yet read when a socket closes at once. Say
+    // that this side is done, then wait for the client to hang up.
+    stream.shutdown(Shutdown::Write)?;
+    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    std::io::copy(&mut reader, &mut std::io::sink()).map(drop)
 }
 
 fn read_request(reader: &mut BufReader<TcpStream>) -> std::io::Result<Option<Request>> {

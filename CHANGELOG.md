@@ -30,6 +30,8 @@ All notable changes to nodh are in this file. The format follows
 - Large files upload to S3. A file over about 80 GB needed more parts than S3 allows.
 - A slow connection no longer makes an S3 upload fail after a fixed time, and nodh sends
   a failed part again.
+- A download from S3 that breaks off is asked for again. nodh used to take the part that
+  arrived for the whole file, so a backup from a bucket could store a file cut short.
 - A failed S3 upload no longer leaves its parts in the bucket, where the provider charges
   for them.
 - A backup that crashed no longer blocks the next backup of the same flow to a bucket for
