@@ -96,7 +96,7 @@ pub fn plan(conn: &Connection, flow_name: &str, cutoff_days: u32) -> Result<Plan
     // No `observer` in scope here to warn on `LockGuard::Unsupported` — `plan` is a
     // read-only scan (see the module doc for why the lock is only held for that), so
     // proceeding unlocked without surfacing it is an acceptable, minimal-scope choice.
-    let _lock = runlock::acquire(&detail.dst, &detail.flow, &host::name())?;
+    let _lock = runlock::acquire(conn, &detail.dst, &detail.flow, &host::name())?;
 
     let now = time::now_secs();
     let cutoff_secs = u64::from(cutoff_days) * 86_400;
@@ -251,7 +251,7 @@ pub fn execute(
 
     // Same per-flow lock a backup, verify, or delete-source run takes, so none of them
     // can race over the same rows or the same destination tree.
-    let lock = runlock::acquire(&detail.dst, &detail.flow, &host::name())?;
+    let lock = runlock::acquire(conn, &detail.dst, &detail.flow, &host::name())?;
     if matches!(lock, runlock::LockGuard::Unsupported) {
         observer.on(&Event::Warn(
             "S3 provider does not support conditional writes needed for locking; proceeding without a per-flow lock",

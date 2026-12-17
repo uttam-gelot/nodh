@@ -27,6 +27,7 @@ pub mod locations;
 pub mod ls;
 pub mod meta_report;
 pub mod notes;
+pub mod presence;
 pub mod prune;
 pub mod reconcile;
 pub mod reindex;

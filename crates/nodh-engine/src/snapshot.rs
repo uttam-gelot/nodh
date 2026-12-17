@@ -5,7 +5,7 @@
 //! and the local catalog — and the order they are written in decides what a crash
 //! between any two of them means.
 
-use crate::{flows, host};
+use crate::{backend, flows, host};
 use nodh_core::Result;
 use nodh_index::store::locations;
 use nodh_index::{Connection, location_file, snapshot};
@@ -84,7 +84,7 @@ pub fn write(conn: &Connection, detail: &flows::FlowDetail) -> Result<u64> {
 pub fn is_worthwhile(summary: &crate::backup::Summary, detail: &flows::FlowDetail) -> bool {
     // Nowhere to put it. The attempt would fail and be warned about, which tells the
     // operator nothing they were not already told when the drive went away.
-    if summary.destination_gone {
+    if summary.destination_gone || !backend::keeps_index_files(&detail.dst) {
         return false;
     }
 

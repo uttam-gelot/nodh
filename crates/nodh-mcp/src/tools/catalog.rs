@@ -29,7 +29,7 @@ pub struct FlowInfo {
     pub source_path: String,
     /// Name of the destination location.
     pub destination: String,
-    /// Path of the destination location.
+    /// Path of the destination location, or the label its bucket was registered under.
     pub destination_path: String,
     /// Folder inside the destination that holds this flow's copy.
     pub destination_prefix: String,
@@ -68,7 +68,7 @@ pub struct LocationInfo {
     pub name: String,
     /// `local` for a mounted folder, `s3` for a bucket.
     pub kind: String,
-    /// Folder path, or key prefix inside the bucket.
+    /// Folder path, or the label a bucket was registered under.
     pub path: String,
     /// When nodh last measured what the filesystem can store. Null if never.
     pub probed_at: Option<String>,

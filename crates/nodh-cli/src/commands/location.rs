@@ -7,8 +7,8 @@ use crate::cli::{
 use crate::config::Config;
 use crate::logger;
 use crate::output::{self, format_for};
-use nodh_core::{NodhError, Result, S3Config};
-use nodh_engine::locations;
+use nodh_core::{Location, NodhError, Result, S3Config};
+use nodh_engine::{backend, locations};
 use nodh_index::LocationRow;
 use std::io::Write;
 
@@ -100,6 +100,7 @@ fn add(args: &LocationAddArgs, config: &Config, dry_run: bool) -> Result<()> {
         .ok();
         writeln!(out).ok();
         output::write_caps(&mut out, &preview.location.caps);
+        warn_if_read_only(&mut out, &preview.location);
         writeln!(
             out,
             "\nNothing was written. Re-run without --dry-run to apply."
@@ -128,6 +129,7 @@ fn add(args: &LocationAddArgs, config: &Config, dry_run: bool) -> Result<()> {
     .ok();
     writeln!(out).ok();
     output::write_caps(&mut out, &row.location.caps);
+    warn_if_read_only(&mut out, &row.location);
     writeln!(
         out,
         "\nNext: nodh flow add --from {} --to <location>",
@@ -198,7 +200,21 @@ fn probe(args: &LocationRefArgs, config: &Config, dry_run: bool) -> Result<()> {
     writeln!(out, "Re-probed \"{}\".", row.location.name).ok();
     writeln!(out).ok();
     output::write_caps(&mut out, &row.location.caps);
+    warn_if_read_only(&mut out, &row.location);
     Ok(())
+}
+
+/// Says so when a bucket can be listed but not written to. A warning and not a refusal, because
+/// a read-only bucket is still a good source.
+fn warn_if_read_only(out: &mut impl Write, location: &Location) {
+    if let Err(e) = backend::check_writable(location) {
+        writeln!(
+            out,
+            "\nThis location can be read but not written to, so it can only be a source: {}",
+            e.user_message()
+        )
+        .ok();
+    }
 }
 
 /// Changes a location's name.

@@ -40,7 +40,7 @@
 //! between the two per [`nodh_core::LocationKind`].
 
 use nodh_core::{Flow, Location, LocationKind, NodhError, Result};
-use nodh_index::location_file;
+use nodh_index::{Connection, location_file};
 use nodh_os::{Current, Platform as _};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -62,7 +62,13 @@ pub enum LockGuard {
     /// A local `flock`, released on drop.
     Local(RunLock),
     /// An S3 conditional-PUT claim, released (best-effort) on drop.
-    S3(nodh_fs_s3::S3Lock),
+    S3 {
+        /// The claim in the bucket.
+        claim: nodh_fs_s3::S3Lock,
+        /// The kernel lock on this computer, held for as long as the claim. Declared after
+        /// it so that the claim is deleted first.
+        on_host: Option<RunLock>,
+    },
     /// The S3 provider does not support the conditional-write semantics locking
     /// depends on (`nodh_fs_s3::LockOutcome::Unsupported`). Not an error — the run
     /// proceeds without a per-flow lock; callers with an [`nodh_core::Result`]-shaped
@@ -78,7 +84,7 @@ impl std::fmt::Debug for LockGuard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Local(_) => write!(f, "LockGuard::Local"),
-            Self::S3(_) => write!(f, "LockGuard::S3"),
+            Self::S3 { .. } => write!(f, "LockGuard::S3"),
             Self::Unsupported => write!(f, "LockGuard::Unsupported"),
         }
     }
@@ -86,19 +92,50 @@ impl std::fmt::Debug for LockGuard {
 
 /// Takes the run lock for `flow` on `dst`, dispatching on [`Location::kind`].
 ///
+/// A claim in a bucket outlives a run that dies or loses its connection. `conn` gives the
+/// folder of the catalog, where a kernel lock shows whether another run on this computer is
+/// alive, so that a claim left behind here does not block the next run until it expires.
+///
 /// # Errors
 ///
 /// Returns [`NodhError::FlowBusy`] if another process is running this flow, or
 /// [`NodhError::Destination`] if the lock cannot be taken — an unplugged drive or a
 /// filesystem with no locking (local), or a real S3 error (remote). For S3, also
 /// returns [`NodhError::Validation`] if `dst.s3` is `None`.
-pub fn acquire(dst: &Location, flow: &Flow, host: &str) -> Result<LockGuard> {
+pub fn acquire(conn: &Connection, dst: &Location, flow: &Flow, host: &str) -> Result<LockGuard> {
     match dst.kind {
         LocationKind::Local => acquire_local(&dst.path, flow, host).map(LockGuard::Local),
-        LocationKind::S3 => match nodh_fs_s3::lock::acquire(dst, flow, host)? {
-            nodh_fs_s3::LockOutcome::Acquired(lock) => Ok(LockGuard::S3(lock)),
-            nodh_fs_s3::LockOutcome::Unsupported => Ok(LockGuard::Unsupported),
-        },
+        LocationKind::S3 => {
+            let on_host = acquire_on_host(conn, flow, host)?;
+            let claimant = nodh_fs_s3::lock::Claimant {
+                host,
+                alone_on_host: on_host.is_some() && host != crate::host::UNKNOWN,
+            };
+            match nodh_fs_s3::lock::acquire(dst, flow, claimant)? {
+                nodh_fs_s3::LockOutcome::Acquired(claim) => Ok(LockGuard::S3 { claim, on_host }),
+                nodh_fs_s3::LockOutcome::Unsupported => Ok(LockGuard::Unsupported),
+            }
+        }
+    }
+}
+
+/// Takes the kernel lock that says a run of `flow` is alive on this computer.
+///
+/// `None` when the catalog has no folder (an in-memory one) or its filesystem has no
+/// locking. The claim in the bucket still keeps two runs apart then; only the early
+/// takeover of an abandoned claim is lost.
+fn acquire_on_host(conn: &Connection, flow: &Flow, host: &str) -> Result<Option<RunLock>> {
+    let Some(dir) = conn
+        .path()
+        .filter(|path| !path.is_empty())
+        .and_then(|path| Path::new(path).parent())
+    else {
+        return Ok(None);
+    };
+    match lock_in(&dir.join("locks"), flow, host) {
+        Ok(lock) => Ok(Some(lock)),
+        Err(e @ NodhError::FlowBusy { .. }) => Err(e),
+        Err(_) => Ok(None),
     }
 }
 
@@ -110,8 +147,12 @@ pub fn acquire(dst: &Location, flow: &Flow, host: &str) -> Result<LockGuard> {
 /// [`NodhError::Destination`] if the lock file cannot be created — an unplugged drive, or
 /// a filesystem with no locking.
 fn acquire_local(dst_root: &Path, flow: &Flow, host: &str) -> Result<RunLock> {
-    let dir = location_file::locks_path(dst_root);
-    std::fs::create_dir_all(&dir).map_err(|e| NodhError::destination_io(&dir, e))?;
+    lock_in(&location_file::locks_path(dst_root), flow, host)
+}
+
+/// Takes the kernel lock for `flow` on a file in `dir`, which is created if absent.
+fn lock_in(dir: &Path, flow: &Flow, host: &str) -> Result<RunLock> {
+    std::fs::create_dir_all(dir).map_err(|e| NodhError::destination_io(dir, e))?;
 
     // Named by UUID rather than by the flow's name: a flow can be renamed, and a rename
     // that silently moved the lock would let a run started before it and one started
@@ -310,7 +351,8 @@ mod tests {
             created_at: "2026-08-08T00:00:00Z".to_owned(),
         };
 
-        let err = acquire(&dst, &flow("nightly", "uuid-nightly"), "laptop").unwrap_err();
+        let conn = Connection::open_in_memory().unwrap();
+        let err = acquire(&conn, &dst, &flow("nightly", "uuid-nightly"), "laptop").unwrap_err();
         assert_eq!(err.exit_code(), 2, "{err}");
     }
 }

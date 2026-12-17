@@ -14,6 +14,11 @@
 //! [`LOCK_TTL_SECS`], via an atomic compare-and-swap so two processes racing to reclaim
 //! the same stale lock can't both win.
 //!
+//! A claim left by this computer need not wait that long. The engine holds a kernel lock on
+//! this computer for as long as a run holds its claim, so a caller that has the kernel lock
+//! knows that no other run here is alive, and passes [`Claimant::alone_on_host`] to take
+//! over a claim that carries its own host name.
+//!
 //! Each claim carries a token that no other claim has. A reply can be lost after the
 //! provider has stored the claim, and the retry then finds the key taken; the token is what
 //! tells a claim this process made from one that belongs to someone else.
@@ -67,6 +72,25 @@ pub(crate) fn unique_token() -> String {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )
+}
+
+/// Who asks for a lock.
+#[derive(Debug, Clone, Copy)]
+pub struct Claimant<'a> {
+    /// The name of this computer, recorded in the claim.
+    pub host: &'a str,
+    /// The caller has proof, such as a kernel lock, that no other run of this flow is alive
+    /// on this computer. A claim with the same host name was then left by a run that died or
+    /// lost its connection before it could delete the claim.
+    pub alone_on_host: bool,
+}
+
+impl Claimant<'_> {
+    /// Whether `bytes` is a claim that a dead run on this computer left behind.
+    fn left_behind(&self, bytes: &[u8]) -> bool {
+        self.alone_on_host
+            && serde_json::from_slice::<LockClaim>(bytes).is_ok_and(|claim| claim.host == self.host)
+    }
 }
 
 /// The result of attempting to acquire a lock: either a real claim, or a definitive
@@ -159,21 +183,25 @@ fn is_stale(bytes: &[u8]) -> bool {
 /// blindly. Returns [`NodhError::FlowBusy`] if another process holds a claim that isn't
 /// yet stale, or [`NodhError::Destination`] if the attempt fails for a reason other than
 /// contention or provider unsupport (network failure, permission denied, ...).
-pub fn acquire(location: &Location, flow: &Flow, host: &str) -> Result<LockOutcome> {
+pub fn acquire(location: &Location, flow: &Flow, claimant: Claimant<'_>) -> Result<LockOutcome> {
     let config = location.s3.as_ref().ok_or_else(|| NodhError::Validation {
         message: format!("location {:?} has kind S3 but no s3 config", location.name),
     })?;
     let store: Arc<Bucket> = Arc::from(client::bucket(config)?);
-    acquire_with(store, flow, host)
+    acquire_with(store, flow, claimant)
 }
 
-fn acquire_with(store: Arc<dyn ObjectStore>, flow: &Flow, host: &str) -> Result<LockOutcome> {
+fn acquire_with(
+    store: Arc<dyn ObjectStore>,
+    flow: &Flow,
+    claimant: Claimant<'_>,
+) -> Result<LockOutcome> {
     let attempt = Attempt {
         store,
         key: lock_key(flow),
         token: unique_token(),
         flow,
-        host,
+        claimant,
     };
     attempt.claim()
 }
@@ -184,12 +212,12 @@ struct Attempt<'a> {
     key: String,
     token: String,
     flow: &'a Flow,
-    host: &'a str,
+    claimant: Claimant<'a>,
 }
 
 impl Attempt<'_> {
     fn claim(self) -> Result<LockOutcome> {
-        let body = claim_bytes(self.host, &self.token);
+        let body = claim_bytes(self.claimant.host, &self.token);
         match self.store.put_if_absent(&self.key, &body) {
             Ok(_) => return Ok(self.acquired()),
             Err(e) if is_contested(&e) => {}
@@ -213,7 +241,10 @@ impl Attempt<'_> {
             return Ok(self.acquired());
         }
         // Without an ETag there is nothing to compare-and-swap against.
-        let (true, Some(etag)) = (is_stale(&existing), etag) else {
+        let (true, Some(etag)) = (
+            is_stale(&existing) || self.claimant.left_behind(&existing),
+            etag,
+        ) else {
             return busy(self.flow);
         };
 
@@ -269,6 +300,11 @@ mod tests {
     use std::collections::HashMap;
     use std::path::PathBuf;
     use std::sync::Mutex;
+
+    const HOST_A: Claimant<'static> = Claimant {
+        host: "host-a",
+        alone_on_host: false,
+    };
 
     #[derive(Default)]
     struct FakeState {
@@ -403,8 +439,7 @@ mod tests {
     fn a_clean_acquire_claims_the_lock() {
         let store = FakeStore::new();
         let f = flow();
-        let outcome =
-            acquire_with(Arc::clone(&store) as Arc<dyn ObjectStore>, &f, "host-a").unwrap();
+        let outcome = acquire_with(Arc::clone(&store) as Arc<dyn ObjectStore>, &f, HOST_A).unwrap();
         assert!(matches!(outcome, LockOutcome::Acquired(_)));
         assert!(store.exists(&lock_key(&f)));
     }
@@ -416,11 +451,28 @@ mod tests {
         let key = lock_key(&f);
         store.seed(&key, claim_bytes("other-host", "other"));
 
-        let Err(err) = acquire_with(store as Arc<dyn ObjectStore>, &f, "host-a") else {
+        let Err(err) = acquire_with(store as Arc<dyn ObjectStore>, &f, HOST_A) else {
             panic!("expected FlowBusy");
         };
         assert_eq!(err.exit_code(), 2);
         assert!(err.to_string().contains("nightly"), "{err}");
+    }
+
+    #[test]
+    fn a_fresh_claim_is_taken_over_only_by_the_only_run_on_the_same_host() {
+        let claim_by = |host: &str, alone_on_host: bool| {
+            let store = FakeStore::new();
+            store.seed(&lock_key(&flow()), claim_bytes("host-a", "dead run"));
+            let claimant = Claimant {
+                host,
+                alone_on_host,
+            };
+            acquire_with(store as Arc<dyn ObjectStore>, &flow(), claimant).is_ok()
+        };
+
+        assert!(claim_by("host-a", true));
+        assert!(!claim_by("host-a", false), "the other run may be alive");
+        assert!(!claim_by("host-b", true), "another computer's run");
     }
 
     #[test]
@@ -430,8 +482,7 @@ mod tests {
         let key = lock_key(&f);
         store.seed(&key, stale_claim_bytes());
 
-        let outcome =
-            acquire_with(Arc::clone(&store) as Arc<dyn ObjectStore>, &f, "host-a").unwrap();
+        let outcome = acquire_with(Arc::clone(&store) as Arc<dyn ObjectStore>, &f, HOST_A).unwrap();
         assert!(matches!(outcome, LockOutcome::Acquired(_)));
     }
 
@@ -456,7 +507,7 @@ mod tests {
         for status in [400, 405, 501] {
             let store = FakeStore::new();
             store.force_next_error(S3Error::HttpFailWithBody(status, "no".into()));
-            let outcome = acquire_with(store as Arc<dyn ObjectStore>, &flow(), "host-a").unwrap();
+            let outcome = acquire_with(store as Arc<dyn ObjectStore>, &flow(), HOST_A).unwrap();
             assert!(matches!(outcome, LockOutcome::Unsupported), "{status}");
         }
     }
@@ -466,8 +517,7 @@ mod tests {
         let store = FakeStore::new();
         store.0.lock().unwrap().lose_next_reply = true;
         let f = flow();
-        let outcome =
-            acquire_with(Arc::clone(&store) as Arc<dyn ObjectStore>, &f, "host-a").unwrap();
+        let outcome = acquire_with(Arc::clone(&store) as Arc<dyn ObjectStore>, &f, HOST_A).unwrap();
         assert!(matches!(outcome, LockOutcome::Acquired(_)));
         drop(outcome);
         assert!(!store.exists(&lock_key(&f)));
@@ -477,7 +527,7 @@ mod tests {
     fn an_unrelated_failure_is_a_destination_error_not_a_silent_fallback() {
         let store = FakeStore::new();
         store.force_next_error(S3Error::HttpFailWithBody(500, "server error".into()));
-        let Err(err) = acquire_with(store as Arc<dyn ObjectStore>, &flow(), "host-a") else {
+        let Err(err) = acquire_with(store as Arc<dyn ObjectStore>, &flow(), HOST_A) else {
             panic!("expected a Destination error");
         };
         assert_eq!(err.exit_code(), 4);
@@ -488,8 +538,7 @@ mod tests {
         let store = FakeStore::new();
         let f = flow();
         let key = lock_key(&f);
-        let outcome =
-            acquire_with(Arc::clone(&store) as Arc<dyn ObjectStore>, &f, "host-a").unwrap();
+        let outcome = acquire_with(Arc::clone(&store) as Arc<dyn ObjectStore>, &f, HOST_A).unwrap();
         drop(outcome);
         assert!(!store.exists(&key), "the lock should be released on drop");
     }

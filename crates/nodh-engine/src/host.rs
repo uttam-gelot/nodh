@@ -2,6 +2,10 @@
 
 use nodh_os::{Current, Platform as _};
 
+/// What [`name`] returns when the computer has no name. Two computers can share it, so it
+/// identifies neither.
+pub const UNKNOWN: &str = "unknown";
+
 /// The hostname, or `"unknown"` if it cannot be determined.
 ///
 /// Falls back rather than failing. Knowing which machine last wrote to a drive is
@@ -19,7 +23,7 @@ pub fn name() -> String {
         .map(|h| h.trim().to_owned())
         .filter(|h| !h.is_empty())
         .or_else(Current::hostname)
-        .unwrap_or_else(|| "unknown".to_owned())
+        .unwrap_or_else(|| UNKNOWN.to_owned())
 }
 
 #[cfg(test)]

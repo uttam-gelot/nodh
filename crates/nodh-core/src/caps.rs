@@ -80,6 +80,16 @@ impl Default for LocationCaps {
 }
 
 impl LocationCaps {
+    /// Whether this location can hold any of a file's metadata on the file itself. `false`
+    /// for an object store, where applying it would be a request that changes nothing.
+    #[must_use]
+    pub const fn stores_metadata(&self) -> bool {
+        self.xattrs
+            || self.posix_mode
+            || self.ownership
+            || self.mtime_granularity_ns != NO_TIMESTAMPS
+    }
+
     /// `rel_path` as this filesystem stores it. See [`LocationCaps::needs_name_mapping`].
     #[must_use]
     pub fn to_disk<'a>(

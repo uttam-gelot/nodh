@@ -322,7 +322,8 @@ fn open(job: &Job<'_>) -> Result<Box<dyn StagedWrite>> {
     {
         return Ok(staged);
     }
-    job.sink.begin(&job.entry.rel_path)
+    job.sink
+        .begin_sized(&job.entry.rel_path, job.entry.meta.size)
 }
 
 /// The read/hash/write loop, split out so the caller can decide what to do on failure.
@@ -385,7 +386,7 @@ fn stream(
         std::io::Write::write_all(staged, &chunk[write_from..])
             .map_err(|e| NodhError::destination_io(Path::new(staged.staged_name()), e))?;
 
-        if staged.bytes_written() - *durable >= job.checkpoint_bytes {
+        if job.sink.can_resume() && staged.bytes_written() - *durable >= job.checkpoint_bytes {
             take(staged, durable, checkpoint)?;
         }
     }

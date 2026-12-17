@@ -1,5 +1,6 @@
 //! Creating, listing and removing flows.
 
+use crate::backend;
 use nodh_core::flow::{
     normalize_prefix, validate_folder_free, validate_pair, validate_prefix_free,
 };
@@ -39,13 +40,45 @@ pub struct FlowDetail {
 }
 
 impl FlowDetail {
-    /// Absolute directory this flow's mirror tree lives in.
+    /// Where this flow's mirror tree lives: a directory under `data/` on a drive, or
+    /// `<bucket>/<prefix>` for a bucket, which has no `data/` level.
     #[must_use]
     pub fn dest_root(&self) -> PathBuf {
+        if self.dst.kind == LocationKind::S3 {
+            return self.dst.path.join(&self.flow.dest_prefix);
+        }
         self.dst
             .path
             .join(location_file::DATA_DIR)
             .join(&self.flow.dest_prefix)
+    }
+
+    /// [`Self::dest_root`] for a person to read. A bucket is shown as `s3://bucket/prefix`,
+    /// the form every S3 tool takes.
+    #[must_use]
+    pub fn dest_label(&self) -> String {
+        self.label(&self.dest_root(), &self.flow.dest_prefix)
+    }
+
+    /// [`Self::dest_label`] for one entry at `rel_path`.
+    #[must_use]
+    pub fn dest_path_label(&self, rel_path: &Path) -> String {
+        self.label(
+            &self.dest_path(rel_path),
+            &self.flow.dest_prefix.join(rel_path),
+        )
+    }
+
+    /// `path` on a drive, or the key in a bucket.
+    fn label(&self, path: &Path, key: &Path) -> String {
+        match &self.dst.s3 {
+            Some(config) => format!(
+                "s3://{}/{}",
+                config.bucket,
+                nodh_core::slash_path::to_slash_lossy(key)
+            ),
+            None => path.display().to_string(),
+        }
     }
 
     /// Absolute path of the catalog entry `rel_path` on the destination, with its names
@@ -73,11 +106,7 @@ impl FlowDetail {
 pub fn add(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     let src = locations::require_by_name(conn, &req.from)?;
     let dst = locations::require_by_name(conn, &req.to)?;
-    validate_pair(
-        &src.location.path,
-        &dst.location.path,
-        src.location.caps.case_sensitive && dst.location.caps.case_sensitive,
-    )?;
+    validate_locations(&src.location, &dst.location)?;
 
     let name = match &req.name {
         Some(name) => name.clone(),
@@ -113,6 +142,34 @@ pub fn add(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
         src: src.location,
         dst: dst.location,
     })
+}
+
+/// Refuses a pair where one location holds the other.
+///
+/// Only like kinds can overlap: a bucket is never inside a folder. Two buckets overlap when
+/// they are the same bucket at the same endpoint, since a name is unique only within one.
+fn validate_locations(src: &Location, dst: &Location) -> Result<()> {
+    if src.kind != dst.kind {
+        return Ok(());
+    }
+    if let (Some(from), Some(to)) = (&src.s3, &dst.s3) {
+        // Compared by config, not by path: an S3 location's path is only a label.
+        if from.endpoint == to.endpoint && from.bucket == to.bucket {
+            return Err(NodhError::Validation {
+                message: format!(
+                    "the source and destination are the same bucket ({}): the backup would copy \
+                     its own output back into itself",
+                    from.bucket
+                ),
+            });
+        }
+        return Ok(());
+    }
+    validate_pair(
+        &src.path,
+        &dst.path,
+        src.caps.case_sensitive && dst.caps.case_sensitive,
+    )
 }
 
 /// The folder under the destination's `data/` that a new flow will own.
@@ -229,11 +286,7 @@ pub(crate) fn with_hint(err: NodhError, hint: &str) -> NodhError {
 pub fn preview(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
     let src = locations::require_by_name(conn, &req.from)?;
     let dst = locations::require_by_name(conn, &req.to)?;
-    validate_pair(
-        &src.location.path,
-        &dst.location.path,
-        src.location.caps.case_sensitive && dst.location.caps.case_sensitive,
-    )?;
+    validate_locations(&src.location, &dst.location)?;
 
     let name = match &req.name {
         Some(name) => name.clone(),
@@ -261,6 +314,8 @@ pub fn preview(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
 
 /// Writes `.nodh/location.json`, `.nodh/tmp/` and `data/<dest_prefix>/`.
 ///
+/// Does nothing for a bucket: an object's folders exist with the object.
+///
 /// Idempotent, and public because `nodh backup` calls it too. A drive that was
 /// reformatted, or replaced, since `nodh flow add` has no `.nodh/` on it any more, and
 /// a run that refused to rebuild it would strand the flow with nothing to say but that
@@ -274,6 +329,9 @@ pub fn preview(conn: &Connection, req: &AddRequest) -> Result<FlowDetail> {
 ///
 /// Returns [`NodhError::Destination`] if the layout cannot be created.
 pub fn prepare_destination(dst: &Location, dest_prefix: &Path) -> Result<()> {
+    if !backend::keeps_index_files(dst) {
+        return Ok(());
+    }
     location_file::create_layout(&dst.path)?;
 
     let tree = location_file::data_path(&dst.path).join(dest_prefix);
@@ -738,5 +796,52 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("overlaps flow 'b'"), "{err}");
+    }
+
+    fn bucket(name: &str, endpoint: &str) -> Location {
+        Location {
+            uuid: String::new(),
+            name: name.to_owned(),
+            kind: LocationKind::S3,
+            path: PathBuf::from("label"),
+            volume_id: None,
+            caps: nodh_core::LocationCaps::default(),
+            s3: Some(nodh_core::S3Config {
+                bucket: name.to_owned(),
+                endpoint: Some(endpoint.to_owned()),
+                region: None,
+                path_style: false,
+                credential_env: "NODH_S3_TEST".to_owned(),
+            }),
+            probed_at: None,
+            created_at: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_bucket_destination_is_named_by_bucket_and_prefix_without_a_data_level() {
+        let (conn, _dir) = seeded("s3label");
+        let mut detail = add(&conn, &req("docs", "hdd", Some("nightly"))).unwrap();
+        assert_eq!(
+            detail.dest_label(),
+            detail.dest_root().display().to_string()
+        );
+
+        detail.dst = bucket("backups", "https://one.example");
+
+        assert_eq!(detail.dest_label(), "s3://backups/nightly");
+        assert_eq!(
+            detail.dest_path_label(&Path::new("a").join("b.txt")),
+            "s3://backups/nightly/a/b.txt"
+        );
+        assert_eq!(detail.dest_root(), PathBuf::from("label").join("nightly"));
+    }
+
+    #[test]
+    fn two_buckets_overlap_only_when_they_are_one_bucket() {
+        let one = bucket("backups", "https://one.example");
+        let other_provider = bucket("backups", "https://two.example");
+        assert!(validate_locations(&one, &other_provider).is_ok());
+        assert!(validate_locations(&one, &one).is_err());
     }
 }

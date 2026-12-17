@@ -95,6 +95,35 @@ pub fn probe(location: &Location) -> Result<LocationCaps> {
     }
 }
 
+/// Confirms that `location` accepts a write now, which a probe of a bucket does not: it only
+/// lists. Separate from [`probe`] because a bucket that refuses writes is still a good source.
+///
+/// Does nothing for a local folder, whose probe already writes to it.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Destination`] if the bucket refuses the write or the delete after it,
+/// or [`NodhError::Validation`] if its configuration or credentials are missing.
+pub fn check_writable(location: &Location) -> Result<()> {
+    match (location.kind, &location.s3) {
+        (LocationKind::S3, Some(config)) => nodh_fs_s3::check_writable(config),
+        _ => Ok(()),
+    }
+}
+
+/// Whether `nodh` keeps its own files at `location`: the manifest, the index snapshot and the
+/// journal that let another computer take a drive over.
+///
+/// A bucket holds only the backed-up files, their metadata sidecars and the run lock. Its
+/// index is in the catalog on this computer alone.
+#[must_use]
+pub fn keeps_index_files(location: &Location) -> bool {
+    match location.kind {
+        LocationKind::Local => true,
+        LocationKind::S3 => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

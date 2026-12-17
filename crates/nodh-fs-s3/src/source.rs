@@ -101,17 +101,23 @@ impl Source for S3Source {
             .store
             .list_page(&key, None)
             .map_err(|e| failure::source(path, &e))?;
-        let obj = page
-            .contents
-            .into_iter()
-            .find(|o| o.key == key)
-            .ok_or_else(|| {
-                NodhError::source_io(
-                    path,
-                    io::Error::new(io::ErrorKind::NotFound, "no such object"),
-                )
-            })?;
-        meta_from_object(&obj, entry::FILE_MODE)
+        if let Some(obj) = page.contents.into_iter().find(|o| o.key == key) {
+            return meta_from_object(&obj, entry::FILE_MODE);
+        }
+        // No object has this exact key. It is still a folder, as the walk reports one, if
+        // something is under it. Asked separately: `a-1`, `a-2`, ... sort before `a/`, so the
+        // page above may stop short of it.
+        let under = self
+            .store
+            .list_page(&format!("{key}/"), None)
+            .map_err(|e| failure::source(path, &e))?;
+        if under.contents.is_empty() {
+            return Err(NodhError::source_io(
+                path,
+                io::Error::new(io::ErrorKind::NotFound, "no such object"),
+            ));
+        }
+        Ok(entry::synthetic_dir(PathBuf::new()).meta)
     }
 }
 

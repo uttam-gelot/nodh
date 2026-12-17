@@ -183,7 +183,7 @@ pub fn run(
 
     // Same per-flow lock a backup/verify/delete-source run takes, so restore cannot
     // read the destination tree while a concurrent run is rewriting it.
-    let lock = runlock::acquire(&detail.dst, &detail.flow, &host::name())?;
+    let lock = runlock::acquire(conn, &detail.dst, &detail.flow, &host::name())?;
     if matches!(lock, runlock::LockGuard::Unsupported) {
         observer.on(&Event::Warn(
             "S3 provider does not support conditional writes needed for locking; proceeding without a per-flow lock",
