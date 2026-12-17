@@ -107,6 +107,37 @@ fn local_reachability(path: &std::path::Path, location_type: &str) -> &'static s
     }
 }
 
+/// Whether nodh can try to use a bucket: its keys are found. It does not ask the provider,
+/// because a screen with many Flows would then wait for the network on every refresh; a
+/// backup checks the bucket itself and reports what the provider answers.
+fn s3_reachability(config: Option<&nodh_core::S3Config>) -> &'static str {
+    let keys = config.map(|s3| nodh_fs_s3::credentials::resolve_from_env(&s3.credential_env));
+    if matches!(keys, Some(Ok(_))) {
+        "reachable"
+    } else {
+        "needs_access"
+    }
+}
+
+fn location_reachability(location: &nodh_core::Location) -> &'static str {
+    match location.kind {
+        nodh_core::LocationKind::S3 => s3_reachability(location.s3.as_ref()),
+        nodh_core::LocationKind::Local => {
+            local_reachability(&location.path, location_type(location))
+        }
+    }
+}
+
+fn location_type(location: &nodh_core::Location) -> &'static str {
+    match location.kind {
+        nodh_core::LocationKind::S3 => "s3",
+        nodh_core::LocationKind::Local if Current::is_volume_path(&location.path) => {
+            "external_drive"
+        }
+        nodh_core::LocationKind::Local => "folder",
+    }
+}
+
 fn summarize_location(
     connection: &nodh_index::Connection,
     row: nodh_index::LocationRow,
@@ -115,17 +146,8 @@ fn summarize_location(
     let in_use = nodh_index::store::flows::first_using(connection, row.id)
         .map_err(|error| AppError::failed("nodh could not read Location usage.", &error))?
         .is_some();
-    let location_type = match location.kind {
-        nodh_core::LocationKind::S3 => "s3",
-        nodh_core::LocationKind::Local if Current::is_volume_path(&location.path) => {
-            "external_drive"
-        }
-        nodh_core::LocationKind::Local => "folder",
-    };
-    let reachability = match location_type {
-        "folder" | "external_drive" => local_reachability(&location.path, location_type),
-        _ => "not_reachable",
-    };
+    let location_type = location_type(&location);
+    let reachability = location_reachability(&location);
     let capability_report = location.caps.report(Current::NATIVE_FS);
     let target = location.s3.as_ref().map_or_else(
         || location.path.display().to_string(),
@@ -591,10 +613,12 @@ fn browse_file_entry(
         || format!("Destination of {flow_name}"),
         |detail| detail.dst.name.clone(),
     );
-    let destination_path = destination.map(|detail| detail.dest_path(&row.rel_path));
-    let destination_reachable = destination_path
-        .as_ref()
-        .is_some_and(|candidate| candidate.exists());
+    let destination_path = destination.map(|detail| detail.dest_path_label(&row.rel_path));
+    // A bucket has no path on this computer to look at or to show.
+    let destination_reachable = destination.is_some_and(|detail| {
+        detail.dst.kind == nodh_core::LocationKind::Local
+            && detail.dest_path(&row.rel_path).exists()
+    });
 
     BrowseFileEntry {
         id: row.id,
@@ -611,7 +635,7 @@ fn browse_file_entry(
         meta_offloaded: row.meta_offloaded,
         error: row.error,
         state_changed_at: row.state_changed_at,
-        destination_path: destination_path.map(|candidate| candidate.display().to_string()),
+        destination_path,
         destination_reachable,
         tags: tags_by_file.get(&row.id).cloned().unwrap_or_default(),
         note: notes_by_file.get(&row.id).cloned(),
@@ -4143,7 +4167,7 @@ pub fn check_changes(
     let connection = catalog_connection()?;
     let flow = flow_detail_by_id(&connection, input.flow_id)?;
     let flow_name = flow.flow.name.clone();
-    let destination_available = flow.dst.path.exists();
+    let destination_available = location_reachability(&flow.dst) == "reachable";
     let mut observer = PreviewObserver::default();
     let cancel = nodh_core::Cancel::new();
     let options =
@@ -4280,7 +4304,9 @@ pub fn probe_location(input: LocationIdRequest) -> Result<LocationSummary, AppEr
         .map_err(map_location_error)?;
     let row = nodh_engine::locations::reprobe(&connection, &row.location.name)
         .map_err(map_location_error)?;
-    if Current::is_volume_path(&row.location.path) {
+    if row.location.kind == nodh_core::LocationKind::Local
+        && Current::is_volume_path(&row.location.path)
+    {
         measure_and_save_space(&connection, row.id, &row.location.path)?;
     }
     summarize_location(&connection, row)
@@ -4987,6 +5013,59 @@ pub fn add_local_location(
     summarize_location(&connection, row)
 }
 
+fn trimmed(value: Option<String>) -> Option<String> {
+    value
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
+/// The request that registers a bucket next to the `existing` Locations.
+fn s3_request(
+    existing: &[nodh_index::LocationRow],
+    config: nodh_core::S3Config,
+    name: Option<String>,
+) -> nodh_engine::locations::AddRequest {
+    nodh_engine::locations::AddRequest {
+        path: s3_label(existing.iter().map(|row| &row.location), &config),
+        name: name.filter(|value| !value.trim().is_empty()),
+        kind: nodh_core::LocationKind::S3,
+        s3: Some(config),
+    }
+}
+
+/// The label a bucket is registered under, which the catalog keeps unique.
+///
+/// The bucket's name, unless another provider's bucket already has it: two providers can
+/// both have a bucket called `backups`. The endpoint's host then goes in front. A bucket
+/// that is registered already keeps its label, so that adding it again is refused.
+fn s3_label<'a>(
+    existing: impl Iterator<Item = &'a nodh_core::Location>,
+    config: &nodh_core::S3Config,
+) -> PathBuf {
+    let plain = PathBuf::from(&config.bucket);
+    let mut taken = false;
+    for location in existing {
+        let same = location
+            .s3
+            .as_ref()
+            .is_some_and(|s3| s3.bucket == config.bucket && s3.endpoint == config.endpoint);
+        if same {
+            return location.path.clone();
+        }
+        taken |= location.path == plain;
+    }
+    if !taken {
+        return plain;
+    }
+    let host = config.endpoint.as_deref().map_or("aws", |endpoint| {
+        endpoint
+            .split_once("://")
+            .map_or(endpoint, |(_, rest)| rest)
+            .trim_end_matches('/')
+    });
+    PathBuf::from(host).join(plain)
+}
+
 /// Probes an S3-compatible Location before it can be saved.
 #[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
@@ -5001,22 +5080,26 @@ pub fn preview_s3_location(
 ) -> Result<crate::dto::LocalLocationPreview, AppError> {
     let config = nodh_core::S3Config {
         bucket: bucket.trim().to_owned(),
-        endpoint: endpoint.filter(|value| !value.trim().is_empty()),
-        region: region.filter(|value| !value.trim().is_empty()),
+        endpoint: trimmed(endpoint),
+        region: trimmed(region),
         path_style,
         credential_env: credential_env.trim().to_owned(),
     };
-    let request = nodh_engine::locations::AddRequest {
-        path: PathBuf::from(&config.bucket),
-        name: name.filter(|value| !value.trim().is_empty()),
-        kind: nodh_core::LocationKind::S3,
-        s3: Some(config),
-    };
+    let request = s3_request(&[], config, name);
     let row = nodh_engine::locations::preview(&request).map_err(map_location_error)?;
+    let mut summary = capability_summary(&row.location.caps);
+    // Not an error: a bucket that only lists and reads is still a good source.
+    if let Err(error) = nodh_engine::backend::check_writable(&row.location) {
+        crate::logger::warn(&format!("the bucket refused a test write: {error}"));
+        summary = format!(
+            "nodh can read this bucket but not write to it, so it can only be a source. {}",
+            error.user_message()
+        );
+    }
     Ok(crate::dto::LocalLocationPreview {
         path: row.location.path.display().to_string(),
         name: row.location.name,
-        capability_summary: capability_summary(&row.location.caps),
+        capability_summary: summary,
         capability_report: row.location.caps.report(Current::NATIVE_FS),
         probed_at: row.location.probed_at,
     })
@@ -5037,17 +5120,13 @@ pub fn add_s3_location(
     let connection = catalog_connection()?;
     let config = nodh_core::S3Config {
         bucket: bucket.trim().to_owned(),
-        endpoint: endpoint.filter(|value| !value.trim().is_empty()),
-        region: region.filter(|value| !value.trim().is_empty()),
+        endpoint: trimmed(endpoint),
+        region: trimmed(region),
         path_style,
         credential_env: credential_env.trim().to_owned(),
     };
-    let request = nodh_engine::locations::AddRequest {
-        path: PathBuf::from(&config.bucket),
-        name: name.filter(|value| !value.trim().is_empty()),
-        kind: nodh_core::LocationKind::S3,
-        s3: Some(config),
-    };
+    let existing = nodh_engine::locations::list(&connection).map_err(map_location_error)?;
+    let request = s3_request(&existing, config, name);
     let row = nodh_engine::locations::add(&connection, &request).map_err(map_location_error)?;
     summarize_location(&connection, row)
 }
@@ -5058,6 +5137,65 @@ fn percent_of(done: u64, total: u64) -> u8 {
     done.saturating_mul(100)
         .checked_div(total)
         .map_or(100, |p| p.min(100).try_into().unwrap_or(100))
+}
+
+#[cfg(test)]
+mod s3_location_tests {
+    use super::{s3_label, s3_reachability};
+    use nodh_core::{Location, LocationKind, S3Config};
+    use std::path::PathBuf;
+
+    fn config(endpoint: Option<&str>) -> S3Config {
+        S3Config {
+            bucket: "backups".to_owned(),
+            endpoint: endpoint.map(str::to_owned),
+            region: None,
+            path_style: false,
+            credential_env: "NODH_S3_NEVER_SET".to_owned(),
+        }
+    }
+
+    fn registered(path: &str, endpoint: Option<&str>) -> Location {
+        Location {
+            uuid: String::new(),
+            name: path.to_owned(),
+            kind: LocationKind::S3,
+            path: PathBuf::from(path),
+            volume_id: None,
+            caps: nodh_core::LocationCaps::default(),
+            s3: Some(config(endpoint)),
+            probed_at: None,
+            created_at: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_bucket_is_labelled_with_its_name() {
+        assert_eq!(s3_label([].iter(), &config(None)), PathBuf::from("backups"));
+    }
+
+    #[test]
+    fn a_second_provider_can_have_a_bucket_of_the_same_name() {
+        let existing = [registered("backups", Some("https://one.example"))];
+        assert_eq!(
+            s3_label(existing.iter(), &config(Some("https://two.example/"))),
+            PathBuf::from("two.example").join("backups")
+        );
+    }
+
+    #[test]
+    fn the_same_bucket_gets_the_label_it_has_so_that_it_is_refused() {
+        let existing = [registered("cloud", Some("https://one.example"))];
+        assert_eq!(
+            s3_label(existing.iter(), &config(Some("https://one.example"))),
+            PathBuf::from("cloud")
+        );
+    }
+
+    #[test]
+    fn a_bucket_without_keys_needs_access() {
+        assert_eq!(s3_reachability(Some(&config(None))), "needs_access");
+    }
 }
 
 #[cfg(test)]

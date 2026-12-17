@@ -10,6 +10,7 @@
 //! `cli_location.rs`, and vice versa.
 #![allow(dead_code)]
 
+pub mod fake_s3;
 pub mod mcp;
 
 use std::io::Write as _;
@@ -88,6 +89,19 @@ impl Harness {
             .env_remove("NODH_LOG_LEVEL")
             .env_remove("NODH_FLOW")
             .env("NODH_INDEX_DIR", self.index.path())
+            .args(args)
+            .output()
+            .expect("failed to run the nodh binary")
+    }
+
+    /// Runs the real `nodh` binary with extra environment variables, such as the credentials
+    /// of an S3 location.
+    pub fn run_with_env(&self, env: &[(&str, &str)], args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_nodh"))
+            .env_remove("NODH_LOG_LEVEL")
+            .env_remove("NODH_FLOW")
+            .env("NODH_INDEX_DIR", self.index.path())
+            .envs(env.iter().copied())
             .args(args)
             .output()
             .expect("failed to run the nodh binary")
@@ -197,6 +211,11 @@ impl Harness {
                 [then],
             )
             .unwrap();
+    }
+
+    /// The folder that holds this harness's catalog.
+    pub fn index_dir(&self) -> &Path {
+        self.index.path()
     }
 
     /// Opens this harness's catalog directly, for fixtures no command can build.

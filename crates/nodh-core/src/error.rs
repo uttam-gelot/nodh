@@ -3,7 +3,7 @@
 //! Every fallible function in every `nodh-*` crate returns [`Result<T>`]. There is no
 //! `anyhow` in a public signature and no `Box<dyn Error>` leaking out of a module.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Boxed cause for foreign errors raised by crates `nodh-core` cannot depend on.
 ///
@@ -206,6 +206,23 @@ pub enum NodhError {
         bytes_copied: u64,
     },
 
+    /// A remote destination stopped answering while the run was writing to it.
+    ///
+    /// [`NodhError::DestinationGone`] for a bucket. Separate because the next step differs: a
+    /// drive is plugged back in, a connection is checked.
+    #[error(
+        "{path} stopped answering after {files_copied} files ({bytes_copied} bytes): the \
+         destination cannot be reached"
+    )]
+    DestinationUnreachable {
+        /// The destination that stopped answering.
+        path: PathBuf,
+        /// Files published before it did.
+        files_copied: u64,
+        /// Bytes published before it did.
+        bytes_copied: u64,
+    },
+
     /// The operator stopped the run before it finished.
     ///
     /// Not a failure: everything counted here was copied and published. It is an error
@@ -276,6 +293,26 @@ fn source_read_message(path: &std::path::Path, source: &std::io::Error) -> Strin
             path.display()
         ),
         _ => format!("Couldn't read {}: {source}.", path.display()),
+    }
+}
+
+/// [`NodhError::Destination`] in a person's words, by what the filesystem answered.
+fn destination_message(path: &Path, source: &std::io::Error) -> String {
+    match source.kind() {
+        std::io::ErrorKind::NotFound => format!(
+            "Couldn't write to {}: the drive may have been unplugged.",
+            path.display()
+        ),
+        std::io::ErrorKind::PermissionDenied => {
+            format!("No permission to write to {}.", path.display())
+        }
+        std::io::ErrorKind::StorageFull => {
+            format!(
+                "The destination drive is full: couldn't write {}.",
+                path.display()
+            )
+        }
+        _ => format!("Couldn't write to {}: {source}.", path.display()),
     }
 }
 
@@ -370,22 +407,7 @@ impl NodhError {
         match self {
             Self::Source { path, source } => source_read_message(path, source),
             Self::DeleteSource { path, source } => source_delete_message(path, source),
-            Self::Destination { path, source } => match source.kind() {
-                std::io::ErrorKind::NotFound => format!(
-                    "Couldn't write to {}: the drive may have been unplugged.",
-                    path.display()
-                ),
-                std::io::ErrorKind::PermissionDenied => {
-                    format!("No permission to write to {}.", path.display())
-                }
-                std::io::ErrorKind::StorageFull => {
-                    format!(
-                        "The destination drive is full: couldn't write {}.",
-                        path.display()
-                    )
-                }
-                _ => format!("Couldn't write to {}: {source}.", path.display()),
-            },
+            Self::Destination { path, source } => destination_message(path, source),
             Self::Catalog { .. } => {
                 "The backup index couldn't be read or updated. If this keeps happening, \
                  run `nodh reindex` to rebuild it from the destination drive."
@@ -443,6 +465,16 @@ impl NodhError {
                  command again.",
                 path.display()
             ),
+            Self::DestinationUnreachable {
+                path,
+                files_copied,
+                bytes_copied,
+            } => format!(
+                "{} stopped answering after {files_copied} files ({bytes_copied} bytes). \
+                 Every file that finished is kept. Check the network connection, then run \
+                 the same command again.",
+                path.display()
+            ),
             Self::Interrupted {
                 files_copied,
                 bytes_copied,
@@ -478,7 +510,9 @@ impl NodhError {
             // An unplugged drive is a destination problem, not an interruption: exit 8
             // means the operator asked to stop, and a script that retries on a destination
             // failure should retry on this one too.
-            Self::Destination { .. } | Self::DestinationGone { .. } => 4,
+            Self::Destination { .. }
+            | Self::DestinationGone { .. }
+            | Self::DestinationUnreachable { .. } => 4,
             Self::Catalog { .. } | Self::NotFound { .. } => 5,
             Self::PartialRun { .. } | Self::AutoRunPartial { .. } => 6,
             Self::NotImplemented { .. } => 7,

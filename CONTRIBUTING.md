@@ -36,6 +36,22 @@ If it blocks the push, fix the failure and push again.
 - A change to copy, verify, restore or delete needs a test that shows the source and
   the destination stay correct.
 
+## Test with an S3 server
+
+`cargo test` covers S3 with a small server written for nodh, which needs nothing
+installed. CI also runs nodh against
+[AWS Emulator](https://docs.aws.amazon.com/emulator/), which checks signatures and
+conditional writes. To do the same run, you need Docker, the AWS CLI and Python 3, and no
+AWS account:
+
+```bash
+cargo build -p nodh
+scripts/ci/s3-emulator.sh target/debug/nodh
+```
+
+The first run downloads about 220 MB. To use another S3 server, give its address and keys
+to `scripts/ci/s3-smoke.sh`.
+
 ## Test with an exFAT drive
 
 exFAT keeps almost no metadata, so it finds bugs. A disk image is enough:

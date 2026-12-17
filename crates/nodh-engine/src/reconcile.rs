@@ -27,7 +27,7 @@
 //! A drive that is *ahead* holds work this machine has no record of, and the only way to
 //! keep it is to take it.
 
-use crate::flows;
+use crate::{backend, flows};
 use nodh_core::{NodhError, Result};
 use nodh_index::store::locations;
 use nodh_index::{Connection, journal, location_file, snapshot};
@@ -76,6 +76,11 @@ pub enum Decision {
 /// its `location.json` or its journal is unreadable, or [`NodhError::Catalog`] if the
 /// catalog cannot be written.
 pub fn run(conn: &Connection, detail: &flows::FlowDetail) -> Result<Decision> {
+    // A bucket carries no snapshot to compare with. Its path is a bucket name, and must not
+    // be looked up as a folder on this computer.
+    if !backend::keeps_index_files(&detail.dst) {
+        return Ok(Decision::Fresh);
+    }
     let dest = &detail.dst.path;
     let snapshot_path = location_file::snapshot_path(dest);
     if !location_file::exists(dest) || !snapshot_path.is_file() {

@@ -41,6 +41,10 @@ pub fn run(args: &BackupArgs, global: &GlobalArgs, config: &Config) -> Result<()
 
     let conn = config.open_db()?;
     let opts = options(&conn, flow, global, global.dry_run)?;
+    if args.delete_source.is_some() {
+        // Before the copy: a refusal after hours of backup is too late to be useful.
+        delete_source::require_supported(&flows::get(&conn, flow)?.src)?;
+    }
 
     let cancel = std::sync::Arc::new(Cancel::new());
     install_stop_handler(&cancel);
@@ -542,7 +546,15 @@ fn report(summary: &Summary) {
     // Said last, so it is the line still on screen. And said explicitly, because the
     // difference between "stopped early" and "finished" is the whole question the user has
     // after pressing Ctrl-C — or after noticing the drive is not spinning.
-    if summary.destination_gone {
+    if summary.destination_gone && summary.destination_remote {
+        writeln!(
+            out,
+            "  {} stopped answering. Every file that finished is kept; check the network \
+             connection and run this again.",
+            summary.destination.display()
+        )
+        .ok();
+    } else if summary.destination_gone {
         writeln!(
             out,
             "  {} disappeared. Everything copied so far is kept, including the file that \

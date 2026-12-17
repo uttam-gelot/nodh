@@ -928,7 +928,7 @@ fn a_second_run_of_the_same_flow_is_refused_while_the_first_holds_the_lock() {
     fx.run().unwrap();
 
     let flow = flows::get(&fx.conn, "nightly").unwrap();
-    let held = nodh_engine::runlock::acquire(&flow.dst, &flow.flow, "laptop").unwrap();
+    let held = nodh_engine::runlock::acquire(&fx.conn, &flow.dst, &flow.flow, "laptop").unwrap();
 
     let err = fx.run().unwrap_err();
     assert_eq!(err.exit_code(), 2, "{err}");
@@ -946,7 +946,7 @@ fn a_dry_run_takes_no_lock_and_writes_nothing_to_the_destination() {
     fx.write("a.txt", b"alpha");
 
     let flow = flows::get(&fx.conn, "nightly").unwrap();
-    let held = nodh_engine::runlock::acquire(&flow.dst, &flow.flow, "laptop").unwrap();
+    let held = nodh_engine::runlock::acquire(&fx.conn, &flow.dst, &flow.flow, "laptop").unwrap();
 
     let summary = fx
         .run_with(&Options {
@@ -2088,7 +2088,7 @@ fn a_run_that_fails_still_says_it_ended() {
     let fx = Fixture::new("endonfail");
     fx.write("a.txt", b"alpha");
     let flow = flows::get(&fx.conn, "nightly").unwrap();
-    let _held = nodh_engine::runlock::acquire(&flow.dst, &flow.flow, "laptop").unwrap();
+    let _held = nodh_engine::runlock::acquire(&fx.conn, &flow.dst, &flow.flow, "laptop").unwrap();
 
     let mut rec = Recorder::default();
     let err = backup::run(

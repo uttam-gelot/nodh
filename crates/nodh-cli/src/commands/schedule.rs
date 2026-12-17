@@ -64,6 +64,25 @@ fn install(args: &ScheduleInstallArgs, config: &Config) -> Result<()> {
          See nodh schedule --help for the values."
     )
     .ok();
+    warn_of_missing_keys(config)
+}
+
+/// Says which buckets the hourly job has no keys for. The job does not get the variables of
+/// this shell, so a backup that works here would fail there every hour.
+fn warn_of_missing_keys(config: &Config) -> Result<()> {
+    let conn = config.open_db()?;
+    for row in nodh_engine::locations::list(&conn)? {
+        let Some(s3) = &row.location.s3 else { continue };
+        if let Err(e) = nodh_fs_s3::credentials::check_file(&s3.credential_env) {
+            logger::warn(&format!(
+                "event=schedule_no_credentials location=\"{}\" detail=\"a scheduled backup \
+                 cannot use this bucket yet: the job does not see the variables of this shell. \
+                 {}\"",
+                row.location.name,
+                e.user_message()
+            ));
+        }
+    }
     Ok(())
 }
 

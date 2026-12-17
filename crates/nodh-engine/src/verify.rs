@@ -159,7 +159,7 @@ pub fn run(
 
     // Same per-flow lock a backup run takes, so the two cannot race over the same rows
     // or the same destination tree.
-    let lock = runlock::acquire(&detail.dst, &detail.flow, &host::name())?;
+    let lock = runlock::acquire(conn, &detail.dst, &detail.flow, &host::name())?;
     if matches!(lock, runlock::LockGuard::Unsupported) {
         observer.on(&Event::Warn(
             "S3 provider does not support conditional writes needed for locking; proceeding without a per-flow lock",
@@ -376,7 +376,16 @@ pub(crate) fn check_destination(
         }
         Err(e) => return Err(e),
     };
-    let (bytes_read, digest) = hash(reader, &row.rel_path, cancel)?;
+    let (bytes_read, digest) = match hash(reader, &row.rel_path, cancel) {
+        Ok(read) => read,
+        // A bucket reports a missing object at the first read, not when it is opened.
+        Err(NodhError::Destination { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            return Ok(DestCheck::Missing);
+        }
+        Err(e) => return Err(e),
+    };
     if Some(digest.as_slice()) == row.content_hash.as_deref() {
         Ok(DestCheck::Matches(bytes_read))
     } else {

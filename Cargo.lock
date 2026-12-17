@@ -2655,6 +2655,7 @@ dependencies = [
  "ctrlc",
  "nodh-core",
  "nodh-engine",
+ "nodh-fs-s3",
  "nodh-index",
  "nodh-mcp",
  "nodh-os",
@@ -2739,6 +2740,7 @@ version = "0.2.2"
 dependencies = [
  "http",
  "nodh-core",
+ "nodh-os",
  "rust-s3",
  "serde",
  "serde_json",

@@ -438,6 +438,24 @@ nightly: 0 files (0 B), 0 directories, 0 links.
 
 `nodh --help` and `nodh <command> --help` show all commands and flags.
 
+### Back up to an S3 bucket
+
+```bash
+export NODH_S3_BACKUPS_ACCESS_KEY_ID=...
+export NODH_S3_BACKUPS_SECRET_ACCESS_KEY=...
+nodh location add backups --kind s3 --bucket my-bucket --region us-east-1 \
+    --endpoint https://s3.example.com --credential-env NODH_S3_BACKUPS
+nodh flow add --from photos --to backups --prefix laptop/photos
+```
+
+This flow writes `s3://my-bucket/laptop/photos/<file>`. `--prefix` sets the folder in the
+bucket. The first argument of `location add` is only a label.
+
+Scheduled backups and the desktop app do not get the variables of your shell. For them,
+write the two `NAME=value` lines in a file named `credentials.env` in the catalog folder
+(`NODH_INDEX_DIR`, see `.env.example`), and run `chmod 600` on it. nodh reads the file only
+when none of the location's variables is set, and never writes keys itself.
+
 ## Use with AI tools
 
 `nodh mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. With it,
@@ -535,7 +553,8 @@ the items below. Expect issues here first, and please
   again, continue, verify and restore.
 - **One exFAT drive on three systems.** Back up on one system and open the drive on
   the other two.
-- **S3.** We did not test nodh with a real S3 provider yet.
+- **S3.** The tests run against AWS Emulator and a small S3 server in this repository. We
+  did not test nodh with a real S3 provider yet.
 - **AI tools.** We did not do a full test of `nodh mcp` with Claude Code, Claude
   Desktop and Cursor yet.
 

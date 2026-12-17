@@ -153,6 +153,12 @@ const LOCATION_VIEWS: ViewOption<LocationView>[] = [
   { value: "list", label: "List", icon: List },
 ];
 
+/** Where nodh looks for the keys of a bucket, with the names the typed prefix gives. */
+function credentialHint(prefix: string) {
+  const name = prefix.trim() || "NODH_S3_BACKUPS";
+  return `Put ${name}_ACCESS_KEY_ID=… and ${name}_SECRET_ACCESS_KEY=… in a file named credentials.env, in the folder that holds the catalog.`;
+}
+
 export function LocationsPage() {
   const locations = useLocations();
   const preview = usePreviewLocalLocation();
@@ -516,7 +522,7 @@ export function LocationsPage() {
                   value={s3CredentialEnv}
                   onChange={(event) => setS3CredentialEnv(event.target.value)}
                   placeholder="NODH_S3_BACKUPS"
-                  hint="nodh reads ${prefix}_ACCESS_KEY_ID and ${prefix}_SECRET_ACCESS_KEY."
+                  hint={credentialHint(s3CredentialEnv)}
                 />
                 <label className="location-checkbox">
                   <input
@@ -540,7 +546,9 @@ export function LocationsPage() {
             (addKind === "s3" && s3Preview.isPending) ? (
               <div className="location-probe-state" aria-live="polite">
                 <RefreshCw size={15} className="catalog-state__spinner" aria-hidden="true" />
-                <span>Checking folder capabilities…</span>
+                <span>
+                  {addKind === "local" ? "Checking folder capabilities…" : "Testing the bucket…"}
+                </span>
               </div>
             ) : (addKind === "local" ? preview.isError : s3Preview.isError) ? (
               <div className="location-probe-state location-probe-state--error" role="alert">

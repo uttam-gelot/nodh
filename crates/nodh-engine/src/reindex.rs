@@ -23,9 +23,9 @@
 use crate::{backend, flows, host, runlock};
 use nodh_core::sidecar::{self, SidecarEntry};
 use nodh_core::{
-    Cancel, EntryKind, FileState, LocationCaps, Meta, NodhError, Result, Sidecar, Source,
+    Cancel, EntryKind, FileState, LocationCaps, LocationKind, Meta, NodhError, Result, Sidecar,
+    Source,
 };
-use nodh_fs_local::LocalSource;
 use nodh_index::store::files::FileWrite;
 use nodh_index::store::{Batch, files};
 use nodh_index::{Connection, location_file, snapshot};
@@ -170,7 +170,7 @@ pub fn run(
     observer: &mut dyn Observer,
 ) -> Result<Summary> {
     let detail = flows::get(conn, flow_name)?;
-    let lock = runlock::acquire(&detail.dst, &detail.flow, &host::name())?;
+    let lock = runlock::acquire(conn, &detail.dst, &detail.flow, &host::name())?;
     if matches!(lock, runlock::LockGuard::Unsupported) {
         observer.on(&Event::Warn(
             "S3 provider does not support conditional writes needed for locking; proceeding without a per-flow lock",
@@ -194,11 +194,21 @@ pub fn run(
     // Ground truth first, before touching the catalog: what is on the destination
     // right now is what the rebuilt rows have to describe.
     let dest_root = detail.dest_root();
-    let dest_source = LocalSource::new();
+    let dest_source = backend::open_source(&detail.dst)?;
+    if detail.dst.kind == LocationKind::Local {
+        // The walk reports a folder it cannot open as one bad entry. For the root that means
+        // a drive that is not there, and every row would be discarded to match it.
+        std::fs::read_dir(&dest_root).map_err(|e| NodhError::destination_io(&dest_root, e))?;
+    }
     let mut walked: HashMap<PathBuf, nodh_core::Entry> = HashMap::new();
     for walked_entry in dest_source.walk(&dest_root, &nodh_core::ScanCfg::default()) {
         let mut entry = match walked_entry {
             Ok(entry) => entry,
+            // A bucket listing ends at its first error. Rows for the files it did not reach
+            // must not be discarded.
+            Err(NodhError::Source { path, source }) if detail.dst.kind == LocationKind::S3 => {
+                return Err(NodhError::destination_io(path, source));
+            }
             Err(e) => {
                 summary.failed += 1;
                 observer.on(&Event::Warn(&format!("could not read an entry: {e}")));
@@ -236,13 +246,15 @@ pub fn run(
 
     files::delete_for_flow(conn, detail.id)?;
 
-    summary.seeded_from_snapshot = seed_from_snapshot(
-        conn,
-        &detail.dst.path,
-        &detail.flow.uuid,
-        detail.id,
-        observer,
-    );
+    if backend::keeps_index_files(&detail.dst) {
+        summary.seeded_from_snapshot = seed_from_snapshot(
+            conn,
+            &detail.dst.path,
+            &detail.flow.uuid,
+            detail.id,
+            observer,
+        );
+    }
 
     // Reconcile the seeded rows against the walk: a seeded row for a path the
     // destination no longer has is stale evidence from a snapshot older than the
@@ -324,6 +336,7 @@ fn seed_from_snapshot(
 #[allow(clippy::too_many_arguments)]
 fn resolve_meta(
     source: &dyn Source,
+    dest_source: &dyn Source,
     src_root: &Path,
     dest_root: &Path,
     dest_caps: &LocationCaps,
@@ -351,7 +364,8 @@ fn resolve_meta(
             let augmented = if destination_is_native(dest_caps) {
                 base
             } else {
-                match sidecar_entry_for(dest_root, dest_caps, rel_path, sidecar_cache) {
+                match sidecar_entry_for(dest_source, dest_root, dest_caps, rel_path, sidecar_cache)
+                {
                     Ok(Some(sc)) => apply_sidecar(base, &sc)?,
                     Ok(None) => base,
                     Err(e) => {
@@ -383,7 +397,7 @@ fn reconstruct_remaining(
     summary: &mut Summary,
 ) -> Result<()> {
     let source = backend::open_source(&detail.src)?;
-    let dest_source = LocalSource::new();
+    let dest_source = backend::open_source(&detail.dst)?;
     let dest_root = detail.dest_root();
     let mut sidecar_cache: HashMap<PathBuf, Option<Sidecar>> = HashMap::new();
 
@@ -399,6 +413,7 @@ fn reconstruct_remaining(
 
         let Some((meta, confirmed)) = resolve_meta(
             source.as_ref(),
+            dest_source.as_ref(),
             &detail.src.path,
             &dest_root,
             &detail.dst.caps,
@@ -415,7 +430,7 @@ fn reconstruct_remaining(
 
         let content_hash = if entry.kind == EntryKind::File {
             let abs = dest_root.join(detail.dst.caps.to_disk(rel_path));
-            match hash_dest_file(dest_source, &abs, cancel) {
+            match hash_dest_file(dest_source.as_ref(), &abs, cancel) {
                 Ok((hash, bytes)) => {
                     summary.bytes_hashed += bytes;
                     Some(hash)
@@ -513,6 +528,7 @@ fn apply_sidecar(mut base: Meta, entry: &SidecarEntry) -> Result<Meta> {
 /// the entry is listed in it. Sidecars are cached per directory, since a directory
 /// with many offloaded entries would otherwise be re-read and re-parsed once per file.
 fn sidecar_entry_for(
+    dest_source: &dyn Source,
     dest_root: &Path,
     dest_caps: &LocationCaps,
     rel_path: &Path,
@@ -527,11 +543,9 @@ fn sidecar_entry_for(
         let sidecar_path = dest_root
             .join(dest_caps.to_disk(&dir_rel))
             .join(sidecar::SIDECAR_FILE);
-        let loaded = match std::fs::read(&sidecar_path) {
-            Ok(bytes) => Some(sidecar::decode(&bytes)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(NodhError::destination_io(&sidecar_path, e)),
-        };
+        let loaded = read_if_present(dest_source, &sidecar_path)?
+            .map(|bytes| sidecar::decode(&bytes))
+            .transpose()?;
         cache.insert(dir_rel.clone(), loaded);
     }
 
@@ -549,6 +563,25 @@ fn sidecar_entry_for(
     Ok(None)
 }
 
+/// The whole of the destination file at `abs`, or `None` if there is no such file. A bucket
+/// reports that at the first read and a drive at the open, so both are checked.
+fn read_if_present(source: &dyn Source, abs: &Path) -> Result<Option<Vec<u8>>> {
+    let mut bytes = Vec::new();
+    let read = source.open(abs).and_then(|mut reader| {
+        reader
+            .read_to_end(&mut bytes)
+            .map_err(|e| NodhError::source_io(abs, e))
+    });
+    match read {
+        Ok(_) => Ok(Some(bytes)),
+        Err(NodhError::Source { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            Ok(None)
+        }
+        Err(NodhError::Source { path, source }) => Err(NodhError::destination_io(path, source)),
+        Err(e) => Err(e),
+    }
+}
+
 /// Overwrites the fields nothing but a live source can answer for, once reconstruction
 /// has decided it cannot ask the source: the destination's own `ctime`/dev/ino describe
 /// this copy, not the source's original identity, and must not be mistaken for it by a
@@ -564,7 +597,7 @@ fn degrade_identity(mut meta: Meta) -> Meta {
 }
 
 /// Reads the destination file at `abs`, hashing its bytes as they go.
-fn hash_dest_file(source: LocalSource, abs: &Path, cancel: &Cancel) -> Result<([u8; 32], u64)> {
+fn hash_dest_file(source: &dyn Source, abs: &Path, cancel: &Cancel) -> Result<([u8; 32], u64)> {
     let mut reader = source.open(abs)?;
     let mut hasher = blake3::Hasher::new();
     let mut buffer = vec![0u8; BUFFER_BYTES];

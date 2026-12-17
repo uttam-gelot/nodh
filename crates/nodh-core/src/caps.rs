@@ -9,6 +9,7 @@
 //! place rather than of the role it plays. The same drive is a destination in one flow
 //! and a source in another, and it stores exactly as much either way.
 
+use crate::location::LocationKind;
 use serde::{Deserialize, Serialize};
 
 /// [`LocationCaps::mtime_granularity_ns`] value meaning the filesystem stores no usable
@@ -80,6 +81,16 @@ impl Default for LocationCaps {
 }
 
 impl LocationCaps {
+    /// Whether this location can hold any of a file's metadata on the file itself. `false`
+    /// for an object store, where applying it would be a request that changes nothing.
+    #[must_use]
+    pub const fn stores_metadata(&self) -> bool {
+        self.xattrs
+            || self.posix_mode
+            || self.ownership
+            || self.mtime_granularity_ns != NO_TIMESTAMPS
+    }
+
     /// `rel_path` as this filesystem stores it. See [`LocationCaps::needs_name_mapping`].
     #[must_use]
     pub fn to_disk<'a>(
@@ -141,6 +152,9 @@ impl LocationCaps {
     /// permissions) recommends nothing.
     #[must_use]
     pub fn report(&self, native_fs: Option<&str>) -> Vec<String> {
+        if self.fs_type == LocationKind::S3.as_str() {
+            return bucket_report();
+        }
         let mut lines = Vec::new();
         let fs = if self.fs_type.is_empty() {
             "unknown"
@@ -223,6 +237,18 @@ impl LocationCaps {
     }
 }
 
+/// The report for an S3 bucket, where there is no drive to talk about or to reformat.
+fn bucket_report() -> Vec<String> {
+    vec![
+        "s3: a bucket stores the contents of files. Permissions, ownership, extended \
+         attributes, symlinks, hard links and modification times are kept in the backup \
+         index and in .nodhmeta objects next to the files. Restoring them requires this \
+         tool."
+            .to_owned(),
+        "You can open and download the files with any S3 client.".to_owned(),
+    ]
+}
+
 /// Renders a nanosecond duration in the largest unit that keeps it readable.
 ///
 /// The interesting values in practice are 10 ms (macOS exFAT), 1 s and 2 s (FAT), so
@@ -298,6 +324,26 @@ mod tests {
         assert!(lines.contains("requires this tool"), "{lines}");
         assert!(lines.contains("APFS"), "{lines}");
         assert!(lines.contains("2 seconds"), "{lines}");
+    }
+
+    #[test]
+    fn a_bucket_is_not_described_as_a_drive_to_reformat() {
+        let bucket = LocationCaps {
+            fs_type: "s3".to_owned(),
+            mtime_granularity_ns: NO_TIMESTAMPS,
+            ..LocationCaps::default()
+        };
+        assert!(!bucket.stores_metadata());
+        let lines = bucket.report(Some("APFS")).join(" ");
+        assert!(
+            lines.contains("Restoring them requires this tool"),
+            "{lines}"
+        );
+        assert!(
+            !lines.contains("drive") && !lines.contains("APFS"),
+            "{lines}"
+        );
+        assert!(exfat().stores_metadata());
     }
 
     #[test]

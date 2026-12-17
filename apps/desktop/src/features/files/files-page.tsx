@@ -931,11 +931,13 @@ function FileInspector({
     }
   };
 
-  const revealDisabledReason = !entry.destination_path
-    ? "Only a backup copy on a local drive can be shown."
-    : !entry.destination_reachable
-      ? "The backup drive is not connected."
-      : undefined;
+  const inBucket = entry.destination_path?.startsWith("s3://");
+  const revealDisabledReason =
+    !entry.destination_path || inBucket
+      ? "Only a backup copy on a local drive can be shown."
+      : !entry.destination_reachable
+        ? "The backup drive is not connected."
+        : undefined;
   const revealDisabledHintId = useId();
 
   const showSize = entry.kind === "file";

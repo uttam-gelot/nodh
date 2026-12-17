@@ -12,7 +12,7 @@
 use crate::verify::{DestCheck, check_destination};
 use crate::{backend, flows, host, runlock};
 use nodh_core::meta::{EntryKind, FileState};
-use nodh_core::{Cancel, NodhError, Result, time};
+use nodh_core::{Cancel, Location, LocationKind, NodhError, Result, time};
 use nodh_index::Connection;
 use nodh_index::store::files::FileWrite;
 use nodh_index::store::{Batch, files};
@@ -92,6 +92,28 @@ impl Plan {
     }
 }
 
+/// Refuses a source whose files this module cannot remove.
+///
+/// Removal goes to the Trash or unlinks a path on this computer. A bucket has neither, and its
+/// path is a bucket name that could match an unrelated local folder. Public so that a caller
+/// can refuse before a long backup rather than after it.
+///
+/// # Errors
+///
+/// Returns [`NodhError::Validation`] if `src` is a bucket.
+pub fn require_supported(src: &Location) -> Result<()> {
+    match src.kind {
+        LocationKind::Local => Ok(()),
+        LocationKind::S3 => Err(NodhError::Validation {
+            message: format!(
+                "\"{}\" is an S3 bucket. nodh cannot delete source files from a bucket. Nothing \
+                 was deleted",
+                src.name
+            ),
+        }),
+    }
+}
+
 /// Scans `flow_name` for [`FileState::Verified`] rows whose `state_changed_at` is at
 /// least `cutoff_days` old, and classifies each as still deletable or not, by
 /// re-`stat`ing the source. Takes the run lock only for the scan itself — see the
@@ -114,13 +136,13 @@ pub fn plan(
     ignore_inode: bool,
 ) -> Result<Plan> {
     let detail = flows::get(conn, flow_name)?;
-    let source = backend::open_source(&detail.src)?;
+    let source = require_supported(&detail.src).and_then(|()| backend::open_source(&detail.src))?;
     let sink = backend::open_sink_at(&detail.dst, &detail.flow.dest_prefix, &detail.flow.uuid)?;
 
     // No `observer` in scope here to warn on `LockGuard::Unsupported` — `plan` is a
     // read-only scan (see the module doc for why the lock is only held for that), so
     // proceeding unlocked without surfacing it is an acceptable, minimal-scope choice.
-    let _lock = runlock::acquire(&detail.dst, &detail.flow, &host::name())?;
+    let _lock = runlock::acquire(conn, &detail.dst, &detail.flow, &host::name())?;
 
     let now = time::now_secs();
     let cutoff_secs = u64::from(cutoff_days) * 86_400;
@@ -307,6 +329,15 @@ pub trait Observer {
     fn on(&mut self, event: &Event<'_>);
 }
 
+/// Says that nothing keeps a second run away, when the provider cannot lock.
+fn warn_if_unlocked(lock: &runlock::LockGuard, observer: &mut dyn Observer) {
+    if matches!(lock, runlock::LockGuard::Unsupported) {
+        observer.on(&Event::Warn(
+            "S3 provider does not support conditional writes needed for locking; proceeding without a per-flow lock",
+        ));
+    }
+}
+
 /// Re-validates and removes each of `candidates`, from a prior [`plan`] call.
 ///
 /// Re-validation is what actually enforces the state and staleness gates: `candidates`
@@ -329,17 +360,14 @@ pub fn execute(
     observer: &mut dyn Observer,
 ) -> Result<Summary> {
     let detail = flows::get(conn, flow_name)?;
+    require_supported(&detail.src)?;
     let source = backend::open_source(&detail.src)?;
     let sink = backend::open_sink_at(&detail.dst, &detail.flow.dest_prefix, &detail.flow.uuid)?;
 
     // Same per-flow lock a backup or verify run takes, so none of the three can race
     // over the same rows or the same source tree.
-    let lock = runlock::acquire(&detail.dst, &detail.flow, &host::name())?;
-    if matches!(lock, runlock::LockGuard::Unsupported) {
-        observer.on(&Event::Warn(
-            "S3 provider does not support conditional writes needed for locking; proceeding without a per-flow lock",
-        ));
-    }
+    let lock = runlock::acquire(conn, &detail.dst, &detail.flow, &host::name())?;
+    warn_if_unlocked(&lock, observer);
 
     // Under the lock, so any row still `running` belongs to a process that died.
     crate::stale_runs::reclaim(conn, detail.id)?;

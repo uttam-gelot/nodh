@@ -6,7 +6,7 @@ use crate::cli::{
 use crate::config::Config;
 use crate::logger;
 use crate::output::{self, format_for};
-use nodh_core::{NodhError, Result};
+use nodh_core::{LocationKind, NodhError, Result};
 use nodh_engine::flows::{self, FlowDetail};
 use std::io::Write;
 
@@ -97,7 +97,7 @@ fn list(args: &ListArgs, global: &GlobalArgs, config: &Config) -> Result<()> {
                         d.flow.name.clone(),
                         d.src.name.clone(),
                         d.dst.name.clone(),
-                        d.dest_root().display().to_string(),
+                        d.dest_label(),
                     ]
                 })
                 .collect();
@@ -185,7 +185,7 @@ fn edit(args: &FlowEditArgs, global: &GlobalArgs, config: &Config) -> Result<()>
                     out,
                     "\nBackups stay in {}. Scripts and schedules must run \
                      \"nodh backup {}\" now.",
-                    after.dest_root().display(),
+                    after.dest_label(),
                     after.flow.name
                 )
                 .ok();
@@ -253,7 +253,7 @@ fn remove(args: &FlowRefArgs, config: &Config, dry_run: bool) -> Result<()> {
             std::io::stdout().lock(),
             "Would forget the flow \"{}\". The files at {} would be left in place.",
             detail.flow.name,
-            detail.dest_root().display()
+            detail.dest_label()
         )
         .ok();
         return Ok(());
@@ -268,7 +268,7 @@ fn remove(args: &FlowRefArgs, config: &Config, dry_run: bool) -> Result<()> {
         out,
         "The files at {} were left in place: they are a plain folder tree and stay \
          readable without nodh.",
-        detail.dest_root().display()
+        detail.dest_label()
     )
     .ok();
     Ok(())
@@ -290,7 +290,7 @@ fn write_summary(out: &mut impl Write, detail: &FlowDetail) {
         detail.dst.path.display()
     )
     .ok();
-    writeln!(out, "  writes into {}", detail.dest_root().display()).ok();
+    writeln!(out, "  writes into {}", detail.dest_label()).ok();
 }
 
 /// Repeats the destination's capability warning, if there is one to repeat.
@@ -314,13 +314,17 @@ fn to_json(detail: &FlowDetail) -> String {
         .iter()
         .map(|g| output::json_string(g))
         .collect();
+    let writes_into = match detail.dst.kind {
+        LocationKind::Local => output::json_path(&detail.dest_root()),
+        LocationKind::S3 => output::json_string(&detail.dest_label()),
+    };
     format!(
         "{{\"name\":{},\"from\":{},\"to\":{},\"writes_into\":{},\"prefix\":{},\
          \"excludes\":[{}],\"uuid\":{},\"created_at\":{}}}",
         output::json_string(&detail.flow.name),
         output::json_string(&detail.src.name),
         output::json_string(&detail.dst.name),
-        output::json_path(&detail.dest_root()),
+        writes_into,
         output::json_path(&detail.flow.dest_prefix),
         excludes.join(","),
         output::json_string(&detail.flow.uuid),

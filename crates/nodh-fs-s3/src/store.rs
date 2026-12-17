@@ -2,16 +2,40 @@
 //! surface so tests can fake them without a real network call — mirrors how
 //! `credentials::resolve` takes an injectable lookup for the same reason.
 
+use crate::failure;
 use http::HeaderMap;
 use http::header::{IF_MATCH, IF_NONE_MATCH};
 use s3::bucket::Bucket;
 use s3::error::S3Error;
 use s3::serde_types::{ListBucketResult, Part};
+use std::time::Duration;
 
 /// Content-type sent with every object this crate writes. `nodh` does no MIME detection
 /// anywhere else in the codebase (a local-filesystem destination has no content-type
 /// concept at all), so a fixed generic value is the honest choice here too.
 pub(crate) const CONTENT_TYPE: &str = "application/octet-stream";
+
+/// Time every request gets before its body is counted.
+const BASE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Slowest transfer, in bytes a second, that is still treated as progress. The HTTP
+/// client's limit covers a whole request, so a fixed one fails an ordinary home upload
+/// link shared by several parts at once.
+const SLOWEST_RATE: u64 = 32 * 1024;
+
+/// Time a provider gets to join the parts of a large object. AWS documents that this can
+/// take minutes.
+const COMPLETE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
+/// Waits before a part is sent again. `rust-s3` already retries once after a second;
+/// these cover a provider or a network that needs longer. A part is the one request worth
+/// this: losing it throws away everything uploaded before it.
+const PART_RETRY_WAITS: [Duration; 2] = [Duration::from_secs(4), Duration::from_secs(15)];
+
+/// How long a request that carries `bytes` may take.
+fn transfer_timeout(bytes: u64) -> Duration {
+    BASE_TIMEOUT + Duration::from_secs(bytes / SLOWEST_RATE)
+}
 
 /// Every method below the read-path pair (`list_page`/`get_range`) has a default body
 /// returning [`unsupported`] — `S3Source`'s tests only ever fake the read path, and
@@ -124,7 +148,9 @@ impl ObjectStore for Bucket {
     }
 
     fn get_range(&self, key: &str, start: u64, end: u64) -> std::result::Result<Vec<u8>, S3Error> {
-        let resp = Bucket::get_object_range(self, key, start, Some(end))?;
+        let length = end.saturating_sub(start).saturating_add(1);
+        let bucket = self.with_request_timeout(transfer_timeout(length))?;
+        let resp = bucket.get_object_range(key, start, Some(end))?;
         Ok(resp.as_slice().to_vec())
     }
 
@@ -150,7 +176,15 @@ impl ObjectStore for Bucket {
         part_number: u32,
         bytes: Vec<u8>,
     ) -> std::result::Result<Part, S3Error> {
-        Bucket::put_multipart_chunk(self, &bytes, key, part_number, upload_id, CONTENT_TYPE)
+        let bucket = self.with_request_timeout(transfer_timeout(bytes.len() as u64))?;
+        let send = || bucket.put_multipart_chunk(&bytes, key, part_number, upload_id, CONTENT_TYPE);
+        for wait in PART_RETRY_WAITS {
+            match send() {
+                Err(e) if failure::is_transient(&e) => std::thread::sleep(wait),
+                done => return done,
+            }
+        }
+        send()
     }
 
     fn complete_multipart(
@@ -159,8 +193,12 @@ impl ObjectStore for Bucket {
         upload_id: &str,
         parts: Vec<Part>,
     ) -> std::result::Result<(), S3Error> {
-        Bucket::complete_multipart_upload(self, key, upload_id, parts)?;
-        Ok(())
+        let bucket = self.with_request_timeout(COMPLETE_TIMEOUT)?;
+        let resp = bucket.complete_multipart_upload(key, upload_id, parts)?;
+        match failure::error_in_success_body(&String::from_utf8_lossy(resp.as_slice())) {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
     }
 
     fn abort_multipart(&self, key: &str, upload_id: &str) -> std::result::Result<(), S3Error> {
@@ -193,7 +231,9 @@ impl ObjectStore for Bucket {
         bytes: &[u8],
     ) -> std::result::Result<String, S3Error> {
         let mut headers = HeaderMap::new();
-        let value = http::HeaderValue::from_str(etag)
+        // An entity tag is a quoted string. `etag_of` removes the quotes, and a strict
+        // provider refuses the header, or never matches it, without them.
+        let value = http::HeaderValue::from_str(&format!("\"{etag}\""))
             .map_err(|e| S3Error::HttpFailWithBody(400, format!("invalid ETag {etag:?}: {e}")))?;
         headers.insert(IF_MATCH, value);
         let resp = Bucket::put_object_with_headers(self, key, bytes, Some(headers))?;
@@ -217,6 +257,18 @@ fn etag_of(resp: &s3::request::ResponseData) -> String {
     resp.headers()
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("etag"))
-        .map(|(_, v)| v.trim_matches('"').to_owned())
+        .map(|(_, v)| v.trim_start_matches("W/").trim_matches('"').to_owned())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_gets_longer_than_the_base_timeout_to_arrive() {
+        let part = 8 * 1024 * 1024;
+        assert!(transfer_timeout(part) > Duration::from_secs(300));
+        assert_eq!(transfer_timeout(0), BASE_TIMEOUT);
+    }
 }

@@ -136,6 +136,17 @@ pub trait Platform {
     /// Returns the OS error if the change is refused.
     fn set_mode(path: &Path, mode: u32) -> std::io::Result<()>;
 
+    /// Whether other users of this computer can read the file, for one that holds secrets.
+    /// `false` on an OS without Unix permission bits, where the user's own folders are
+    /// closed to others by default.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error if the file cannot be examined.
+    fn open_to_others(_path: &Path) -> std::io::Result<bool> {
+        Ok(false)
+    }
+
     /// How the desktop app puts its command-line tool on `PATH` on this OS.
     const CLI_INSTALL: CliInstall = CliInstall::Symlink;
 

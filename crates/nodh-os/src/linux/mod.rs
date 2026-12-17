@@ -54,6 +54,10 @@ impl Platform for Os {
         unix::set_mode(path, mode)
     }
 
+    fn open_to_others(path: &Path) -> std::io::Result<bool> {
+        unix::open_to_others(path)
+    }
+
     fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
         unix::create_symlink(target, link)
     }

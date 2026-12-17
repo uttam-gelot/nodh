@@ -334,6 +334,17 @@ describe("LocationsPage", () => {
     expect(screen.getByRole("radio", { name: /S3-compatible/ })).toBeTruthy();
   });
 
+  it("names the variables of the typed credential prefix and the file they go in", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Add Location" }));
+    await user.click(screen.getByRole("radio", { name: /S3-compatible/ }));
+    await user.type(screen.getByRole("textbox", { name: "Credential prefix" }), "MY_KEYS");
+
+    expect(screen.getByText(/MY_KEYS_SECRET_ACCESS_KEY.*credentials\.env/)).toBeTruthy();
+  });
+
   it("shows a taken name under the name field and keeps Save Location disabled", async () => {
     const user = userEvent.setup();
     nameCheck.current = (name) =>

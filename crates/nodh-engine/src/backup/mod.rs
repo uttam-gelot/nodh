@@ -41,11 +41,12 @@ mod pool;
 mod resolve;
 pub mod sidecar;
 
+use crate::presence::{self, Presence};
 use crate::{backend, flows, host, reconcile, runlock, snapshot};
 use nodh_core::meta::{Entry, EntryKind, FileState, Meta};
 pub use nodh_core::settings::Durability;
 use nodh_core::traits::{ScanCfg, Sink, Source};
-use nodh_core::{Cancel, NodhError, Result, time};
+use nodh_core::{Cancel, Location, LocationKind, NodhError, Result, time};
 use nodh_index::store::files::FileWrite;
 use nodh_index::store::{Batch, files, runs};
 use nodh_index::{Connection, journal};
@@ -126,6 +127,13 @@ const WRITERS_ROTATIONAL: usize = 3;
 /// PLAN.md's target range is "8-16"; this is the middle of it.
 const WRITERS_SOLID_STATE: usize = 12;
 
+/// Copier threads used when the destination is a bucket.
+///
+/// Each holds one upload part in memory and takes a share of the same network link. Enough
+/// to hide the round trips of small files, few enough that a home connection still delivers
+/// every part before its deadline.
+const WRITERS_REMOTE: usize = 6;
+
 impl Options {
     /// The checkpoint interval this run should use.
     fn checkpoint_bytes(&self) -> u64 {
@@ -133,18 +141,19 @@ impl Options {
     }
 
     /// The copier pool size this run should use, resolving the auto-tuned default
-    /// against whether the destination turned out to be rotational.
-    fn writers(&self, rotational: bool) -> usize {
-        self.writers.unwrap_or(if rotational {
-            WRITERS_ROTATIONAL
-        } else {
-            WRITERS_SOLID_STATE
+    /// against what the destination is.
+    fn writers(&self, dst: &Location) -> usize {
+        self.writers.unwrap_or_else(|| match dst.kind {
+            LocationKind::S3 => WRITERS_REMOTE,
+            LocationKind::Local if Current::is_rotational(&dst.path) => WRITERS_ROTATIONAL,
+            LocationKind::Local => WRITERS_SOLID_STATE,
         })
     }
 }
 
 /// What a run did.
 #[derive(Debug, Clone, Default)]
+#[allow(clippy::struct_excessive_bools)] // Independent facts of one run, not one state.
 pub struct Summary {
     /// The flow that ran.
     pub flow: String,
@@ -197,6 +206,12 @@ pub struct Summary {
     /// established nothing about the entries it never reached, which is what the
     /// end-of-run sweep keys on. Only the message and the exit code differ.
     pub destination_gone: bool,
+    /// The destination is a bucket rather than a drive, so a message about it must not tell
+    /// the reader to plug something in.
+    pub destination_remote: bool,
+    /// The source stopped listing its files before the end, so a file the run did not see is
+    /// not known to be deleted.
+    pub listing_cut_short: bool,
     /// The mode the run used, which is `Safe` when `Fast` was asked for but the
     /// destination cannot do it.
     pub durability: Durability,
@@ -236,6 +251,13 @@ impl Summary {
     pub fn interruption(&self) -> Option<NodhError> {
         if !self.interrupted {
             return None;
+        }
+        if self.destination_gone && self.destination_remote {
+            return Some(NodhError::DestinationUnreachable {
+                path: self.destination.clone(),
+                files_copied: self.files_copied,
+                bytes_copied: self.bytes_copied,
+            });
         }
         if self.destination_gone {
             return Some(NodhError::DestinationGone {
@@ -343,13 +365,13 @@ pub fn run(
     patterns.extend(opts.excludes.iter().cloned());
     let cfg = ScanCfg::new(&patterns)?;
 
-    require_readable(&detail.src.path)?;
+    presence::require_readable(&detail.src)?;
     let source = backend::open_source(&detail.src)?;
-    let (dst_dev, sink) = if opts.dry_run {
+    let (dst_presence, sink) = if opts.dry_run {
         (None, None)
     } else {
         (
-            Some(require_writable(&detail.dst.path)?),
+            Some(presence::require_writable(&detail.dst)?),
             Some(backend::open_sink_at(
                 &detail.dst,
                 &detail.flow.dest_prefix,
@@ -361,6 +383,7 @@ pub fn run(
     let mut summary = Summary {
         flow: detail.flow.name.clone(),
         destination: detail.dst.path.clone(),
+        destination_remote: detail.dst.kind == LocationKind::S3,
         dry_run: opts.dry_run,
         ..Summary::default()
     };
@@ -372,7 +395,7 @@ pub fn run(
     let writers = if opts.dry_run {
         1
     } else {
-        opts.writers(Current::is_rotational(&detail.dst.path))
+        opts.writers(&detail.dst)
     };
 
     // One slot per copier thread, plus one reserved for `copy_file_inline` — a hardlink
@@ -387,7 +410,7 @@ pub fn run(
         sink: sink.as_deref(),
         opts,
         cancel,
-        dst_dev,
+        dst_presence,
         tally: &tally,
         writers,
     };
@@ -431,7 +454,7 @@ struct Setup<'a> {
     sink: Option<&'a dyn Sink>,
     opts: &'a Options,
     cancel: &'a Cancel,
-    dst_dev: Option<u64>,
+    dst_presence: Option<Presence>,
     tally: &'a Tally,
     /// The copier pool size, resolved in [`run`] before any lock is taken.
     writers: usize,
@@ -447,22 +470,22 @@ fn perform(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summary
         sink,
         opts,
         cancel,
-        dst_dev,
+        dst_presence,
         tally,
         writers,
     } = *setup;
     let sink = sink.ok_or_else(|| NodhError::Validation {
         message: "write run missing destination sink".to_owned(),
     })?;
-    let dst_dev = dst_dev.ok_or_else(|| NodhError::Validation {
-        message: "write run missing destination device".to_owned(),
+    let dst_presence = dst_presence.ok_or_else(|| NodhError::Validation {
+        message: "write run missing destination check".to_owned(),
     })?;
 
     // Before `reclaim_stale_runs`, deliberately. That function closes out run rows still
     // marked `running` on the assumption their process died — which is true only if no
     // other process is running this flow right now. Taking the lock first is what makes
     // the assumption hold.
-    let lock = runlock::acquire(&detail.dst, &detail.flow, &host::name())?;
+    let lock = runlock::acquire(conn, &detail.dst, &detail.flow, &host::name())?;
     if matches!(lock, runlock::LockGuard::Unsupported) {
         observer.on(&Event::Warn(
             "S3 provider does not support conditional writes needed for locking; proceeding without a per-flow lock",
@@ -521,7 +544,7 @@ fn perform(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summary
         opts,
         cancel,
         run_id,
-        dst_dev,
+        dst_presence,
         tally,
         writers,
         durability,
@@ -617,11 +640,11 @@ struct Ctx<'a> {
     opts: &'a Options,
     cancel: &'a Cancel,
     run_id: i64,
-    /// The device the destination root sat on when the run started.
+    /// What the destination looked like when the run started.
     ///
     /// Kept so a destination error can be told apart from the destination going away, on
     /// a platform where an ejected volume leaves its mountpoint behind.
-    dst_dev: u64,
+    dst_presence: Presence,
     /// The live progress counters.
     ///
     /// Borrowed rather than owned, and behind atomics rather than a `&mut`, which is what
@@ -791,6 +814,9 @@ fn execute(
                         rel_path: Path::new(""),
                         error: &e,
                     });
+                    // A bucket listing stops at its first error, so nothing is known about
+                    // the files after it. A local walk goes on to the next directory.
+                    summary.listing_cut_short = detail.src.kind == LocationKind::S3;
                     continue;
                 }
             };
@@ -833,7 +859,7 @@ fn execute(
             ctx.tally.finished();
             observer.on(&Event::Progress(&ctx.tally.snapshot(false)));
 
-            let write = match step(outcome, detail, ctx.dst_dev, &entry, observer, summary) {
+            let write = match step(outcome, detail, ctx.dst_presence, &entry, observer, summary) {
                 Step::Record(write) => write,
                 Step::Nothing => continue,
                 Step::Stop => break,
@@ -1145,7 +1171,14 @@ fn drain_one(
     ctx.tally.finished();
     observer.on(&Event::Progress(&ctx.tally.snapshot(false)));
 
-    match step(outcome, ctx.detail, ctx.dst_dev, &entry, observer, summary) {
+    match step(
+        outcome,
+        ctx.detail,
+        ctx.dst_presence,
+        &entry,
+        observer,
+        summary,
+    ) {
         Step::Record(write) => {
             record_written(
                 ctx.detail, ctx.run_id, ctx.sink, &entry, &write, observer, batch, sidecars,
@@ -1235,7 +1268,7 @@ enum Step {
 fn step(
     outcome: Result<Option<Written>>,
     detail: &flows::FlowDetail,
-    dst_dev: u64,
+    dst_presence: Presence,
     entry: &Entry,
     observer: &mut dyn Observer,
     summary: &mut Summary,
@@ -1257,7 +1290,7 @@ fn step(
         // the walk ends here rather than reporting four hundred thousand identical
         // failures — and ends as an interruption, because a run that stopped at file ten
         // established nothing at all about the rest of the tree.
-        Err(e) if unplugged(&detail.dst.path, dst_dev, &e) => {
+        Err(e) if presence::is_gone(&detail.dst, dst_presence, &e) => {
             summary.interrupted = true;
             summary.destination_gone = true;
             observer.on(&Event::Warn(&format!(
@@ -1336,7 +1369,15 @@ impl Pending {
     /// A journal that cannot be opened is a warning and nothing more. The bytes are what
     /// the operator asked for; the record of them being current on the drive is
     /// bookkeeping for a machine that may never pick this drive up.
+    ///
+    /// A destination that keeps no index files has no journal, and nothing to warn about.
     fn open(detail: &flows::FlowDetail, observer: &mut dyn Observer) -> Self {
+        if !backend::keeps_index_files(&detail.dst) {
+            return Self {
+                journal: None,
+                records: Vec::new(),
+            };
+        }
         let journal = match journal::Journal::open(&detail.dst.path, &detail.flow.uuid) {
             Ok(journal) => Some(journal),
             Err(e) => {
@@ -1438,7 +1479,7 @@ fn finalise(
     // right after a full walk and catastrophic after a partial one: a run stopped after
     // ten of a million files established nothing at all about the other 999,990, and
     // marking them deleted would make the next diff re-copy the drive.
-    if !summary.interrupted {
+    if !summary.interrupted && !summary.listing_cut_short {
         let deleted = files::mark_missing(conn, detail.id, run_id)?;
         summary.deleted = deleted as u64;
     }
@@ -1824,6 +1865,11 @@ fn apply_directory_metadata(
     observer: &mut dyn Observer,
     summary: &mut Summary,
 ) {
+    // Nothing to reapply where none of it can be stored, and a bucket has no directory to
+    // apply it to. The index and the sidecars hold it there.
+    if !sink.caps().stores_metadata() {
+        return;
+    }
     directories.sort_by_key(|(path, _)| std::cmp::Reverse(path.components().count()));
 
     for (rel_path, meta) in directories.iter() {
@@ -1865,11 +1911,15 @@ fn plan_only(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summa
         ..
     } = *setup;
 
+    // Asking a bucket about each row would be one request per file. Its listing has already
+    // named every file that is there, so the walk itself is the answer.
+    let mut listed = (detail.src.kind == LocationKind::S3).then(HashSet::new);
     for walked in source.walk(&detail.src.path, cfg) {
         let entry = match walked {
             Ok(entry) => entry,
             Err(e) => {
                 summary.failed += 1;
+                summary.listing_cut_short = detail.src.kind == LocationKind::S3;
                 observer.on(&Event::Failed {
                     rel_path: Path::new(""),
                     error: &e,
@@ -1877,6 +1927,9 @@ fn plan_only(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summa
                 continue;
             }
         };
+        if let Some(listed) = &mut listed {
+            listed.insert(entry.rel_path.clone());
+        }
 
         if matches!(
             entry.kind,
@@ -1914,18 +1967,24 @@ fn plan_only(setup: &Setup<'_>, observer: &mut dyn Observer, summary: &mut Summa
     // Which rows the real run would sweep. Determined the same way the sweep does —
     // "would this run have walked it?" — rather than by asking whether the file is on
     // disk, so an excluded path reports the same either way.
+    if summary.listing_cut_short {
+        return Ok(());
+    }
     let mut gone = Vec::new();
     files::for_each(conn, detail.id, &mut |row| {
         if row.state == FileState::DeletedFromSource {
             return;
         }
         let excluded = row.rel_path.ancestors().any(|a| cfg.is_excluded(a));
-        let missing = detail
-            .src
-            .path
-            .join(&row.rel_path)
-            .symlink_metadata()
-            .is_err();
+        let missing = match &listed {
+            Some(listed) => !listed.contains(&row.rel_path),
+            None => detail
+                .src
+                .path
+                .join(&row.rel_path)
+                .symlink_metadata()
+                .is_err(),
+        };
         if excluded || missing {
             gone.push(row.rel_path);
         }
@@ -1954,48 +2013,4 @@ fn reclaim_stale_runs(conn: &Connection, flow_id: i64, observer: &mut dyn Observ
         )));
     }
     Ok(())
-}
-
-/// Fails fast if the source is not there, rather than reporting every file as failed.
-fn require_readable(path: &Path) -> Result<()> {
-    match std::fs::symlink_metadata(path) {
-        Ok(md) if md.is_dir() => Ok(()),
-        Ok(_) => Err(NodhError::Validation {
-            message: format!("{} is not a directory", path.display()),
-        }),
-        Err(e) => Err(NodhError::source_io(path, e)),
-    }
-}
-
-/// Whether this failure is the destination having gone away rather than one bad path.
-///
-/// Asked only about errors that already blamed the destination. An unwritable file and an
-/// unmounted volume both arrive as [`NodhError::Destination`]; what separates them is whether
-/// the root is still the volume the run started against.
-///
-/// The comparison is on the device id, not on the path existing. `hdiutil detach` and
-/// pulling a cable both leave `/Volumes/<name>` behind as an empty directory often enough
-/// that "is the root still there" answers yes for a drive that is emphatically gone — and
-/// then every remaining entry fails one at a time, which is the behaviour this exists to
-/// replace. A different device under the same path is a different drive, and the answer is
-/// the same either way: stop.
-fn unplugged(dst_root: &Path, dst_dev: u64, error: &NodhError) -> bool {
-    matches!(error, NodhError::Destination { .. })
-        && !matches!(require_writable(dst_root), Ok(dev) if dev == dst_dev)
-}
-
-/// Fails fast if the destination is not mounted — the unplugged-drive case.
-///
-/// Returns the device the destination root sits on, which [`unplugged`] later compares
-/// against to tell "this drive" from "whatever is at this path now".
-fn require_writable(path: &Path) -> Result<u64> {
-    match std::fs::symlink_metadata(path) {
-        Ok(md) if md.is_dir() => Current::entry_stat(path, &md)
-            .map(|st| st.dev)
-            .map_err(|e| NodhError::destination_io(path, std::io::Error::other(e.to_string()))),
-        Ok(_) => Err(NodhError::Validation {
-            message: format!("{} is not a directory", path.display()),
-        }),
-        Err(e) => Err(NodhError::destination_io(path, e)),
-    }
 }

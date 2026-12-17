@@ -34,6 +34,7 @@ use nodh_core::Result;
 /// one line.
 pub fn run(cli: &Cli) -> Result<()> {
     let config = Config::from_env()?;
+    nodh_fs_s3::credentials::use_folder(&config.index_dir);
     logger::init(config.log_level, cli.global.verbose, cli.global.quiet);
 
     logger::debug(&format!(

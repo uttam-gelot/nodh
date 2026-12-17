@@ -89,11 +89,12 @@ pub fn sweep(conn: &Connection) -> Result<Vec<FlowOutcome>> {
 }
 
 fn sweep_one(conn: &Connection, detail: &FlowDetail) -> Result<Outcome> {
-    match runlock::acquire(&detail.dst, &detail.flow, &host::name()) {
+    match runlock::acquire(conn, &detail.dst, &detail.flow, &host::name()) {
         // Held until the end of this arm, so no run can start between the check and
         // the update.
-        Ok(LockGuard::Local(_lock)) => Ok(Outcome::Reclaimed(reclaim(conn, detail.id)?.len())),
-        Ok(LockGuard::S3(_lock)) => Ok(Outcome::Reclaimed(reclaim(conn, detail.id)?.len())),
+        Ok(_lock @ (LockGuard::Local(_) | LockGuard::S3 { .. })) => {
+            Ok(Outcome::Reclaimed(reclaim(conn, detail.id)?.len()))
+        }
         Ok(LockGuard::Unsupported) => Ok(Outcome::Unknown(
             "the S3 provider does not support the conditional writes that locking needs".to_owned(),
         )),
@@ -214,7 +215,7 @@ mod tests {
         let fx = Fixture::new("busy");
         let id = fx.open_run();
         let detail = fx.flow();
-        let _held = runlock::acquire(&detail.dst, &detail.flow, "other").unwrap();
+        let _held = runlock::acquire(&fx.conn, &detail.dst, &detail.flow, "other").unwrap();
 
         let outcomes = sweep(&fx.conn).unwrap();
 

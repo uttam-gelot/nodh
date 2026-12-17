@@ -175,7 +175,7 @@ function shelfStatus(location: LocationSummary, drive: DriveSpace | undefined) {
   if (location.reachability === "needs_access") return { live: false, text: "Needs access" };
   if (location.reachability === "not_reachable") return { live: false, text: "Not reachable" };
   if (location.location_type === "external_drive") return { live: true, text: "Plugged in" };
-  if (location.location_type === "s3") return { live: true, text: "Online · S3" };
+  if (location.location_type === "s3") return { live: true, text: "S3 bucket" };
   return { live: true, text: "Folder" };
 }
 
