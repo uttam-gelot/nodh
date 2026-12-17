@@ -3,6 +3,9 @@ use tauri::{Emitter, Manager};
 
 /// Builds the native application and registers shared state and commands.
 pub fn build() -> tauri::Builder<tauri::Wry> {
+    if let Some(folder) = crate::catalog::catalog_path().parent() {
+        nodh_fs_s3::credentials::use_folder(folder);
+    }
     tauri::Builder::default()
         .manage(AppState::default())
         .plugin(tauri_plugin_dialog::init())
