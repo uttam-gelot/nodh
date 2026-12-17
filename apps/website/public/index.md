@@ -30,7 +30,7 @@ claude mcp add nodh -- nodh mcp
 
 ## Download
 
-Version 0.2.2, MIT license. The desktop app is not signed yet, so your system asks for permission the first time.
+Version 0.2.3, MIT license. The desktop app is not signed yet, so your system asks for permission the first time.
 
 - macOS (Apple silicon and Intel): [Nodh-universal.dmg](https://github.com/uttam-gelot/nodh/releases/latest/download/Nodh-universal.dmg)
 - Windows (64-bit): [Nodh-windows-x86_64-setup.exe](https://github.com/uttam-gelot/nodh/releases/latest/download/Nodh-windows-x86_64-setup.exe)
@@ -87,7 +87,7 @@ macOS, Windows and Linux, with a desktop app and a command-line tool on each. De
 
 ### Is nodh ready to use?
 
-nodh 0.2.2 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. S3 has not yet been tested with a real provider, so expect issues there first. The README lists what is not tested yet.
+nodh 0.2.3 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. S3 has not yet been tested with a real provider, so expect issues there first. The README lists what is not tested yet.
 
 ### Can AI tools run my backups?
 
