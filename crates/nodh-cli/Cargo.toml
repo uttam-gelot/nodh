@@ -24,6 +24,7 @@ path = "src/main.rs"
 [dependencies]
 nodh-core = { version = "0.2.2", path = "../nodh-core" }
 nodh-engine = { version = "0.2.2", path = "../nodh-engine" }
+nodh-fs-s3 = { version = "0.2.2", path = "../nodh-fs-s3" }
 nodh-index = { version = "0.2.2", path = "../nodh-index" }
 nodh-mcp = { version = "0.2.2", path = "../nodh-mcp" }
 nodh-os = { version = "0.2.2", path = "../nodh-os" }

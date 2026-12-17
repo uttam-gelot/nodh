@@ -56,6 +56,15 @@ pub fn set_mode(path: &Path, mode: u32) -> std::io::Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
 }
 
+/// Whether the group or everyone has any permission on the file.
+///
+/// # Errors
+///
+/// Returns the OS error if the file cannot be examined.
+pub fn open_to_others(path: &Path) -> std::io::Result<bool> {
+    Ok(std::fs::metadata(path)?.permissions().mode() & 0o077 != 0)
+}
+
 /// Creates a symbolic link at `link` that points to `target`.
 ///
 /// # Errors

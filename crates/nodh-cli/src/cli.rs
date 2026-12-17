@@ -464,8 +464,9 @@ impl Commands {
 /// Arguments for `nodh location add`.
 #[derive(Debug, Args)]
 pub struct LocationAddArgs {
-    /// Place to register — a folder/mount point/drive for `--kind local`, or a key
-    /// prefix within the bucket for `--kind s3`
+    /// Folder, mount point or drive to register. For `--kind s3`, any label that is not
+    /// used yet, such as the bucket name: the folder inside the bucket is set by
+    /// `nodh flow add --prefix`
     #[arg(value_name = "PATH")]
     pub path: PathBuf,
 
@@ -495,8 +496,9 @@ pub struct LocationAddArgs {
     pub path_style: bool,
 
     /// Prefix of the environment variables holding the access key
-    /// (`{PREFIX}_ACCESS_KEY_ID` / `{PREFIX}_SECRET_ACCESS_KEY`) — required with
-    /// `--kind s3`
+    /// (`{PREFIX}_ACCESS_KEY_ID` / `{PREFIX}_SECRET_ACCESS_KEY`, and
+    /// `{PREFIX}_SESSION_TOKEN` for temporary keys), required with `--kind s3`. When they
+    /// are not set, nodh reads them from `credentials.env` in the catalog folder
     #[arg(long, value_name = "PREFIX")]
     pub credential_env: Option<String>,
 }
@@ -524,7 +526,7 @@ pub struct FlowAddArgs {
     #[arg(long, value_name = "NAME")]
     pub name: Option<String>,
 
-    /// Subdirectory under the destination's data/ that this flow owns
+    /// Folder this flow owns: under data/ on a drive, or directly in an S3 bucket
     ///
     /// Defaults to the flow name, so two flows onto one drive never collide.
     #[arg(long, value_name = "DIR")]
