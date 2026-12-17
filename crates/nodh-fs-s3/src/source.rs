@@ -1,9 +1,9 @@
 //! `S3Source`: lists a bucket and opens objects for reading, including the
 //! range-request seek shim described in `s3_support_rnd.md` §5.1.
 
-use crate::entry;
 use crate::store::ObjectStore;
 use crate::{client, entry::meta_from_object};
+use crate::{entry, failure};
 use nodh_core::slash_path::to_slash_lossy;
 use nodh_core::{Entry, Location, Meta, NodhError, ReadSeek, Result, ScanCfg, Source};
 use s3::bucket::Bucket;
@@ -13,6 +13,9 @@ use std::collections::VecDeque;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// Where this crate keeps its own objects, relative to a flow's prefix.
+const CONTROL_DIRS: [&str; 2] = [crate::lock::LOCK_DIR, crate::caps::CHECK_DIR];
 
 /// Reads a bucket as a `nodh` `Source`.
 ///
@@ -97,7 +100,7 @@ impl Source for S3Source {
         let page = self
             .store
             .list_page(&key, None)
-            .map_err(|e| NodhError::source_io(path, io::Error::other(e.to_string())))?;
+            .map_err(|e| failure::source(path, &e))?;
         let obj = page
             .contents
             .into_iter()
@@ -162,9 +165,7 @@ impl S3Walk {
         let result = self
             .store
             .list_page(&self.prefix, self.continuation_token.as_deref())
-            .map_err(|e| {
-                NodhError::source_io(PathBuf::from(&self.prefix), io::Error::other(e.to_string()))
-            })?;
+            .map_err(|e| failure::source(&self.prefix, &e))?;
         self.continuation_token = result.next_continuation_token;
         self.done = self.continuation_token.is_none();
         self.page = result.contents.into_iter();
@@ -175,6 +176,9 @@ impl S3Walk {
     /// directories, then the object's own entry (unless it was itself a folder marker
     /// already queued as one of those ancestors).
     fn handle_object(&mut self, obj: &Object) {
+        if is_control_key(&obj.key) {
+            return;
+        }
         let Some(rel_key) = obj.key.strip_prefix(&self.prefix) else {
             return; // Shouldn't happen: S3 only returns keys under the requested prefix.
         };
@@ -222,6 +226,17 @@ impl S3Walk {
                 .push_back(entry::from_object(obj, full_rel_path));
         }
     }
+}
+
+/// True for an object that `nodh` writes for itself: a lock, or a write check. A bucket can
+/// be both the destination of one flow and the source of another, and these are not files
+/// anyone asked to back up.
+fn is_control_key(key: &str) -> bool {
+    CONTROL_DIRS.iter().any(|dir| {
+        key.strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/'))
+            || key.contains(&format!("/{dir}/"))
+    })
 }
 
 fn is_excluded_or_under_excluded(cfg: &ScanCfg, rel_path: &Path) -> bool {
@@ -304,10 +319,7 @@ impl S3Reader {
                 self.chunk_pos = 0;
                 Ok(())
             }
-            Err(e) => Err(io::Error::other(format!(
-                "S3 GetObject range failed for {}: {e}",
-                self.key
-            ))),
+            Err(e) => Err(failure::to_io(&e)),
         }
     }
 }
@@ -395,6 +407,15 @@ mod tests {
             contents: objects,
             common_prefixes: None,
         }
+    }
+
+    #[test]
+    fn only_nodhs_own_objects_are_control_keys() {
+        assert!(is_control_key(".nodh/locks/u.lock"));
+        assert!(is_control_key("mac/.nodh/locks/u.lock"));
+        assert!(is_control_key(".nodh/check/1-2-3"));
+        assert!(!is_control_key("mac/.nodh/location.json"));
+        assert!(!is_control_key("mac/x.nodh/locks/u.lock"));
     }
 
     struct FakeStore {

@@ -14,18 +14,25 @@
 //! [`LOCK_TTL_SECS`], via an atomic compare-and-swap so two processes racing to reclaim
 //! the same stale lock can't both win.
 //!
-//! Not wired into `nodh-engine` here — that's a later PR, alongside `backend.rs` routing.
-//! This module only builds and unit-tests the mechanism itself.
+//! Each claim carries a token that no other claim has. A reply can be lost after the
+//! provider has stored the claim, and the retry then finds the key taken; the token is what
+//! tells a claim this process made from one that belongs to someone else.
+//!
+//! `nodh-engine/src/runlock.rs` calls [`acquire`] for every flow whose destination is S3.
 
-use crate::client;
 use crate::store::ObjectStore;
+use crate::{client, failure};
 use nodh_core::slash_path::to_slash_lossy;
 use nodh_core::{Flow, Location, NodhError, Result, time};
 use s3::bucket::Bucket;
 use s3::error::S3Error;
 use serde::{Deserialize, Serialize};
-use std::io;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
+
+/// Where lock objects live, relative to a flow's prefix.
+pub(crate) const LOCK_DIR: &str = ".nodh/locks";
 
 /// How long an unreclaimed lock claim is trusted before a new acquire attempt treats
 /// it as abandoned. Deliberately conservative: too short risks preempting a
@@ -43,6 +50,23 @@ struct LockClaim {
     pid: u32,
     /// RFC 3339 UTC, `nodh_core::time::now_rfc3339`'s shape.
     claimed_at: String,
+    /// Identifies this one claim. Empty in a claim written by version 0.2.2 or older.
+    #[serde(default)]
+    token: String,
+}
+
+/// A value no other claim has: not from this process (the counter), not from another run
+/// of it or another computer (the start time, to the nanosecond, and the process id).
+pub(crate) fn unique_token() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    format!(
+        "{}-{nanos}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 /// The result of attempting to acquire a lock: either a real claim, or a definitive
@@ -63,7 +87,7 @@ pub enum LockOutcome {
 pub struct S3Lock {
     store: Arc<dyn ObjectStore>,
     key: String,
-    etag: String,
+    token: String,
 }
 
 impl Drop for S3Lock {
@@ -75,8 +99,8 @@ impl Drop for S3Lock {
         // locking exists to prevent. Best-effort either way: `Drop` can't propagate an
         // error, and a delete that silently fails just outlives its TTL and gets
         // reclaimed by the next run — an acceptable, not a silently-unsafe, outcome.
-        if let Ok((_, Some(current_etag))) = self.store.get_object(&self.key)
-            && current_etag == self.etag
+        if let Ok((current, _)) = self.store.get_object(&self.key)
+            && is_ours(&current, &self.token)
         {
             let _ = self.store.delete_object(&self.key);
         }
@@ -91,21 +115,26 @@ impl Drop for S3Lock {
 fn lock_key(flow: &Flow) -> String {
     let prefix = to_slash_lossy(&flow.dest_prefix);
     if prefix.is_empty() {
-        format!(".nodh/locks/{}.lock", flow.uuid)
+        format!("{LOCK_DIR}/{}.lock", flow.uuid)
     } else {
-        format!("{prefix}/.nodh/locks/{}.lock", flow.uuid)
+        format!("{prefix}/{LOCK_DIR}/{}.lock", flow.uuid)
     }
 }
 
-fn claim_bytes(host: &str) -> Vec<u8> {
+fn claim_bytes(host: &str, token: &str) -> Vec<u8> {
     let claim = LockClaim {
         host: host.to_owned(),
         pid: std::process::id(),
         claimed_at: time::now_rfc3339(),
+        token: token.to_owned(),
     };
     // `LockClaim` is a fixed, all-`String`/`u32` shape — serialization cannot fail in
     // practice, but `unwrap`/`expect` are denied outside tests regardless.
     serde_json::to_vec(&claim).unwrap_or_default()
+}
+
+fn is_ours(bytes: &[u8], token: &str) -> bool {
+    serde_json::from_slice::<LockClaim>(bytes).is_ok_and(|claim| claim.token == token)
 }
 
 fn is_stale(bytes: &[u8]) -> bool {
@@ -139,70 +168,99 @@ pub fn acquire(location: &Location, flow: &Flow, host: &str) -> Result<LockOutco
 }
 
 fn acquire_with(store: Arc<dyn ObjectStore>, flow: &Flow, host: &str) -> Result<LockOutcome> {
-    let key = lock_key(flow);
-    let body = claim_bytes(host);
-
-    match store.put_if_absent(&key, &body) {
-        Ok(etag) => return Ok(LockOutcome::Acquired(S3Lock { store, key, etag })),
-        Err(S3Error::HttpFailWithBody(412, _)) => {} // contested: fall through
-        Err(S3Error::HttpFailWithBody(400, _)) => return Ok(LockOutcome::Unsupported),
-        Err(e) => return Err(destination_error(&key, &e)),
-    }
-
-    reclaim_if_stale(&store, &key, &body, flow)
+    let attempt = Attempt {
+        store,
+        key: lock_key(flow),
+        token: unique_token(),
+        flow,
+        host,
+    };
+    attempt.claim()
 }
 
-fn reclaim_if_stale(
-    store: &Arc<dyn ObjectStore>,
-    key: &str,
-    body: &[u8],
-    flow: &Flow,
-) -> Result<LockOutcome> {
-    let (existing_bytes, existing_etag) = match store.get_object(key) {
-        Ok(found) => found,
-        // The contested claim vanished between the failed put_if_absent and this
-        // read — someone released it. Safe to retry the claim once.
-        Err(S3Error::HttpFailWithBody(404, _)) => {
-            return match store.put_if_absent(key, body) {
-                Ok(etag) => Ok(LockOutcome::Acquired(S3Lock {
-                    store: Arc::clone(store),
-                    key: key.to_owned(),
-                    etag,
-                })),
-                Err(S3Error::HttpFailWithBody(412, _)) => busy(flow),
-                Err(e) => Err(destination_error(key, &e)),
-            };
+/// One try at a flow's lock, carrying what every step of it needs.
+struct Attempt<'a> {
+    store: Arc<dyn ObjectStore>,
+    key: String,
+    token: String,
+    flow: &'a Flow,
+    host: &'a str,
+}
+
+impl Attempt<'_> {
+    fn claim(self) -> Result<LockOutcome> {
+        let body = claim_bytes(self.host, &self.token);
+        match self.store.put_if_absent(&self.key, &body) {
+            Ok(_) => return Ok(self.acquired()),
+            Err(e) if is_contested(&e) => {}
+            Err(e) if is_unsupported(&e) => return Ok(LockOutcome::Unsupported),
+            Err(e) => return Err(failure::destination(&self.key, &e)),
         }
-        Err(e) => return Err(destination_error(key, &e)),
-    };
 
-    if !is_stale(&existing_bytes) {
-        return busy(flow);
-    }
-    let Some(etag) = existing_etag else {
-        // Can't safely reclaim without an ETag to compare-and-swap against.
-        return busy(flow);
-    };
+        let (existing, etag) = match self.store.get_object(&self.key) {
+            Ok(found) => found,
+            // The contested claim vanished between the failed write and this read —
+            // someone released it. Safe to retry the claim once.
+            Err(e) if failure::is_missing_object(&e) => {
+                return match self.store.put_if_absent(&self.key, &body) {
+                    Ok(_) => Ok(self.acquired()),
+                    Err(e) => self.settle(&e),
+                };
+            }
+            Err(e) => return Err(failure::destination(&self.key, &e)),
+        };
+        if is_ours(&existing, &self.token) {
+            return Ok(self.acquired());
+        }
+        // Without an ETag there is nothing to compare-and-swap against.
+        let (true, Some(etag)) = (is_stale(&existing), etag) else {
+            return busy(self.flow);
+        };
 
-    match store.put_if_match(key, &etag, body) {
-        Ok(new_etag) => Ok(LockOutcome::Acquired(S3Lock {
-            store: Arc::clone(store),
-            key: key.to_owned(),
-            etag: new_etag,
-        })),
-        // Someone else reclaimed or renewed it first — genuinely contested now.
-        Err(_) => busy(flow),
+        match self.store.put_if_match(&self.key, &etag, &body) {
+            Ok(_) => Ok(self.acquired()),
+            Err(e) => self.settle(&e),
+        }
     }
+
+    /// What a refused conditional write means: this claim after all (its reply was lost and
+    /// the retry found it), another run's claim, or a failure that says nothing about who
+    /// holds the lock.
+    fn settle(self, error: &S3Error) -> Result<LockOutcome> {
+        if !is_contested(error) && !failure::is_missing_object(error) {
+            return Err(failure::destination(&self.key, error));
+        }
+        match self.store.get_object(&self.key) {
+            Ok((current, _)) if is_ours(&current, &self.token) => Ok(self.acquired()),
+            _ => busy(self.flow),
+        }
+    }
+
+    fn acquired(self) -> LockOutcome {
+        LockOutcome::Acquired(S3Lock {
+            store: self.store,
+            key: self.key,
+            token: self.token,
+        })
+    }
+}
+
+/// `412`: the condition did not hold. `409`: another conditional write to the same key was
+/// in flight.
+fn is_contested(error: &S3Error) -> bool {
+    matches!(failure::status(error), Some(409 | 412))
+}
+
+/// The answers providers without conditional writes give to one. They differ: some reject
+/// the header as a bad request, others say that it is not implemented.
+fn is_unsupported(error: &S3Error) -> bool {
+    matches!(failure::status(error), Some(400 | 405 | 501))
 }
 
 fn busy(flow: &Flow) -> Result<LockOutcome> {
     Err(NodhError::FlowBusy {
         flow: flow.name.clone(),
     })
-}
-
-fn destination_error(key: &str, source: &S3Error) -> NodhError {
-    NodhError::destination_io(key, io::Error::other(source.to_string()))
 }
 
 #[cfg(test)]
@@ -217,6 +275,9 @@ mod tests {
         objects: HashMap<String, (Vec<u8>, String)>,
         next_etag: u32,
         force_error: Option<S3Error>,
+        /// Stores the next claim, then reports it as refused: what a retry sees when the
+        /// reply to the first try was lost.
+        lose_next_reply: bool,
     }
 
     struct FakeStore(Mutex<FakeState>);
@@ -276,6 +337,9 @@ mod tests {
             state
                 .objects
                 .insert(key.to_owned(), (bytes.to_vec(), etag.clone()));
+            if std::mem::take(&mut state.lose_next_reply) {
+                return Err(S3Error::HttpFailWithBody(412, "already exists".into()));
+            }
             Ok(etag)
         }
 
@@ -330,6 +394,7 @@ mod tests {
             host: "dead-host".to_owned(),
             pid: 1,
             claimed_at: time::format_rfc3339(time::now_secs() - LOCK_TTL_SECS - 60),
+            token: String::new(),
         };
         serde_json::to_vec(&claim).unwrap()
     }
@@ -349,7 +414,7 @@ mod tests {
         let store = FakeStore::new();
         let f = flow();
         let key = lock_key(&f);
-        store.seed(&key, claim_bytes("other-host"));
+        store.seed(&key, claim_bytes("other-host", "other"));
 
         let Err(err) = acquire_with(store as Arc<dyn ObjectStore>, &f, "host-a") else {
             panic!("expected FlowBusy");
@@ -387,11 +452,25 @@ mod tests {
     }
 
     #[test]
-    fn a_400_shaped_rejection_means_unsupported() {
+    fn every_answer_for_a_missing_feature_means_unsupported() {
+        for status in [400, 405, 501] {
+            let store = FakeStore::new();
+            store.force_next_error(S3Error::HttpFailWithBody(status, "no".into()));
+            let outcome = acquire_with(store as Arc<dyn ObjectStore>, &flow(), "host-a").unwrap();
+            assert!(matches!(outcome, LockOutcome::Unsupported), "{status}");
+        }
+    }
+
+    #[test]
+    fn a_claim_whose_reply_was_lost_is_still_ours() {
         let store = FakeStore::new();
-        store.force_next_error(S3Error::HttpFailWithBody(400, "bad request".into()));
-        let outcome = acquire_with(store as Arc<dyn ObjectStore>, &flow(), "host-a").unwrap();
-        assert!(matches!(outcome, LockOutcome::Unsupported));
+        store.0.lock().unwrap().lose_next_reply = true;
+        let f = flow();
+        let outcome =
+            acquire_with(Arc::clone(&store) as Arc<dyn ObjectStore>, &f, "host-a").unwrap();
+        assert!(matches!(outcome, LockOutcome::Acquired(_)));
+        drop(outcome);
+        assert!(!store.exists(&lock_key(&f)));
     }
 
     #[test]
@@ -422,15 +501,15 @@ mod tests {
         // the new legitimate holder's claim.
         let store = FakeStore::new();
         let key = "flow-a/.nodh/locks/zombie.lock".to_owned();
-        let original_etag = store.seed(&key, claim_bytes("zombie-host"));
+        store.seed(&key, claim_bytes("zombie-host", "zombie"));
         let zombie = S3Lock {
             store: Arc::clone(&store) as Arc<dyn ObjectStore>,
             key: key.clone(),
-            etag: original_etag,
+            token: "zombie".to_owned(),
         };
 
         // Someone else reclaims it in the meantime.
-        store.seed(&key, claim_bytes("new-host"));
+        store.seed(&key, claim_bytes("new-host", "new"));
 
         drop(zombie);
         assert!(

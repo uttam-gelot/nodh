@@ -15,10 +15,10 @@
 //! interrupted upload already landed. Restarting is correct, if less efficient than
 //! local's real resume.
 
-use crate::client;
 use crate::entry::{self, meta_from_object};
 use crate::source::S3Reader;
 use crate::store::ObjectStore;
+use crate::{client, failure};
 use nodh_core::slash_path::to_slash_lossy;
 use nodh_core::traits::CommitOutcome;
 use nodh_core::{
@@ -36,6 +36,22 @@ use std::sync::{Arc, Mutex};
 /// applies to every part except the last); matches [`crate::source`]'s `CHUNK_SIZE` for
 /// symmetry, though the two are independent choices.
 const PART_SIZE: usize = 8 * 1024 * 1024;
+
+/// Parts a file of the size announced to `begin_sized` is split into at most. S3 stops at
+/// 10,000; the rest is room for a file that grows while it is copied.
+const PLANNED_PARTS: u64 = 9_000;
+
+/// How much larger the parts after [`PLANNED_PARTS`] are.
+const OVERRUN_FACTOR: usize = 8;
+
+/// Part size that fits a file of `expected` bytes in [`PLANNED_PARTS`] parts. Parts are held
+/// in memory, so they grow only for a file that needs it (above about 70 GiB).
+fn part_size_for(expected: u64) -> usize {
+    let needed = expected
+        .div_ceil(PLANNED_PARTS)
+        .next_multiple_of(1024 * 1024);
+    usize::try_from(needed).unwrap_or(usize::MAX).max(PART_SIZE)
+}
 
 /// What `S3Sink` remembers about an in-progress multipart upload between `begin`/write
 /// and `commit`/`abort`.
@@ -93,6 +109,31 @@ impl S3Sink {
         }
     }
 
+    fn start(&self, rel_path: &Path, part_size: usize) -> Result<Box<dyn StagedWrite>> {
+        let key = self.key_for(rel_path);
+        let upload_id = self
+            .store
+            .initiate_multipart(&key)
+            .map_err(|e| failure::destination(rel_path, &e))?;
+        self.pending
+            .lock()
+            .map_err(|_| lock_poisoned(&upload_id))?
+            .insert(
+                upload_id.clone(),
+                PendingUpload {
+                    key: key.clone(),
+                    parts: Vec::new(),
+                },
+            );
+        Ok(Box::new(S3StagedWrite::new(
+            Arc::clone(&self.store),
+            Arc::clone(&self.pending),
+            key,
+            upload_id,
+            part_size,
+        )))
+    }
+
     fn take_pending(&self, upload_id: &str) -> Result<Option<PendingUpload>> {
         Ok(self
             .pending
@@ -122,28 +163,15 @@ impl Sink for S3Sink {
     }
 
     fn begin(&self, rel_path: &Path) -> Result<Box<dyn StagedWrite>> {
-        let key = self.key_for(rel_path);
-        let upload_id = self
-            .store
-            .initiate_multipart(&key)
-            .map_err(|e| NodhError::destination_io(rel_path, io::Error::other(e.to_string())))?;
-        self.pending
-            .lock()
-            .map_err(|_| lock_poisoned(&upload_id))?
-            .insert(
-                upload_id.clone(),
-                PendingUpload {
-                    key: key.clone(),
-                    parts: Vec::new(),
-                },
-            );
-        Ok(Box::new(S3StagedWrite::new(
-            Arc::clone(&self.store),
-            Arc::clone(&self.pending),
-            key,
-            upload_id,
-            PART_SIZE,
-        )))
+        self.start(rel_path, PART_SIZE)
+    }
+
+    fn begin_sized(&self, rel_path: &Path, expected: u64) -> Result<Box<dyn StagedWrite>> {
+        self.start(rel_path, part_size_for(expected))
+    }
+
+    fn can_resume(&self) -> bool {
+        false
     }
 
     fn resume(&self, _staged_name: &str, _offset: u64) -> Result<Option<Box<dyn StagedWrite>>> {
@@ -152,15 +180,24 @@ impl Sink for S3Sink {
 
     fn commit(&self, staged: StagedHandle, rel_path: &Path, _meta: &Meta) -> Result<CommitOutcome> {
         let upload_id = staged.staged_name;
-        let pending = self.take_pending(&upload_id)?.ok_or_else(|| {
+        // The entry stays until the object is published: after a failed completion the
+        // caller aborts, and `abort` finds the upload to discard through it.
+        let parts = self
+            .pending
+            .lock()
+            .map_err(|_| lock_poisoned(&upload_id))?
+            .get(&upload_id)
+            .map(|upload| (upload.key.clone(), upload.parts.clone()));
+        let (key, parts) = parts.ok_or_else(|| {
             NodhError::destination_io(
                 rel_path,
                 io::Error::other(format!("no pending multipart upload for {upload_id}")),
             )
         })?;
         self.store
-            .complete_multipart(&pending.key, &upload_id, pending.parts)
-            .map_err(|e| NodhError::destination_io(rel_path, io::Error::other(e.to_string())))?;
+            .complete_multipart(&key, &upload_id, parts)
+            .map_err(|e| failure::destination(rel_path, &e))?;
+        self.take_pending(&upload_id)?;
         Ok(CommitOutcome {
             bytes_written: staged.bytes_written,
             // S3 can hold none of `Meta`'s fields natively — everything is offloaded,
@@ -175,14 +212,12 @@ impl Sink for S3Sink {
         let Some(pending) = self.take_pending(&upload_id)? else {
             return Ok(()); // Already gone: idempotent, per the trait's contract.
         };
-        self.store
-            .abort_multipart(&pending.key, &upload_id)
-            .map_err(|e| {
-                NodhError::destination_io(
-                    PathBuf::from(&pending.key),
-                    io::Error::other(e.to_string()),
-                )
-            })
+        match self.store.abort_multipart(&pending.key, &upload_id) {
+            Err(e) if !failure::is_missing_object(&e) => {
+                Err(failure::destination(&pending.key, &e))
+            }
+            _ => Ok(()),
+        }
     }
 
     fn create_dir(&self, _rel_path: &Path, _meta: &Meta) -> Result<CommitOutcome> {
@@ -222,28 +257,36 @@ impl Sink for S3Sink {
     fn write_sidecar(&self, dir_rel: &Path, entries: &[SidecarEntry]) -> Result<()> {
         let key = self.key_for(&dir_rel.join(SIDECAR_FILE));
         if entries.is_empty() {
-            return self.store.delete_object(&key).map_err(|e| {
-                NodhError::destination_io(PathBuf::from(&key), io::Error::other(e.to_string()))
-            });
+            return self
+                .store
+                .delete_object(&key)
+                .map_err(|e| failure::destination(&key, &e));
         }
         let bytes = sidecar::encode(entries);
-        self.store.put_object(&key, &bytes).map_err(|e| {
-            NodhError::destination_io(PathBuf::from(&key), io::Error::other(e.to_string()))
-        })
+        self.store
+            .put_object(&key, &bytes)
+            .map_err(|e| failure::destination(&key, &e))
     }
 
     fn remove(&self, rel_path: &Path) -> Result<()> {
         let key = self.key_for(rel_path);
         self.store
             .delete_object(&key)
-            .map_err(|e| NodhError::destination_io(rel_path, io::Error::other(e.to_string())))
+            .map_err(|e| failure::destination(rel_path, &e))
     }
 
     fn prune_staging(&self, keep: &HashSet<String>) -> Result<u64> {
-        let prefix = to_slash_lossy(&self.dest_prefix).into_owned();
-        let uploads = self.store.list_multipart_uploads(&prefix).map_err(|e| {
-            NodhError::destination_io(&self.dest_prefix, io::Error::other(e.to_string()))
-        })?;
+        // With no prefix every upload in the bucket would match, and an upload does not say
+        // who started it. Another program's work in progress must not be discarded.
+        if self.dest_prefix.as_os_str().is_empty() {
+            return Ok(0);
+        }
+        // The trailing slash keeps "photos" from also matching "photos-2024".
+        let prefix = format!("{}/", to_slash_lossy(&self.dest_prefix));
+        let uploads = self
+            .store
+            .list_multipart_uploads(&prefix)
+            .map_err(|e| failure::destination(&self.dest_prefix, &e))?;
 
         let mut removed = 0u64;
         for (key, upload_id) in uploads {
@@ -264,7 +307,7 @@ impl Sink for S3Sink {
         let page = self
             .store
             .list_page(&key, None)
-            .map_err(|e| NodhError::destination_io(rel_path, io::Error::other(e.to_string())))?;
+            .map_err(|e| failure::destination(rel_path, &e))?;
         let Some(obj) = page.contents.into_iter().find(|o| o.key == key) else {
             return Ok(None);
         };
@@ -280,6 +323,9 @@ impl Sink for S3Sink {
 /// A multipart upload in progress: bytes are buffered until a full part accumulates,
 /// then uploaded immediately (not deferred to `sync`/`finish`) so memory use stays
 /// bounded regardless of file size.
+///
+/// An upload that is dropped before [`StagedWrite::finish`] succeeds is aborted: nothing can
+/// continue it, and the provider charges for its parts until somebody removes them.
 struct S3StagedWrite {
     store: Arc<dyn ObjectStore>,
     pending: Arc<Mutex<HashMap<String, PendingUpload>>>,
@@ -289,6 +335,23 @@ struct S3StagedWrite {
     buf: Vec<u8>,
     next_part_number: u32,
     bytes_written: u64,
+    finished: bool,
+}
+
+impl Drop for S3StagedWrite {
+    fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
+        let still_pending = self
+            .pending
+            .lock()
+            .is_ok_and(|mut pending| pending.remove(&self.upload_id).is_some());
+        if still_pending {
+            // Best effort: what this misses, `prune_staging` removes on the next run.
+            let _ = self.store.abort_multipart(&self.key, &self.upload_id);
+        }
+    }
 }
 
 impl S3StagedWrite {
@@ -308,6 +371,17 @@ impl S3StagedWrite {
             buf: Vec::new(),
             next_part_number: 1,
             bytes_written: 0,
+            finished: false,
+        }
+    }
+
+    /// Size of the next part. Past the planned number of parts the file is larger than it
+    /// was announced to be, and larger parts keep it under S3's limit.
+    fn next_part_size(&self) -> usize {
+        if u64::from(self.next_part_number) > PLANNED_PARTS {
+            self.part_size.saturating_mul(OVERRUN_FACTOR)
+        } else {
+            self.part_size
         }
     }
 
@@ -317,8 +391,9 @@ impl S3StagedWrite {
     /// parts durable. A sub-part-size tail is only ever finalized by [`Self::finish`],
     /// which is allowed to send an undersized *last* part.
     fn flush_full_parts(&mut self) -> io::Result<()> {
-        while self.buf.len() >= self.part_size {
-            let chunk: Vec<u8> = self.buf.drain(..self.part_size).collect();
+        while self.buf.len() >= self.next_part_size() {
+            let size = self.next_part_size();
+            let chunk: Vec<u8> = self.buf.drain(..size).collect();
             self.upload_part(chunk)?;
         }
         Ok(())
@@ -340,10 +415,11 @@ impl S3StagedWrite {
             .store
             .put_part(&self.key, &self.upload_id, part_number, chunk)
             .map_err(|e| {
-                io::Error::other(format!(
-                    "S3 multipart part {part_number} failed for {}: {e}",
-                    self.key
-                ))
+                let cause = failure::to_io(&e);
+                io::Error::new(
+                    cause.kind(),
+                    format!("upload of part {part_number}: {cause}"),
+                )
             })?;
         self.next_part_number += 1;
 
@@ -388,6 +464,7 @@ impl StagedWrite for S3StagedWrite {
     fn finish(mut self: Box<Self>) -> Result<StagedHandle> {
         self.flush_remainder()
             .map_err(|e| NodhError::destination_io(PathBuf::from(&self.key), e))?;
+        self.finished = true;
         Ok(StagedHandle {
             staged_name: self.upload_id.clone(),
             bytes_written: self.bytes_written,
@@ -408,6 +485,8 @@ mod tests {
         uploads: HashMap<String, (String, Vec<Part>)>, // upload_id -> (key, parts)
         next_upload_id: u32,
         aborted: Vec<String>,
+        fail_parts: bool,
+        fail_completion: bool,
     }
 
     struct FakeStore(StdMutex<FakeState>);
@@ -519,6 +598,9 @@ mod tests {
             bytes: Vec<u8>,
         ) -> std::result::Result<Part, S3Error> {
             let mut state = self.0.lock().unwrap();
+            if state.fail_parts {
+                return Err(S3Error::HttpFailWithBody(503, String::new()));
+            }
             let etag = format!("etag-{part_number}-{}", bytes.len());
             if let Some((_, parts)) = state.uploads.get_mut(upload_id) {
                 parts.push(Part {
@@ -536,6 +618,9 @@ mod tests {
             parts: Vec<Part>,
         ) -> std::result::Result<(), S3Error> {
             let mut state = self.0.lock().unwrap();
+            if state.fail_completion {
+                return Err(S3Error::HttpFailWithBody(500, String::new()));
+            }
             state.uploads.remove(upload_id);
             // Content doesn't matter for these tests; recording that completion
             // happened (and with how many parts) is what assertions check.
@@ -669,6 +754,65 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_completion_can_still_be_aborted() {
+        let store = FakeStore::new();
+        let s3 = sink(Arc::clone(&store));
+        let handle = s3.begin(Path::new("a.bin")).unwrap().finish().unwrap();
+        let upload_id = handle.staged_name.clone();
+
+        store.0.lock().unwrap().fail_completion = true;
+        assert!(s3.commit(handle, Path::new("a.bin"), &meta()).is_err());
+        s3.abort(StagedHandle {
+            staged_name: upload_id.clone(),
+            bytes_written: 0,
+        })
+        .unwrap();
+        assert!(store.was_aborted(&upload_id));
+    }
+
+    #[test]
+    fn an_upload_that_never_finishes_is_aborted() {
+        let store = FakeStore::new();
+        let s3 = sink(Arc::clone(&store));
+        let given_up = s3.begin(Path::new("a.bin")).unwrap();
+        let given_up_id = given_up.staged_name().to_owned();
+        drop(given_up);
+        assert!(store.was_aborted(&given_up_id));
+
+        let failing = s3.begin(Path::new("b.bin")).unwrap();
+        let failing_id = failing.staged_name().to_owned();
+        store.0.lock().unwrap().fail_parts = true;
+        assert!(failing.finish().is_err());
+        assert!(store.was_aborted(&failing_id));
+    }
+
+    #[test]
+    fn every_file_s3_can_hold_fits_in_its_part_limit() {
+        const MIB: u64 = 1024 * 1024;
+        assert_eq!(part_size_for(0), PART_SIZE);
+        assert_eq!(part_size_for(70 * 1024 * MIB), PART_SIZE);
+        for size in [80 * 1024 * MIB, 1024 * 1024 * MIB, 5 * 1024 * 1024 * MIB] {
+            assert!(size.div_ceil(part_size_for(size) as u64) <= PLANNED_PARTS);
+        }
+    }
+
+    #[test]
+    fn parts_grow_when_a_file_outgrows_its_plan() {
+        let store = FakeStore::new();
+        let s3 = sink(Arc::clone(&store));
+        let mut staged = S3StagedWrite::new(
+            Arc::clone(&store) as Arc<dyn ObjectStore>,
+            Arc::clone(&s3.pending),
+            "flow-a/log".to_owned(),
+            "upload-1".to_owned(),
+            4,
+        );
+        assert_eq!(staged.next_part_size(), 4);
+        staged.next_part_number = u32::try_from(PLANNED_PARTS).unwrap() + 1;
+        assert_eq!(staged.next_part_size(), 4 * OVERRUN_FACTOR);
+    }
+
+    #[test]
     fn aborting_an_already_gone_upload_is_not_an_error() {
         let store = FakeStore::new();
         let s3 = sink(store);
@@ -707,7 +851,8 @@ mod tests {
         let mine = sink(Arc::clone(&store));
         let other = S3Sink {
             store: Arc::clone(&store) as Arc<dyn ObjectStore>,
-            dest_prefix: PathBuf::from("flow-b"),
+            // Starts with this flow's whole prefix: only the slash tells them apart.
+            dest_prefix: PathBuf::from("flow-a-2024"),
             caps: LocationCaps::default(),
             pending: Arc::new(Mutex::new(HashMap::new())),
         };
@@ -721,6 +866,18 @@ mod tests {
             "must not touch the other flow's in-progress upload"
         );
         assert!(!store.upload_exists(&mine_handle.staged_name));
+    }
+
+    #[test]
+    fn prune_staging_leaves_a_bucket_alone_when_the_flow_has_no_prefix() {
+        let store = FakeStore::new();
+        let root = S3Sink {
+            dest_prefix: PathBuf::new(),
+            ..sink(Arc::clone(&store))
+        };
+        let other_tool = store.initiate_multipart("theirs/video.mov").unwrap();
+        assert_eq!(root.prune_staging(&HashSet::new()).unwrap(), 0);
+        assert!(store.upload_exists(&other_tool));
     }
 
     #[test]

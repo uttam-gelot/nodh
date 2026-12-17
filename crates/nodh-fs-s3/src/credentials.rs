@@ -5,6 +5,7 @@
 //! couldn't disambiguate two locations backed by different providers. `{prefix}
 //! _ACCESS_KEY_ID` and `{prefix}_SECRET_ACCESS_KEY` are read instead, so each location's
 //! credentials live under names the location itself chose at `nodh location add` time.
+//! `{prefix}_SESSION_TOKEN` is read too when it is set, for temporary credentials.
 
 use nodh_core::{NodhError, Result};
 use s3::creds::Credentials;
@@ -19,6 +20,9 @@ pub fn resolve_from_env(prefix: &str) -> Result<Credentials> {
 }
 
 /// Reads `{prefix}_ACCESS_KEY_ID` and `{prefix}_SECRET_ACCESS_KEY` via `get`.
+///
+/// `{prefix}_SESSION_TOKEN` is optional: temporary credentials (AWS SSO, an assumed role)
+/// are refused without it, and permanent ones have none.
 ///
 /// Both variables are checked before failing, so a caller missing both is told about
 /// both at once rather than fixing one and re-running to learn about the other — same
@@ -50,12 +54,19 @@ pub fn resolve(prefix: &str, get: impl Fn(&str) -> Option<String>) -> Result<Cre
     let access_key = access_key.unwrap_or_default();
     let secret_key = secret_key.unwrap_or_default();
 
-    Credentials::new(Some(&access_key), Some(&secret_key), None, None, None).map_err(|e| {
-        NodhError::Validation {
-            message: format!(
-                "could not build S3 credentials from {access_key_var}/{secret_key_var}: {e}"
-            ),
-        }
+    let token = get(&format!("{prefix}_SESSION_TOKEN")).filter(|raw| !raw.trim().is_empty());
+
+    Credentials::new(
+        Some(&access_key),
+        Some(&secret_key),
+        None,
+        token.as_deref(),
+        None,
+    )
+    .map_err(|e| NodhError::Validation {
+        message: format!(
+            "could not build S3 credentials from {access_key_var}/{secret_key_var}: {e}"
+        ),
     })
 }
 
@@ -102,6 +113,23 @@ mod tests {
         .unwrap();
         assert_eq!(creds.access_key.as_deref(), Some("AKIAEXAMPLE"));
         assert_eq!(creds.secret_key.as_deref(), Some("secret"));
+    }
+
+    #[test]
+    fn a_session_token_is_used_when_set_and_ignored_when_blank() {
+        let with_token = |token| {
+            let creds = resolve(
+                "NODH_S3_TEST",
+                env(&[
+                    ("NODH_S3_TEST_ACCESS_KEY_ID", "ASIAEXAMPLE"),
+                    ("NODH_S3_TEST_SECRET_ACCESS_KEY", "secret"),
+                    ("NODH_S3_TEST_SESSION_TOKEN", token),
+                ]),
+            );
+            creds.unwrap().session_token
+        };
+        assert_eq!(with_token("temporary").as_deref(), Some("temporary"));
+        assert_eq!(with_token(" "), None);
     }
 
     #[test]

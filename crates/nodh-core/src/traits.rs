@@ -352,6 +352,27 @@ pub trait Sink: Send + Sync {
     /// Returns [`crate::NodhError::Destination`] if the staging area cannot be written.
     fn begin(&self, rel_path: &Path) -> Result<Box<dyn StagedWrite>>;
 
+    /// [`Sink::begin`] for a file expected to be `expected` bytes long.
+    ///
+    /// The size is a hint and not a limit: a file can grow while it is read. An object store
+    /// uses it to pick an upload part size, because the number of parts has a maximum.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sink::begin`].
+    fn begin_sized(&self, rel_path: &Path, expected: u64) -> Result<Box<dyn StagedWrite>> {
+        let _ = expected;
+        self.begin(rel_path)
+    }
+
+    /// Whether a later run can continue a staged write with [`Sink::resume`].
+    ///
+    /// `false` tells the engine not to record checkpoints: a slot that nothing can reopen
+    /// would only hold space until it is pruned.
+    fn can_resume(&self) -> bool {
+        true
+    }
+
     /// Reopens the staged write named by `staged_name`, positioned at `offset`.
     ///
     /// This is what makes a forty-gigabyte file survive an unplugged drive: the bytes
