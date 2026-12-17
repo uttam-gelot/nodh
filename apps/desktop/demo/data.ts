@@ -1,4 +1,5 @@
 import type { FlowSummary, LocationSummary } from "@/schemas/app-bootstrap";
+import type { S3KeySet } from "@/schemas/s3-keys";
 import type { CatalogStats } from "@/schemas/catalog-stats";
 import type { DriveSpace } from "@/schemas/drive-space";
 import type { BrowseFileEntry } from "@/schemas/files-browse";
@@ -471,4 +472,22 @@ export function driveSpace(state: DemoState): DriveSpace[] {
         })),
     },
   ];
+}
+
+/** One set of saved keys for each S3 Location of the demo. */
+export function s3KeySets(state: DemoState): S3KeySet[] {
+  return state.locations.flatMap((place) =>
+    place.credential_env
+      ? [
+          {
+            prefix: place.credential_env,
+            location_ids: [place.id],
+            location_names: [place.name],
+            source: "file" as const,
+            masked_id: `AKIA…${String(place.id).padStart(2, "0")}QX`,
+            problem: null,
+          },
+        ]
+      : [],
+  );
 }

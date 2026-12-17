@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LocationsPage } from "@/features/locations/locations-page";
 import { settingRow } from "../../../test/fixtures/setting-row";
-import { nameCheckFailed, nameCheckOk, nativeError } from "../../../test/fixtures/query-results";
+import {
+  mutationResult,
+  nameCheckFailed,
+  nameCheckOk,
+  nativeError,
+  queryResult,
+} from "../../../test/fixtures/query-results";
 
 const forgetLocation = vi.hoisted(() => vi.fn());
 const probeLocation = vi.hoisted(() => vi.fn());
@@ -16,6 +22,26 @@ type NameCheckState = { current: (name: string) => unknown };
 type UpdateState = { isError: boolean; error: unknown };
 const nameCheck = vi.hoisted((): NameCheckState => ({ current: () => ({}) }));
 const updateState = vi.hoisted((): UpdateState => ({ isError: false, error: null }));
+
+const archiveKeys = {
+  prefix: "NODH_S3_ARCHIVE",
+  location_ids: [2],
+  location_names: ["Archive"],
+  source: "file",
+  masked_id: "AKIA…7Q2X",
+  problem: null,
+};
+/** What the S3 hooks answer. Set again before every test. */
+const s3 = {
+  preview: mutationResult(),
+  add: mutationResult(),
+  replace: mutationResult(),
+  keys: queryResult([archiveKeys]),
+};
+
+vi.mock("@/components/ui/select", async () => ({
+  Select: (await import("../../../test/fixtures/native-select")).NativeSelect,
+}));
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: vi.fn(),
@@ -97,19 +123,10 @@ vi.mock("@/app/queries", () => ({
     reset: vi.fn(),
     mutate: vi.fn(),
   }),
-  usePreviewS3Location: () => ({
-    data: undefined,
-    isPending: false,
-    isError: false,
-    reset: vi.fn(),
-    mutate: vi.fn(),
-  }),
-  useAddS3Location: () => ({
-    isPending: false,
-    isError: false,
-    reset: vi.fn(),
-    mutate: vi.fn(),
-  }),
+  usePreviewS3Location: () => s3.preview,
+  useAddS3Location: () => s3.add,
+  useS3Keys: () => s3.keys,
+  useReplaceS3Keys: () => s3.replace,
   useAutoBackupPreview: () => ({
     data: {
       targets: [],
@@ -208,6 +225,10 @@ beforeEach(() => {
   updateState.error = null;
   deleteDays.current = null;
   setDeleteDays.mockReset();
+  s3.preview = mutationResult();
+  s3.add = mutationResult();
+  s3.replace = mutationResult();
+  s3.keys = queryResult([archiveKeys]);
 });
 
 afterEach(() => cleanup());
@@ -334,15 +355,125 @@ describe("LocationsPage", () => {
     expect(screen.getByRole("radio", { name: /S3-compatible/ })).toBeTruthy();
   });
 
-  it("names the variables of the typed credential prefix and the file they go in", async () => {
-    const user = userEvent.setup();
-    renderPage();
-
+  async function openS3Form(user: ReturnType<typeof userEvent.setup>) {
     await user.click(screen.getByRole("button", { name: "Add Location" }));
     await user.click(screen.getByRole("radio", { name: /S3-compatible/ }));
-    await user.type(screen.getByRole("textbox", { name: "Credential prefix" }), "MY_KEYS");
+  }
 
-    expect(screen.getByText(/MY_KEYS_SECRET_ACCESS_KEY.*credentials\.env/)).toBeTruthy();
+  it("tests an Amazon bucket with the typed keys and hides the secret", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openS3Form(user);
+
+    const test = screen.getByRole("button", { name: "Test connection" });
+    expect(screen.queryByRole("textbox", { name: "Endpoint" })).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: "Bucket" }), "my-backups");
+    await user.type(screen.getByRole("textbox", { name: "Region" }), "us-east-1");
+    await user.type(screen.getByRole("textbox", { name: "Access key ID" }), "AKIA1");
+    expect(test).toBeDisabled();
+    const secret = screen.getByLabelText("Secret access key");
+    await user.type(secret, "hush");
+    expect(secret).toHaveAttribute("type", "password");
+    await user.click(test);
+
+    expect(s3.preview.mutate).toHaveBeenCalledWith({
+      bucket: "my-backups",
+      region: "us-east-1",
+      path_style: false,
+      name: "",
+      keys: { access_key_id: "AKIA1", secret_access_key: "hush" },
+    });
+  });
+
+  it("fills in what the chosen provider gives every bucket", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openS3Form(user);
+
+    await user.selectOptions(screen.getByLabelText("Storage provider"), "Cloudflare R2");
+
+    expect(screen.getByRole("textbox", { name: "Region (optional)" })).toHaveValue("auto");
+    expect(screen.getByRole("textbox", { name: "Endpoint" })).toHaveValue("");
+    expect(screen.getByText(/Object Read & Write/)).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Use path-style addressing" })).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText("Storage provider"), "Other or self-hosted");
+    expect(screen.getByRole("checkbox", { name: "Use path-style addressing" })).toBeChecked();
+  });
+
+  it("forgets a passed test when a field changes", async () => {
+    const user = userEvent.setup();
+    s3.preview = mutationResult({ data: { name: "my-backups", capability_summary: "Works." } });
+    renderPage();
+    await openS3Form(user);
+    s3.preview.reset.mockClear();
+
+    await user.type(screen.getByRole("textbox", { name: "Bucket" }), "x");
+
+    expect(s3.preview.reset).toHaveBeenCalled();
+  });
+
+  it("shares the keys of another Location", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openS3Form(user);
+
+    await user.type(screen.getByRole("textbox", { name: "Bucket" }), "second");
+    await user.type(screen.getByRole("textbox", { name: "Region" }), "us-east-1");
+    await user.click(screen.getByRole("radio", { name: "Same as another Location" }));
+    expect(screen.getByRole("option", { name: "Archive (AKIA…7Q2X)" })).toBeTruthy();
+    expect(screen.queryByLabelText("Secret access key")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+
+    expect(s3.preview.mutate).toHaveBeenCalledWith({
+      bucket: "second",
+      region: "us-east-1",
+      path_style: false,
+      name: "",
+      keys_from: 2,
+    });
+  });
+
+  it("does not offer to share keys when no Location has any", async () => {
+    const user = userEvent.setup();
+    s3.keys = queryResult([]);
+    renderPage();
+    await openS3Form(user);
+
+    expect(screen.queryByRole("radio", { name: "Same as another Location" })).toBeNull();
+    expect(screen.getByLabelText("Secret access key")).toBeTruthy();
+  });
+
+  it("says that nothing is saved when the bucket refuses the keys", async () => {
+    const user = userEvent.setup();
+    s3.preview = mutationResult({ isError: true, error: nativeError("S3 answered 403.") });
+    renderPage();
+    await openS3Form(user);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("S3 answered 403. Nothing is saved yet.");
+    expect(screen.getByRole("button", { name: "Save Location" })).toBeDisabled();
+  });
+
+  it("replaces the keys of a Location and names every Location they are for", async () => {
+    const user = userEvent.setup();
+    s3.keys = queryResult([
+      { ...archiveKeys, location_ids: [2, 9], location_names: ["Archive", "Photos bucket"] },
+    ]);
+    renderPage();
+    await user.click(screen.getByText("Archive"));
+    expect(screen.getByText("Also used by Photos bucket")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Replace keys" }));
+    const dialog = screen.getByRole("dialog", { name: "Replace keys" });
+    expect(dialog).toHaveTextContent("For Archive and Photos bucket.");
+    await user.type(within(dialog).getByLabelText("Access key ID"), "AKIA2");
+    await user.type(within(dialog).getByLabelText("Secret access key"), "new");
+    await user.click(within(dialog).getByRole("button", { name: "Test and save" }));
+
+    expect(s3.replace.mutate).toHaveBeenCalledWith(
+      { location_id: 2, keys: { access_key_id: "AKIA2", secret_access_key: "new" } },
+      expect.anything(),
+    );
   });
 
   it("shows a taken name under the name field and keeps Save Location disabled", async () => {

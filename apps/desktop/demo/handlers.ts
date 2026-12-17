@@ -1,7 +1,7 @@
 import type { BrowseFilesInput, FlowInput } from "@/app/api";
 import type { FlowSummary } from "@/schemas/app-bootstrap";
 
-import { catalogStats, driveSpace, hoursAgo, type DemoState } from "./data";
+import { catalogStats, driveSpace, hoursAgo, s3KeySets, type DemoState } from "./data";
 import { previewAutoBackup, simulateAutoBackup, simulateBackup } from "./progress";
 
 type Args = Record<string, unknown> | undefined;
@@ -44,6 +44,17 @@ export function createHandlers(state: DemoState): Record<string, Handler> {
     get_lifecycle_state: () => ({ active_operations: false, stop_requested: false }),
     reclaim_stale_runs: () => ({ reclaimed: 0, unchecked: [] }),
     list_locations: () => state.locations,
+    list_s3_keys: () => s3KeySets(state),
+    preview_s3_location: (args) => {
+      const bucket = String(input(args).bucket);
+      return {
+        path: bucket,
+        name: bucket,
+        capability_summary: "Files up to 5 TB. Modification times are kept.",
+        capability_report: [],
+        probed_at: hoursAgo(0),
+      };
+    },
     list_flows: () => state.flows,
     list_recent_runs: (args) => {
       const days = Number(input(args).days ?? 7);

@@ -37,6 +37,13 @@ import {
   Reachability,
   locationTypeLabel,
 } from "@/features/locations/location-display";
+import {
+  emptyS3Form,
+  s3FormReady,
+  s3LocationInput,
+  type S3Form,
+} from "@/features/locations/s3-form";
+import { S3LocationForm } from "@/features/locations/s3-location-form";
 import { AutoBackupControl } from "@/features/operations/auto-backup-control";
 import { FilterMenu, matchesAny, toggleValue } from "@/components/ui/filter-menu";
 import type { LocationSummary } from "@/schemas/app-bootstrap";
@@ -153,12 +160,6 @@ const LOCATION_VIEWS: ViewOption<LocationView>[] = [
   { value: "list", label: "List", icon: List },
 ];
 
-/** Where nodh looks for the keys of a bucket, with the names the typed prefix gives. */
-function credentialHint(prefix: string) {
-  const name = prefix.trim() || "NODH_S3_BACKUPS";
-  return `Put ${name}_ACCESS_KEY_ID=… and ${name}_SECRET_ACCESS_KEY=… in a file named credentials.env, in the folder that holds the catalog.`;
-}
-
 export function LocationsPage() {
   const locations = useLocations();
   const preview = usePreviewLocalLocation();
@@ -189,11 +190,7 @@ export function LocationsPage() {
   const [selectedPath, setSelectedPath] = useState("");
   const [locationName, setLocationName] = useState("");
   const [addKind, setAddKind] = useState<AddLocationKind>("local");
-  const [s3Bucket, setS3Bucket] = useState("");
-  const [s3Endpoint, setS3Endpoint] = useState("");
-  const [s3Region, setS3Region] = useState("");
-  const [s3CredentialEnv, setS3CredentialEnv] = useState("");
-  const [s3PathStyle, setS3PathStyle] = useState(false);
+  const [s3Form, setS3Form] = useState(emptyS3Form);
   const checkedName = useCheckedName("location", locationName);
   const previewPath = preview.mutate;
   const resetPreview = preview.reset;
@@ -256,11 +253,7 @@ export function LocationsPage() {
     setSelectedPath("");
     setLocationName("");
     setAddKind("local");
-    setS3Bucket("");
-    setS3Endpoint("");
-    setS3Region("");
-    setS3CredentialEnv("");
-    setS3PathStyle(false);
+    setS3Form(emptyS3Form);
     s3Preview.reset();
     s3Location.reset();
   };
@@ -281,31 +274,34 @@ export function LocationsPage() {
     }
 
     if (!s3Preview.data) return;
-    s3Location.mutate(
-      {
-        bucket: s3Bucket,
-        endpoint: s3Endpoint,
-        region: s3Region,
-        path_style: s3PathStyle,
-        credential_env: s3CredentialEnv,
-        name: locationName.trim() || s3Preview.data.name,
-      },
-      { onSuccess: finishAdd },
-    );
+    s3Location.mutate(s3LocationInput(s3Form, locationName.trim() || s3Preview.data.name), {
+      onSuccess: finishAdd,
+    });
+  };
+
+  // A passed test is true only for what was tested, so every edit asks for a new one.
+  const changeS3Form = (next: S3Form) => {
+    setS3Form(next);
+    s3Preview.reset();
+    s3Location.reset();
   };
 
   const probeS3 = () => {
-    s3Preview.reset();
     s3Location.reset();
-    s3Preview.mutate({
-      bucket: s3Bucket,
-      endpoint: s3Endpoint,
-      region: s3Region,
-      path_style: s3PathStyle,
-      credential_env: s3CredentialEnv,
-      name: locationName,
-    });
+    s3Preview.mutate(s3LocationInput(s3Form, locationName));
   };
+
+  const nameField = (
+    <FormField
+      id="location-name"
+      label="Location name"
+      value={locationName}
+      onChange={(event) => setLocationName(event.target.value)}
+      placeholder="A name you will recognize"
+      hint={checkedName.error ? undefined : "Flows show this name."}
+      error={checkedName.error}
+    />
+  );
 
   return (
     <main className="page" id="main-content">
@@ -435,8 +431,7 @@ export function LocationsPage() {
           <DialogHeader>
             <DialogTitle>Add Location</DialogTitle>
             <DialogDescription id="add-location-description">
-              Add a folder, mounted drive, or S3-compatible bucket. nodh checks access before
-              saving.
+              Add a folder, a drive or a storage bucket. nodh checks access before saving.
             </DialogDescription>
           </DialogHeader>
           <div className="location-dialog__body">
@@ -468,15 +463,7 @@ export function LocationsPage() {
                 </span>
               </button>
             </div>
-            <FormField
-              id="location-name"
-              label="Location name"
-              value={locationName}
-              onChange={(event) => setLocationName(event.target.value)}
-              placeholder="A name you will recognize"
-              hint={checkedName.error ? undefined : "Flows show this name."}
-              error={checkedName.error}
-            />
+            {addKind === "local" ? nameField : null}
             {addKind === "local" ? (
               <div className="location-picker-row">
                 <FormField
@@ -494,54 +481,10 @@ export function LocationsPage() {
                 </Button>
               </div>
             ) : (
-              <div className="location-form-grid">
-                <FormField
-                  id="s3-bucket"
-                  label="Bucket"
-                  value={s3Bucket}
-                  onChange={(event) => setS3Bucket(event.target.value)}
-                  placeholder="my-backups"
-                />
-                <FormField
-                  id="s3-region"
-                  label="Region"
-                  value={s3Region}
-                  onChange={(event) => setS3Region(event.target.value)}
-                  placeholder="us-east-1"
-                />
-                <FormField
-                  id="s3-endpoint"
-                  label="Endpoint (optional)"
-                  value={s3Endpoint}
-                  onChange={(event) => setS3Endpoint(event.target.value)}
-                  placeholder="https://s3.example.com"
-                />
-                <FormField
-                  id="s3-credential-env"
-                  label="Credential prefix"
-                  value={s3CredentialEnv}
-                  onChange={(event) => setS3CredentialEnv(event.target.value)}
-                  placeholder="NODH_S3_BACKUPS"
-                  hint={credentialHint(s3CredentialEnv)}
-                />
-                <label className="location-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={s3PathStyle}
-                    onChange={(event) => setS3PathStyle(event.target.checked)}
-                  />{" "}
-                  Use path-style addressing
-                </label>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={probeS3}
-                  disabled={!s3Bucket || !s3CredentialEnv || s3Preview.isPending}
-                >
-                  Test connection
-                </Button>
-              </div>
+              <S3LocationForm form={s3Form} onChange={changeS3Form} nameField={nameField} />
             )}
+          </div>
+          <div className="location-dialog__result">
             {(addKind === "local" && preview.isPending) ||
             (addKind === "s3" && s3Preview.isPending) ? (
               <div className="location-probe-state" aria-live="polite">
@@ -559,6 +502,7 @@ export function LocationsPage() {
                   </strong>
                   <p>
                     {getUserFacingMessage(addKind === "local" ? preview.error : s3Preview.error)}
+                    {addKind === "s3" ? " Nothing is saved yet." : null}
                   </p>
                 </div>
               </div>
@@ -569,7 +513,9 @@ export function LocationsPage() {
               >
                 <CircleCheck size={16} aria-hidden="true" />
                 <div>
-                  <strong>Ready to save</strong>
+                  <strong>
+                    {addKind === "local" ? "Ready to save" : `Connected to ${s3Form.bucket.trim()}`}
+                  </strong>
                   <p>{(addKind === "local" ? preview.data : s3Preview.data)?.capability_summary}</p>
                 </div>
               </div>
@@ -581,6 +527,17 @@ export function LocationsPage() {
             ) : null}
           </div>
           <div className="dialog__actions">
+            {addKind === "s3" ? (
+              <Button
+                type="button"
+                variant="accent"
+                className="dialog__actions-start"
+                onClick={probeS3}
+                disabled={!s3FormReady(s3Form) || s3Preview.isPending}
+              >
+                Test connection
+              </Button>
+            ) : null}
             <Button type="button" variant="ghost" onClick={closeAddDialog}>
               Cancel
             </Button>

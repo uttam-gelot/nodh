@@ -2,6 +2,7 @@ use crate::{cli_install, commands, events, platform, schedule_job, stale_runs, s
 use tauri::{Emitter, Manager};
 
 /// Builds the native application and registers shared state and commands.
+#[allow(clippy::too_many_lines)] // One line for each command.
 pub fn build() -> tauri::Builder<tauri::Wry> {
     if let Some(folder) = crate::catalog::catalog_path().parent() {
         nodh_fs_s3::credentials::use_folder(folder);
@@ -26,6 +27,8 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             commands::add_local_location,
             commands::preview_s3_location,
             commands::add_s3_location,
+            commands::list_s3_keys,
+            commands::replace_s3_keys,
             commands::list_locations,
             commands::list_flows,
             commands::list_flow_runs,

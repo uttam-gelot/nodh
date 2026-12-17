@@ -102,7 +102,8 @@ export function SetupGuide({
     {
       id: "destination",
       title: "Add where the backup goes",
-      description: "An external drive, another folder, or S3-compatible storage.",
+      description:
+        "An external drive, another folder, or a bucket at Amazon S3, Cloudflare R2, Backblaze B2 and others.",
       doneDescription: "Destination saved.",
       done: hasFlow || locationCount >= 2,
       action: addLocationLink("Add destination"),

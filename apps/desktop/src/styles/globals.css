@@ -5746,6 +5746,17 @@ a {
   background: var(--surface-subtle);
 }
 
+.button--accent {
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--border-strong));
+  color: var(--primary);
+  background: var(--surface);
+}
+
+.button--accent:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+
 .button--ghost {
   color: var(--muted-foreground);
   background: transparent;
@@ -6245,14 +6256,40 @@ textarea {
   font-size: 19px;
 }
 
+/* Only the fields scroll, so Test connection and Save Location are always in view. */
 .location-dialog {
-  width: min(520px, calc(100vw - 48px));
+  display: flex;
+  width: min(760px, calc(100vw - 48px));
+  flex-direction: column;
+  overflow: hidden;
   padding: var(--space-6);
 }
 
 .location-dialog__body {
   display: grid;
-  gap: var(--space-4);
+  min-height: 0;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-6));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px var(--space-6);
+}
+
+.location-dialog .dialog__header {
+  flex: none;
+  margin-bottom: var(--space-4);
+}
+
+.location-dialog .dialog__header p {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+/* Outside the scrolling fields, so the answer to a test is never below the fold. */
+.location-dialog__result:not(:empty) {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 .location-kind-switch {
@@ -6263,10 +6300,10 @@ textarea {
 
 .location-kind-option {
   display: flex;
-  min-height: 58px;
+  min-height: 44px;
   gap: var(--space-3);
   align-items: center;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--muted-foreground);
@@ -6287,8 +6324,10 @@ textarea {
 }
 
 .location-kind-option span {
-  display: grid;
-  gap: var(--space-1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
 }
 
 .location-kind-option small {
@@ -6299,14 +6338,57 @@ textarea {
 .location-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.location-form-grid__wide {
+  grid-column: 1 / -1;
+}
+
+/* Two classes, because the base trigger rule comes later in this file. */
+.select__trigger.select__trigger--field {
+  width: 100%;
+  min-height: 38px;
+  border-color: var(--border);
+  background: var(--input);
+  font-weight: 400;
+}
+
+.s3-access {
+  display: grid;
   gap: 12px;
 }
 
-.location-form-grid .form-field:nth-child(3),
-.location-form-grid .form-field:nth-child(4),
-.location-form-grid .location-checkbox,
-.location-form-grid > .button {
-  grid-column: 1 / -1;
+.s3-access__head {
+  display: flex;
+  min-height: 32px;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Side by side when the dialog has room, stacked when it does not. */
+.s3-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.s3-access {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.s3-access h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.s3-keys .form-field__suffix {
+  padding-right: var(--space-1);
 }
 
 .location-checkbox {
@@ -6391,6 +6473,10 @@ textarea {
   gap: 8px;
 }
 
+.dialog__actions-start {
+  margin-right: auto;
+}
+
 /*
  * Disabled buttons keep their shape, so a row of actions does not change layout when
  * one turns off. The color change alone says "not now"; the reason is shown over
@@ -6411,6 +6497,11 @@ textarea {
   border-color: var(--border);
   color: var(--muted-foreground);
   background: var(--surface-subtle);
+}
+
+.button--accent:disabled {
+  border-color: color-mix(in srgb, var(--primary) 25%, var(--border));
+  color: color-mix(in srgb, var(--primary) 60%, var(--muted-foreground));
 }
 
 .button--ghost:disabled {
@@ -9520,6 +9611,12 @@ textarea {
   gap: var(--space-3);
 }
 
+.location-details__shared {
+  flex-basis: 100%;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
 .location-details__target {
   overflow-wrap: anywhere;
   font-size: 12px;
@@ -9611,16 +9708,6 @@ textarea {
 
 /* A secondary action in the brand color: lighter than a filled button, so the status
    stays the main thing in its row. */
-.location-details__check:not(:disabled) {
-  border-color: color-mix(in srgb, var(--primary) 45%, var(--border-strong));
-  color: var(--primary);
-}
-
-.location-details__check:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
-}
-
 /* ── Home ─────────────────────────────────────────────────────────────────────
    Folders on a desk at the top, the places that keep copies on a shelf at the bottom,
    and an SVG layer with one line per Flow. Home fills the window and never scrolls:

@@ -6,6 +6,8 @@ import {
   addFileTag,
   addLocalLocation,
   addS3Location,
+  listS3Keys,
+  replaceS3Keys,
   checkChanges,
   getAdvancedBackupSettings,
   getAppBootstrap,
@@ -171,6 +173,7 @@ export function useForgetLocation() {
     mutationFn: forgetLocation,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["locations"] });
+      void queryClient.invalidateQueries({ queryKey: ["s3-keys"] });
     },
   });
 }
@@ -1049,8 +1052,11 @@ export function useAddLocalLocation() {
   });
 }
 
+// `gcTime: 0` on the three mutations below: the cache keeps the variables of a finished
+// mutation for five minutes otherwise, and here they hold a secret key.
+
 export function usePreviewS3Location() {
-  return useMutation({ mutationFn: previewS3Location });
+  return useMutation({ mutationFn: previewS3Location, gcTime: 0 });
 }
 
 export function useAddS3Location() {
@@ -1058,8 +1064,35 @@ export function useAddS3Location() {
 
   return useMutation({
     mutationFn: addS3Location,
+    gcTime: 0,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["locations"] });
+      void queryClient.invalidateQueries({ queryKey: ["s3-keys"] });
+    },
+  });
+}
+
+/** Every set of S3 keys in use, with the Locations that share it. */
+export function useS3Keys() {
+  return useQuery({
+    queryKey: ["s3-keys"],
+    queryFn: listS3Keys,
+    // Not cached: the file and the variables can change outside the app.
+    staleTime: 0,
+    retry: false,
+  });
+}
+
+export function useReplaceS3Keys() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: replaceS3Keys,
+    gcTime: 0,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["s3-keys"] });
+      void queryClient.invalidateQueries({ queryKey: ["locations"] });
+      void queryClient.invalidateQueries({ queryKey: ["flows"] });
     },
   });
 }
