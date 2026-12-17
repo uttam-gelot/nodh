@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsPage } from "@/features/settings/settings-page";
-import type { LocationSummary } from "@/schemas/app-bootstrap";
+import type { S3KeySet } from "@/schemas/s3-keys";
 import { settingRow } from "../../../test/fixtures/setting-row";
 
 const setPruneDays = vi.fn();
@@ -13,23 +13,18 @@ let globalPruneDays: number | null = null;
 const setStopBehavior = vi.fn();
 const unsetStopBehavior = vi.fn();
 const globalStopBehavior: string | null = null;
-let locations: LocationSummary[] = [];
+let keySets: S3KeySet[] = [];
 const setGlobalExcludes = vi.fn();
 let globalExcludes: string[] = [];
 
-function s3Location(overrides: Partial<LocationSummary> = {}): LocationSummary {
+function keySet(overrides: Partial<S3KeySet> = {}): S3KeySet {
   return {
-    id: 1,
-    name: "Archive",
-    kind: "s3",
-    location_type: "s3",
-    target: "s3://archive",
-    reachability: "reachable",
-    in_use: true,
-    capability_summary: "Metadata stored in index",
-    capability_report: [],
-    probed_at: null,
-    credential_env: "NODH_S3_ARCHIVE",
+    prefix: "NODH_S3_ARCHIVE",
+    location_ids: [1],
+    location_names: ["Archive"],
+    source: "file",
+    masked_id: "AKIA…7Q2X",
+    problem: null,
     ...overrides,
   };
 }
@@ -54,9 +49,14 @@ vi.mock("@/app/queries", () => ({
     data: globalPruneDays,
     isPending: false,
   }),
-  useLocations: () => ({
-    data: locations,
+  useS3Keys: () => ({ data: keySets, isPending: false, isError: false }),
+  useReplaceS3Keys: () => ({
+    data: undefined,
     isPending: false,
+    isSuccess: false,
+    isError: false,
+    mutate: vi.fn(),
+    reset: vi.fn(),
   }),
   useSetPruneDays: () => ({
     mutateAsync: setPruneDays,
@@ -133,7 +133,7 @@ afterEach(() => {
   setStopBehavior.mockReset();
   unsetStopBehavior.mockReset();
   globalPruneDays = null;
-  locations = [];
+  keySets = [];
   globalExcludes = [];
   setGlobalExcludes.mockReset();
   window.localStorage.clear();
@@ -213,41 +213,53 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
   });
 
-  it("lists an S3 credential prefix and the Location using it", async () => {
-    locations = [s3Location()];
+  it("lists a set of S3 keys once, with every Location that uses it", async () => {
+    keySets = [keySet({ location_ids: [1, 2], location_names: ["Archive", "Cold Archive"] })];
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("tab", { name: "S3 credentials" }));
+    await user.click(screen.getByRole("tab", { name: "S3 keys" }));
 
-    expect(screen.getByText("NODH_S3_ARCHIVE")).toBeTruthy();
-    expect(screen.getByText(/Used by Archive/)).toBeTruthy();
+    const row = settingRow("AKIA…7Q2X");
+    expect(row).toHaveTextContent("Used by Archive, Cold Archive");
+    expect(row).toHaveTextContent("Saved on this computer.");
+    expect(within(row).getByRole("button", { name: "Replace keys" })).toBeTruthy();
   });
 
-  it("dedupes two Locations that share one credential prefix into a single entry", async () => {
-    locations = [
-      s3Location({ id: 1, name: "Archive" }),
-      s3Location({ id: 2, name: "Cold Archive" }),
-    ];
+  it("does not offer to replace keys that come from environment variables", async () => {
+    keySets = [keySet({ source: "environment" })];
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("tab", { name: "S3 credentials" }));
+    await user.click(screen.getByRole("tab", { name: "S3 keys" }));
 
-    expect(screen.getAllByText("NODH_S3_ARCHIVE")).toHaveLength(1);
-    expect(screen.getByText(/Used by Archive, Cold Archive/)).toBeTruthy();
+    expect(screen.getByText(/NODH_S3_ARCHIVE_\*/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Replace keys" })).toBeNull();
   });
 
-  it("shows an empty state when no S3 Locations exist", async () => {
-    locations = [];
+  it("offers to add keys that are missing", async () => {
+    keySets = [keySet({ source: "missing", masked_id: null })];
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("tab", { name: "S3 credentials" }));
+    await user.click(screen.getByRole("tab", { name: "S3 keys" }));
 
-    expect(screen.getByText("No S3 credential prefixes yet")).toBeTruthy();
+    expect(
+      within(settingRow("No keys found")).getByRole("button", { name: "Add keys" }),
+    ).toBeTruthy();
+  });
+
+  it("shows an empty state when no S3 Location exists", async () => {
+    keySets = [];
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("tab", { name: "S3 keys" }));
+
+    expect(screen.getByText("No S3 keys yet")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Go to Locations" })).toBeTruthy();
   });
+
   it("puts the command-line tool and the AI assistants on the Advanced tab", async () => {
     const user = userEvent.setup();
     renderPage();

@@ -17,9 +17,10 @@ use crate::{
         KeptFile, LifecycleState, ListFlowRunsRequest, ListRecentRunsRequest, LocationIdRequest,
         LocationSummary, OpenFileOutcome, OperationOutcome, PreviewDeleteSourceRequest,
         PreviewPruneRequest, PreviewReindexRequest, PruneCandidate, PruneDaysSettings,
-        PrunePreview, PruneRunResult, ReindexPreview, ReindexRunResult, RestoreRunResult,
-        RevealFileRequest, RunBackupRequest, RunDeleteSourceRequest, RunPruneRequest,
-        RunReindexRequest, RunRestoreRequest, RunVerifyRequest, ScheduleConditions,
+        PrunePreview, PruneRunResult, ReindexPreview, ReindexRunResult, ReplaceS3KeysRequest,
+        ReplaceS3KeysResult, RestoreRunResult, RevealFileRequest, RunBackupRequest,
+        RunDeleteSourceRequest, RunPruneRequest, RunReindexRequest, RunRestoreRequest,
+        RunVerifyRequest, S3KeySetSummary, S3KeysInput, S3LocationRequest, ScheduleConditions,
         SetAdvancedBackupSettingRequest, SetBackupScheduleRequest, SetDeleteSourceDaysRequest,
         SetGlobalExcludesRequest, SetPruneDaysRequest, SetSkippedGlobalExcludesRequest,
         SetStopBehaviorRequest, SetVerifyAllDaysRequest, StopBehaviorSettings,
@@ -42,7 +43,10 @@ use nodh_engine::devices::Marker;
 use nodh_engine::prune as prune_engine;
 use nodh_engine::reindex as reindex_engine;
 use nodh_engine::restore as restore_engine;
+use nodh_engine::s3_keys;
 use nodh_engine::verify as verify_engine;
+use nodh_fs_s3::Keys;
+use nodh_fs_s3::credentials::{self, KeySource};
 use nodh_os::{Current, Platform as _};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -5019,6 +5023,44 @@ fn trimmed(value: Option<String>) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
+/// Splits what the form sent into the bucket's config, the typed name and the typed keys.
+fn s3_input(
+    input: S3LocationRequest,
+) -> Result<(nodh_core::S3Config, Option<String>, Option<Keys>), AppError> {
+    let mut config = nodh_core::S3Config {
+        bucket: input.bucket.trim().to_owned(),
+        endpoint: trimmed(input.endpoint),
+        region: trimmed(input.region),
+        path_style: input.path_style,
+        // `s3_keys` picks the name for new keys.
+        credential_env: String::new(),
+    };
+    config.trim_endpoint();
+    if let Some(id) = input.keys_from {
+        let connection = catalog_connection()?;
+        config.credential_env = s3_keys::prefix_of(&connection, &location_name(&connection, id)?)
+            .map_err(map_location_error)?;
+        return Ok((config, input.name, None));
+    }
+    let keys = input.keys.as_ref().map(typed_keys).transpose()?;
+    Ok((config, input.name, keys))
+}
+
+fn typed_keys(input: &S3KeysInput) -> Result<Keys, AppError> {
+    Keys::new(
+        &input.access_key_id,
+        &input.secret_access_key,
+        input.session_token.as_deref(),
+    )
+    .map_err(map_location_error)
+}
+
+fn location_name(connection: &nodh_index::Connection, id: i64) -> Result<String, AppError> {
+    nodh_index::store::locations::require_by_id(connection, id)
+        .map(|row| row.location.name)
+        .map_err(map_location_error)
+}
+
 /// The request that registers a bucket next to the `existing` Locations.
 fn s3_request(
     existing: &[nodh_index::LocationRow],
@@ -5040,15 +5082,18 @@ fn s3_request(
 /// that is registered already keeps its label, so that adding it again is refused.
 fn s3_label<'a>(
     existing: impl Iterator<Item = &'a nodh_core::Location>,
-    config: &nodh_core::S3Config,
+    config: &'a nodh_core::S3Config,
 ) -> PathBuf {
+    // Compared without the slash, which an older nodh kept in the catalog.
+    let host =
+        |s3: &'a nodh_core::S3Config| s3.endpoint.as_deref().map(|url| url.trim_end_matches('/'));
     let plain = PathBuf::from(&config.bucket);
     let mut taken = false;
     for location in existing {
         let same = location
             .s3
             .as_ref()
-            .is_some_and(|s3| s3.bucket == config.bucket && s3.endpoint == config.endpoint);
+            .is_some_and(|s3| s3.bucket == config.bucket && host(s3) == host(config));
         if same {
             return location.path.clone();
         }
@@ -5057,11 +5102,8 @@ fn s3_label<'a>(
     if !taken {
         return plain;
     }
-    let host = config.endpoint.as_deref().map_or("aws", |endpoint| {
-        endpoint
-            .split_once("://")
-            .map_or(endpoint, |(_, rest)| rest)
-            .trim_end_matches('/')
+    let host = host(config).map_or("aws", |url| {
+        url.split_once("://").map_or(url, |(_, rest)| rest)
     });
     PathBuf::from(host).join(plain)
 }
@@ -5071,31 +5113,30 @@ fn s3_label<'a>(
 #[allow(clippy::needless_pass_by_value)]
 pub fn preview_s3_location(
     _state: tauri::State<'_, AppState>,
-    bucket: String,
-    endpoint: Option<String>,
-    region: Option<String>,
-    path_style: bool,
-    credential_env: String,
-    name: Option<String>,
+    input: S3LocationRequest,
 ) -> Result<crate::dto::LocalLocationPreview, AppError> {
-    let config = nodh_core::S3Config {
-        bucket: bucket.trim().to_owned(),
-        endpoint: trimmed(endpoint),
-        region: trimmed(region),
-        path_style,
-        credential_env: credential_env.trim().to_owned(),
-    };
+    let (config, name, keys) = s3_input(input)?;
     let request = s3_request(&[], config, name);
-    let row = nodh_engine::locations::preview(&request).map_err(map_location_error)?;
-    let mut summary = capability_summary(&row.location.caps);
-    // Not an error: a bucket that only lists and reads is still a good source.
-    if let Err(error) = nodh_engine::backend::check_writable(&row.location) {
-        crate::logger::warn(&format!("the bucket refused a test write: {error}"));
-        summary = format!(
-            "nodh can read this bucket but not write to it, so it can only be a source. {}",
-            error.user_message()
-        );
+    let row = match &keys {
+        Some(keys) => s3_keys::preview_location(&request, keys),
+        None => nodh_engine::locations::preview(&request),
     }
+    .map_err(map_location_error)?;
+    let writable = match &keys {
+        Some(keys) => s3_keys::check_writable(&row.location, keys),
+        None => nodh_engine::backend::check_writable(&row.location),
+    };
+    // Not an error: a bucket that only lists and reads is still a good source.
+    let summary = match writable {
+        Ok(()) => "nodh can read, write and delete files in this bucket.".to_owned(),
+        Err(error) => {
+            crate::logger::warn(&format!("the bucket refused a test write: {error}"));
+            format!(
+                "nodh can read this bucket but not write to it, so it can only be a source. {}",
+                error.user_message()
+            )
+        }
+    };
     Ok(crate::dto::LocalLocationPreview {
         path: row.location.path.display().to_string(),
         name: row.location.name,
@@ -5110,25 +5151,92 @@ pub fn preview_s3_location(
 #[allow(clippy::needless_pass_by_value)]
 pub fn add_s3_location(
     _state: tauri::State<'_, AppState>,
-    bucket: String,
-    endpoint: Option<String>,
-    region: Option<String>,
-    path_style: bool,
-    credential_env: String,
-    name: Option<String>,
+    input: S3LocationRequest,
 ) -> Result<LocationSummary, AppError> {
     let connection = catalog_connection()?;
-    let config = nodh_core::S3Config {
-        bucket: bucket.trim().to_owned(),
-        endpoint: trimmed(endpoint),
-        region: trimmed(region),
-        path_style,
-        credential_env: credential_env.trim().to_owned(),
-    };
+    let (config, name, keys) = s3_input(input)?;
     let existing = nodh_engine::locations::list(&connection).map_err(map_location_error)?;
     let request = s3_request(&existing, config, name);
-    let row = nodh_engine::locations::add(&connection, &request).map_err(map_location_error)?;
+    let row = match &keys {
+        Some(keys) => s3_keys::add_location(&connection, &request, keys),
+        None => nodh_engine::locations::add(&connection, &request),
+    }
+    .map_err(map_location_error)?;
     summarize_location(&connection, row)
+}
+
+/// Lists every set of S3 keys in use and the Locations that use it. No key is sent.
+#[tauri::command(async)]
+pub fn list_s3_keys() -> Result<Vec<S3KeySetSummary>, AppError> {
+    let connection = catalog_connection()?;
+    let sets = s3_keys::list(&connection).map_err(map_location_error)?;
+    Ok(sets.into_iter().map(summarize_key_set).collect())
+}
+
+fn summarize_key_set(set: s3_keys::KeySet) -> S3KeySetSummary {
+    let (source, masked_id, problem) = match set.keys {
+        Ok(Some(keys)) => {
+            let source = match keys.source {
+                KeySource::Environment => "environment",
+                KeySource::File => "file",
+            };
+            (source, Some(keys.masked_id), None)
+        }
+        Ok(None) => ("missing", None, None),
+        Err(error) => ("unusable", None, Some(desktop_message(&error))),
+    };
+    let (location_ids, location_names) = set
+        .locations
+        .into_iter()
+        .map(|row| (row.id, row.location.name))
+        .unzip();
+    S3KeySetSummary {
+        prefix: set.prefix,
+        location_ids,
+        location_names,
+        source: source.to_owned(),
+        masked_id,
+        problem,
+    }
+}
+
+/// Replaces the saved keys of one Location and of every Location that shares them, after
+/// each bucket accepted the new ones. The old keys stay when one refuses.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+pub fn replace_s3_keys(input: ReplaceS3KeysRequest) -> Result<ReplaceS3KeysResult, AppError> {
+    let connection = catalog_connection()?;
+    let name = location_name(&connection, input.location_id)?;
+    let keys = typed_keys(&input.keys)?;
+    let prefix = s3_keys::prefix_of(&connection, &name).map_err(map_location_error)?;
+    if credentials::set_in_env(&prefix) {
+        // Saved keys would look replaced and never be used.
+        return Err(map_location_error(NodhError::Validation {
+            message: format!(
+                "the keys come from the environment variables {prefix}_*. Change them there, \
+                 or unset them and start nodh again"
+            ),
+        }));
+    }
+    let locations = s3_keys::replace(&connection, &name, &keys).map_err(map_location_error)?;
+    let read_only = locations
+        .iter()
+        .filter(|location| {
+            s3_keys::check_writable(location, &keys)
+                .inspect_err(|error| {
+                    crate::logger::warn(&format!("the bucket refused a test write: {error}"));
+                })
+                .is_err()
+        })
+        .map(|location| location.name.clone())
+        .collect();
+    Ok(ReplaceS3KeysResult {
+        location_names: locations
+            .into_iter()
+            .map(|location| location.name)
+            .collect(),
+        read_only,
+    })
 }
 
 /// Whole-number percent of `done` over `total`, capped at 100. An empty total counts
@@ -5141,7 +5249,7 @@ fn percent_of(done: u64, total: u64) -> u8 {
 
 #[cfg(test)]
 mod s3_location_tests {
-    use super::{s3_label, s3_reachability};
+    use super::{s3_input, s3_label, s3_reachability, summarize_key_set};
     use nodh_core::{Location, LocationKind, S3Config};
     use std::path::PathBuf;
 
@@ -5167,6 +5275,60 @@ mod s3_location_tests {
             probed_at: None,
             created_at: String::new(),
         }
+    }
+
+    #[test]
+    fn the_form_payload_is_read_with_the_names_the_ui_sends() {
+        let input = serde_json::from_value(serde_json::json!({
+            "bucket": " backups ",
+            "endpoint": "",
+            "region": "eu-central-1",
+            "path_style": true,
+            "name": "Cloud",
+        }))
+        .unwrap();
+        let (config, name, keys) = s3_input(input).unwrap();
+        assert!(keys.is_none());
+        assert_eq!(config.bucket, "backups");
+        assert_eq!(config.endpoint, None);
+        assert_eq!(config.region.as_deref(), Some("eu-central-1"));
+        assert!(config.path_style);
+        assert_eq!(name.as_deref(), Some("Cloud"));
+    }
+
+    #[test]
+    fn typed_keys_are_read_without_a_name_to_save_them_under_and_stay_hidden() {
+        let input: crate::dto::S3LocationRequest = serde_json::from_value(serde_json::json!({
+            "bucket": "backups",
+            "endpoint": "https://acc.r2.cloudflarestorage.com/backups",
+            "region": "auto",
+            "path_style": false,
+            "keys": { "access_key_id": "AKIA", "secret_access_key": "hush" },
+        }))
+        .unwrap();
+        assert!(!format!("{input:?}").contains("hush"));
+        let (config, _, keys) = s3_input(input).unwrap();
+        assert!(keys.is_some());
+        assert_eq!(config.credential_env, "");
+        assert_eq!(
+            config.endpoint.as_deref(),
+            Some("https://acc.r2.cloudflarestorage.com")
+        );
+    }
+
+    #[test]
+    fn a_key_set_without_keys_is_missing_and_one_that_cannot_be_read_says_why() {
+        let set = |keys| nodh_engine::s3_keys::KeySet {
+            prefix: "NODH_S3_X".to_owned(),
+            locations: Vec::new(),
+            keys,
+        };
+        assert_eq!(summarize_key_set(set(Ok(None))).source, "missing");
+        let broken = summarize_key_set(set(Err(nodh_core::NodhError::Validation {
+            message: "line 3 is not NAME=value".to_owned(),
+        })));
+        assert_eq!(broken.source, "unusable");
+        assert!(broken.problem.unwrap().contains("ine 3"));
     }
 
     #[test]

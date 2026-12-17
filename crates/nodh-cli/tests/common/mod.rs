@@ -138,10 +138,21 @@ impl Harness {
     /// does, and inheriting a test runner's stdin there is not the same thing as
     /// answering the prompt.
     pub fn run_with_stdin(&self, args: &[&str], input: &[u8]) -> Output {
+        self.run_with_env_and_stdin(&[], args, input)
+    }
+
+    /// [`Harness::run_with_stdin`] with extra environment variables.
+    pub fn run_with_env_and_stdin(
+        &self,
+        env: &[(&str, &str)],
+        args: &[&str],
+        input: &[u8],
+    ) -> Output {
         let mut child = Command::new(env!("CARGO_BIN_EXE_nodh"))
             .env_remove("NODH_LOG_LEVEL")
             .env_remove("NODH_FLOW")
             .env("NODH_INDEX_DIR", self.index.path())
+            .envs(env.iter().copied())
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

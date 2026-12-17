@@ -93,6 +93,71 @@ pub struct LocationIdRequest {
     pub location_id: i64,
 }
 
+/// S3 keys as a person typed them. Exists only between the form and the bucket.
+#[derive(serde::Deserialize)]
+pub struct S3KeysInput {
+    pub access_key_id: String,
+    pub secret_access_key: String,
+    /// Only temporary keys have one.
+    pub session_token: Option<String>,
+}
+
+/// Written by hand so that a key cannot reach a log through `{:?}`.
+impl std::fmt::Debug for S3KeysInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("S3KeysInput(hidden)")
+    }
+}
+
+/// Request payload for replacing the keys of one Location and of those that share them.
+#[derive(Debug, serde::Deserialize)]
+pub struct ReplaceS3KeysRequest {
+    /// Stable catalog id of the Location.
+    pub location_id: i64,
+    pub keys: S3KeysInput,
+}
+
+/// What a replacement changed.
+#[derive(Debug, serde::Serialize)]
+pub struct ReplaceS3KeysResult {
+    /// Names of the Locations that use the new keys.
+    pub location_names: Vec<String>,
+    /// Names of those the new keys can read but not write, so a backup to them will fail.
+    pub read_only: Vec<String>,
+}
+
+/// One set of S3 keys in use. It never holds a key.
+#[derive(Debug, serde::Serialize)]
+pub struct S3KeySetSummary {
+    /// The name the keys are saved under.
+    pub prefix: String,
+    /// The Locations that use them, in the same order as `location_names`.
+    pub location_ids: Vec<i64>,
+    pub location_names: Vec<String>,
+    /// `file`, `environment`, `missing` or `unusable`.
+    pub source: String,
+    /// The ends of the access key ID, when there are keys.
+    pub masked_id: Option<String>,
+    /// Why the keys cannot be used, when `source` is `unusable`.
+    pub problem: Option<String>,
+}
+
+/// Request payload for testing or saving an S3-compatible Location.
+#[derive(Debug, serde::Deserialize)]
+pub struct S3LocationRequest {
+    pub bucket: String,
+    /// Absent or blank means AWS.
+    pub endpoint: Option<String>,
+    pub region: Option<String>,
+    pub path_style: bool,
+    /// Keys to try and save. Absent when the Location shares the keys of another.
+    pub keys: Option<S3KeysInput>,
+    /// Catalog id of the Location whose keys this one shares.
+    pub keys_from: Option<i64>,
+    /// The name to save it under. Absent or blank uses the bucket's name.
+    pub name: Option<String>,
+}
+
 /// Request payload for renaming one Location.
 #[derive(Debug, serde::Deserialize)]
 pub struct UpdateLocationRequest {

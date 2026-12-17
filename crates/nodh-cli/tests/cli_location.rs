@@ -124,16 +124,11 @@ fn a_missing_path_is_rejected_with_exit_code_two() {
 }
 
 #[test]
-fn an_s3_location_without_bucket_or_credential_env_is_rejected() {
+fn an_s3_location_without_a_bucket_is_rejected() {
     let h = Harness::new("s3missing");
     let out = h.run(&["location", "add", "backups/laptop", "--kind", "s3"]);
     assert_eq!(code(&out), 2);
     assert!(stderr(&out).contains("--bucket"), "{}", stderr(&out));
-    assert!(
-        stderr(&out).contains("--credential-env"),
-        "{}",
-        stderr(&out)
-    );
 }
 
 #[test]

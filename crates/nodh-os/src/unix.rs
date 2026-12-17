@@ -10,7 +10,7 @@ use nodh_core::{NodhError, Result};
 use std::ffi::{CString, OsString};
 use std::fs::Metadata;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 /// Converts a path to a NUL-terminated C string for a syscall.
@@ -63,6 +63,19 @@ pub fn set_mode(path: &Path, mode: u32) -> std::io::Result<()> {
 /// Returns the OS error if the file cannot be examined.
 pub fn open_to_others(path: &Path) -> std::io::Result<bool> {
     Ok(std::fs::metadata(path)?.permissions().mode() & 0o077 != 0)
+}
+
+/// Creates a file that only its owner can read or write.
+///
+/// # Errors
+///
+/// Returns the OS error, `AlreadyExists` included.
+pub fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
 }
 
 /// Creates a symbolic link at `link` that points to `target`.

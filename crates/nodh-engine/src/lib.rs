@@ -33,6 +33,7 @@ pub mod reconcile;
 pub mod reindex;
 pub mod restore;
 pub mod runlock;
+pub mod s3_keys;
 pub mod schedule;
 pub mod snapshot;
 pub mod stale_runs;

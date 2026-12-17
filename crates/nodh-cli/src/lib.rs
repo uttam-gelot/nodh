@@ -15,6 +15,7 @@ pub mod cli;
 pub mod commands;
 pub mod config;
 pub mod events;
+pub mod keys_input;
 pub mod logger;
 pub mod output;
 

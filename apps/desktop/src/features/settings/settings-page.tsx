@@ -7,7 +7,6 @@ import {
   useGlobalAdvancedBackupOverrides,
   useGlobalExcludes,
   useGlobalPruneDays,
-  useLocations,
   useSetAdvancedBackupSetting,
   useSetGlobalExcludes,
   useSetPruneDays,
@@ -15,8 +14,6 @@ import {
   useUnsetPruneDays,
 } from "@/app/queries";
 import type { AdvancedBackupKey } from "@/app/api";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { PatternListEditor } from "@/features/excludes/pattern-list-editor";
 import { ChoiceSetting, NumberSetting, formatDays } from "@/features/settings/inheritable-setting";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -33,11 +30,11 @@ import {
   DefaultScheduleSetting,
   ScheduledBackupsSetting,
 } from "@/features/settings/scheduled-backups";
+import { S3KeysTab } from "@/features/settings/s3-keys-settings";
 import { ThemePicker } from "@/features/settings/theme-picker";
-import type { LocationSummary } from "@/schemas/app-bootstrap";
 import { getUserFacingMessage } from "@/lib/errors";
 
-type SettingsTab = "general" | "backups" | "s3-credentials" | "advanced";
+type SettingsTab = "general" | "backups" | "s3-keys" | "advanced";
 
 /** A row that is not inherited: a label and hint on the left, a control on the right. */
 function PlainSettingRow({
@@ -307,78 +304,6 @@ function GlobalExclusions() {
   );
 }
 
-type CredentialPrefixGroup = {
-  prefix: string;
-  locationNames: string[];
-};
-
-function groupS3CredentialPrefixes(
-  locations: LocationSummary[] | undefined,
-): CredentialPrefixGroup[] {
-  const locationNamesByPrefix = new Map<string, string[]>();
-  for (const location of locations ?? []) {
-    if (location.kind !== "s3" || !location.credential_env) continue;
-    const locationNames = locationNamesByPrefix.get(location.credential_env) ?? [];
-    locationNames.push(location.name);
-    locationNamesByPrefix.set(location.credential_env, locationNames);
-  }
-  return [...locationNamesByPrefix.entries()]
-    .map(([prefix, locationNames]) => ({ prefix, locationNames }))
-    .sort((a, b) => a.prefix.localeCompare(b.prefix));
-}
-
-/**
- * Read-only view of the S3 credential environment prefixes already in use, derived from
- * existing S3 Locations. nodh stores only the prefix name, never the access key or secret, so
- * there is nothing to create or edit here. A prefix is entered or changed on the Locations page.
- */
-function S3CredentialsTab() {
-  const locations = useLocations();
-  const groups = groupS3CredentialPrefixes(locations.data);
-
-  return (
-    <section className="flow-detail-section" aria-labelledby="settings-s3-credentials-heading">
-      <div className="flow-detail-section__header">
-        <div>
-          <h2 id="settings-s3-credentials-heading">S3 credential prefixes</h2>
-          <p>
-            Every credential environment prefix in use, and the Locations that use it. nodh reads
-            the access key and secret from the environment at each prefix. It never stores them.
-          </p>
-        </div>
-      </div>
-      {groups.length > 0 ? (
-        <>
-          <dl className="flow-detail-settings__list">
-            {groups.map((group) => (
-              <div key={group.prefix}>
-                <dt>{group.prefix}</dt>
-                <dd>
-                  Used by {group.locationNames.join(", ")}. Reads {group.prefix}_ACCESS_KEY_ID and{" "}
-                  {group.prefix}_SECRET_ACCESS_KEY from the environment.
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p className="settings-tab__links">
-            Add or change a prefix on the <Link to="/locations">Locations</Link> page.
-          </p>
-        </>
-      ) : (
-        <EmptyState
-          title="No S3 credential prefixes yet"
-          description="Add an S3 Location to create one. nodh reads its access key and secret from the environment, using the prefix you choose there."
-          action={
-            <Button type="button" variant="secondary" asChild>
-              <Link to="/locations">Go to Locations</Link>
-            </Button>
-          }
-        />
-      )}
-    </section>
-  );
-}
-
 export function SettingsPage() {
   // A link such as "Settings › Backups" opens the tab it names.
   const linkedTab = (useLocation().state as { tab?: SettingsTab } | null)?.tab;
@@ -399,7 +324,7 @@ export function SettingsPage() {
             <TabsList aria-label="Settings sections">
               <TabsTrigger value="general">General</TabsTrigger>
               <TabsTrigger value="backups">Backups</TabsTrigger>
-              <TabsTrigger value="s3-credentials">S3 credentials</TabsTrigger>
+              <TabsTrigger value="s3-keys">S3 keys</TabsTrigger>
               <TabsTrigger value="advanced">Advanced</TabsTrigger>
             </TabsList>
           }
@@ -410,8 +335,8 @@ export function SettingsPage() {
         <TabsContent value="backups">
           <BackupsTab />
         </TabsContent>
-        <TabsContent value="s3-credentials">
-          <S3CredentialsTab />
+        <TabsContent value="s3-keys">
+          <S3KeysTab />
         </TabsContent>
         <TabsContent value="advanced">
           <AdvancedTab />

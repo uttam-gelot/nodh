@@ -106,6 +106,10 @@ impl Platform for Os {
         crate::common::move_to_trash(path)
     }
 
+    fn create_private(path: &Path) -> std::io::Result<File> {
+        unix::create_private(path)
+    }
+
     fn try_lock_exclusive(file: &File, path: &Path) -> Result<bool> {
         unix::try_lock_exclusive(file, path)
     }

@@ -9,7 +9,9 @@ import { cn } from "@/lib/utils";
  *
  * - `primary`: the one main action of a page, dialog or form (Save, Back Up Now).
  *   At most one per view.
- * - `secondary`: every other real action (Change, Probe Again, Edit, Test connection).
+ * - `secondary`: every other real action (Change, Edit).
+ * - `accent`: a check that the main action waits for, or that brings a status up to date
+ *   (Test connection, Check Again). In the brand color, quieter than `primary`.
  * - `ghost`: dismissive or low-stakes actions next to a stronger one (Cancel, Reset,
  *   Close). Never the only action in a row, because it has no border to find it by.
  * - `danger`: an action that removes something the user can't get back. Only inside a
@@ -22,6 +24,7 @@ const buttonVariants = cva("button", {
     variant: {
       primary: "button--primary",
       secondary: "button--secondary",
+      accent: "button--accent",
       ghost: "button--ghost",
       danger: "button--danger",
     },

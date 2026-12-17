@@ -17,6 +17,7 @@ import {
 } from "@/app/queries";
 import type { AdvancedBackupKey } from "@/app/api";
 import { Button } from "@/components/ui/button";
+import { AccessKeysRow } from "@/features/locations/access-keys-row";
 import { DangerZone } from "@/components/ui/danger-zone";
 import {
   Dialog,
@@ -164,9 +165,8 @@ function OverviewTab({
             <Reachability value={location.reachability} type={location.location_type} />
             <Button
               type="button"
-              variant="secondary"
+              variant="accent"
               size="small"
-              className="location-details__check"
               disabled={probe.isPending}
               onClick={() => probe.mutate(location.id)}
             >
@@ -193,6 +193,7 @@ function OverviewTab({
             <PathText path={location.target} />
           </dd>
         </div>
+        {location.kind === "s3" ? <AccessKeysRow locationId={location.id} /> : null}
         <div>
           <dt>Used by</dt>
           <dd>{location.in_use ? "A Flow" : "No Flow yet"}</dd>

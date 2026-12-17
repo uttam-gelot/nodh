@@ -11,6 +11,7 @@ import {
   type LocationSummary,
   type FlowSummary,
 } from "@/schemas/app-bootstrap";
+import { replaceS3KeysResultSchema, s3KeySetsSchema } from "@/schemas/s3-keys";
 import {
   advancedBackupOverridesSchema,
   advancedBackupSettingsSchema,
@@ -577,21 +578,40 @@ export function addLocalLocation(path: string, name?: string) {
   return invokeCommand("add_local_location", locationSummarySchema, { path, name });
 }
 
+export type S3KeysInput = {
+  access_key_id: string;
+  secret_access_key: string;
+  /** Only temporary keys have one. */
+  session_token?: string;
+};
+
 export type S3LocationInput = {
   bucket: string;
   endpoint?: string;
   region?: string;
   path_style: boolean;
-  credential_env: string;
+  keys?: S3KeysInput;
+  /** Id of the Location whose keys the new one shares. */
+  keys_from?: number;
   name?: string;
 };
 
 export function previewS3Location(input: S3LocationInput) {
-  return invokeCommand("preview_s3_location", localLocationPreviewSchema, input);
+  return invokeCommand("preview_s3_location", localLocationPreviewSchema, { input });
 }
 
 export function addS3Location(input: S3LocationInput) {
-  return invokeCommand("add_s3_location", locationSummarySchema, input);
+  return invokeCommand("add_s3_location", locationSummarySchema, { input });
+}
+
+/** Every set of S3 keys in use. The native side sends the ends of the ID, never a key. */
+export function listS3Keys() {
+  return invokeCommand("list_s3_keys", s3KeySetsSchema);
+}
+
+/** Replaces the keys of a Location and of all that share them, once every bucket took them. */
+export function replaceS3Keys(input: { location_id: number; keys: S3KeysInput }) {
+  return invokeCommand("replace_s3_keys", replaceS3KeysResultSchema, { input });
 }
 
 export function getLifecycleState(): Promise<LifecycleState> {

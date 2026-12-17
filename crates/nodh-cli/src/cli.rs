@@ -307,7 +307,9 @@ pub enum LocationCmd {
     Probe(LocationRefArgs),
     /// Change a location's name; nothing on the drive is touched
     Edit(LocationEditArgs),
-    /// Forget a location; refused while a flow still uses it
+    /// Save new S3 keys for a location, after a check that the bucket accepts them
+    Keys(LocationKeysArgs),
+    /// Forget a location and the S3 keys nodh saved for it; refused while a flow still uses it
     Rm(LocationRefArgs),
 }
 
@@ -415,6 +417,7 @@ impl Commands {
                 LocationCmd::Ls(_) => "location ls",
                 LocationCmd::Probe(_) => "location probe",
                 LocationCmd::Edit(_) => "location edit",
+                LocationCmd::Keys(_) => "location keys",
                 LocationCmd::Rm(_) => "location rm",
             },
             Self::Flow(sub) => match sub {
@@ -482,11 +485,12 @@ pub struct LocationAddArgs {
     #[arg(long, value_name = "BUCKET")]
     pub bucket: Option<String>,
 
-    /// Custom endpoint URL — `--kind s3` only; omit for the provider's default (AWS)
+    /// Endpoint URL of the provider, without the bucket — `--kind s3` only; omit it for Amazon
+    /// S3. Example for Cloudflare R2: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`
     #[arg(long, value_name = "URL")]
     pub endpoint: Option<String>,
 
-    /// Region — `--kind s3` only, where the provider requires one
+    /// Region — `--kind s3` only, where the provider requires one. Cloudflare R2 uses `auto`
     #[arg(long, value_name = "REGION")]
     pub region: Option<String>,
 
@@ -495,12 +499,35 @@ pub struct LocationAddArgs {
     #[arg(long)]
     pub path_style: bool,
 
-    /// Prefix of the environment variables holding the access key
-    /// (`{PREFIX}_ACCESS_KEY_ID` / `{PREFIX}_SECRET_ACCESS_KEY`, and
-    /// `{PREFIX}_SESSION_TOKEN` for temporary keys), required with `--kind s3`. When they
-    /// are not set, nodh reads them from `credentials.env` in the catalog folder
+    /// Use the saved S3 keys of another location — `--kind s3` only. Without this flag,
+    /// `--keys-stdin` or `--credential-env`, nodh asks for the keys and saves them
+    #[arg(long, value_name = "LOCATION", conflicts_with_all = ["keys_stdin", "credential_env"])]
+    pub keys_from: Option<String>,
+
+    /// Read the S3 keys from standard input — `--kind s3` only. Line 1 is the access key ID,
+    /// line 2 is the secret access key, and line 3 is the session token of temporary keys
+    #[arg(long, conflicts_with = "credential_env")]
+    pub keys_stdin: bool,
+
+    /// Prefix of the environment variables that hold the S3 keys, for keys that you manage
+    /// yourself — `--kind s3` only. nodh reads `{PREFIX}_ACCESS_KEY_ID`,
+    /// `{PREFIX}_SECRET_ACCESS_KEY` and, for temporary keys, `{PREFIX}_SESSION_TOKEN`. When
+    /// none is set, nodh looks for the same names in `nodh_credentials` in the catalog folder
     #[arg(long, value_name = "PREFIX")]
     pub credential_env: Option<String>,
+}
+
+/// Arguments for `nodh location keys`.
+#[derive(Debug, Args)]
+pub struct LocationKeysArgs {
+    /// Name of the S3 location
+    #[arg(value_name = "NAME")]
+    pub name: String,
+
+    /// Read the keys from standard input. Line 1 is the access key ID, line 2 is the secret
+    /// access key, and line 3 is the session token of temporary keys
+    #[arg(long)]
+    pub keys_stdin: bool,
 }
 
 /// Arguments naming one location.
@@ -1031,6 +1058,19 @@ mod tests {
         assert_eq!(args.region.as_deref(), Some("us-east-1"));
         assert!(args.path_style);
         assert_eq!(args.credential_env.as_deref(), Some("NODH_S3_TEST"));
+    }
+
+    #[test]
+    fn location_add_takes_its_s3_keys_from_one_place_only() {
+        let add = |flags: &[&str]| {
+            let args = [&["nodh", "location", "add", "b", "--kind", "s3"], flags].concat();
+            Cli::try_parse_from(args).is_ok()
+        };
+        assert!(add(&["--keys-stdin"]));
+        assert!(add(&["--keys-from", "cloud"]));
+        assert!(!add(&["--keys-stdin", "--keys-from", "cloud"]));
+        assert!(!add(&["--keys-stdin", "--credential-env", "P"]));
+        assert!(!add(&["--keys-from", "cloud", "--credential-env", "P"]));
     }
 
     #[test]

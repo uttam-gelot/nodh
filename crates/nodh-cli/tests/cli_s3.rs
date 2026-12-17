@@ -417,9 +417,13 @@ fn a_run_without_the_variables_of_a_shell_reads_the_keys_from_the_file() {
 
     let out = fx.h.run_with_env(&[], &["backup", "up"]);
     assert_eq!(code(&out), 2, "{}", stderr(&out));
-    assert!(stderr(&out).contains("credentials.env"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("nodh location keys"),
+        "{}",
+        stderr(&out)
+    );
 
-    let file = fx.h.index_dir().join("credentials.env");
+    let file = fx.h.index_dir().join("nodh_credentials");
     let lines: Vec<String> = CREDENTIALS
         .iter()
         .map(|(name, value)| format!("{name}={value}"))

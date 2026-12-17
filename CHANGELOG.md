@@ -6,6 +6,36 @@ All notable changes to nodh are in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `nodh location add --kind s3` asks for the S3 keys, tries them, and saves them in a file
+  that only you can read. You no longer have to write a file or set variables.
+- `nodh location keys <name>` replaces the saved keys. The old keys stay if the bucket refuses
+  the new ones.
+- The desktop app asks for the S3 keys in **Add Location**, tests them and saves them. A new
+  bucket can also use the keys of a Location that you have.
+- The app shows which keys each S3 Location uses, under **Settings › S3 keys** and in the
+  Location itself, and **Replace keys** changes them.
+- The README, the website and the app list the S3-compatible providers and their endpoints.
+  We tested nodh with a real Cloudflare R2 bucket.
+- `--keys-from <location>` uses the keys of another location, and `--keys-stdin` reads keys
+  from a script.
+
+### Changed
+
+- The file for S3 keys is now named `nodh_credentials`. nodh does not read
+  `credentials.env` any more. If you made that file for 0.2.3, rename it to
+  `nodh_credentials`, or run `nodh location keys <name>`.
+- The **Add Location** window is wider, and **Test connection** stays in view.
+- An endpoint that ends with the name of the bucket works, as Cloudflare R2 shows it. nodh
+  removes the name.
+- `nodh location rm` deletes the S3 keys that nodh saved, when no other location uses them.
+
+### Fixed
+
+- The desktop app can add an S3 bucket. **Test connection** always failed with "nodh
+  could not complete that request", even when the keys were correct.
+
 ## [0.2.3]
 
 ### Added

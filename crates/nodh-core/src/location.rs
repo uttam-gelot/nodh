@@ -93,6 +93,24 @@ pub struct S3Config {
 }
 
 impl S3Config {
+    /// Cuts a trailing `/` and the bucket's own name off the end of the endpoint.
+    ///
+    /// Providers show the address of a bucket, such as
+    /// `https://<account>.r2.cloudflarestorage.com/backups`, and a person pastes that. The
+    /// client adds the bucket itself, so the name must not be there twice.
+    pub fn trim_endpoint(&mut self) {
+        let Some(endpoint) = &mut self.endpoint else {
+            return;
+        };
+        let trimmed = endpoint.trim().trim_end_matches('/');
+        let host = trimmed
+            .strip_suffix(self.bucket.as_str())
+            .and_then(|rest| rest.strip_suffix('/'))
+            // `https://backups` is a host called like the bucket, not a path.
+            .filter(|rest| !rest.is_empty() && !rest.ends_with('/'));
+        *endpoint = host.unwrap_or(trimmed).to_owned();
+    }
+
     /// Checks the fields that make sense before any network call: the bucket name is
     /// present, and `credential_env` is a safe prefix for the two environment variable
     /// names `nodh-fs-s3` builds from it (`{credential_env}_ACCESS_KEY_ID` /
@@ -161,6 +179,32 @@ pub struct Location {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_endpoint_loses_the_bucket_and_the_slash_at_its_end() {
+        for (typed, want) in [
+            ("https://s3.example.com", "https://s3.example.com"),
+            (" https://s3.example.com/ ", "https://s3.example.com"),
+            ("https://s3.example.com/backups", "https://s3.example.com"),
+            ("https://s3.example.com/backups/", "https://s3.example.com"),
+            (
+                "https://s3.example.com/other",
+                "https://s3.example.com/other",
+            ),
+            ("https://backups", "https://backups"),
+            ("http://127.0.0.1:9000", "http://127.0.0.1:9000"),
+        ] {
+            let mut config = S3Config {
+                bucket: "backups".to_owned(),
+                endpoint: Some(typed.to_owned()),
+                region: None,
+                path_style: false,
+                credential_env: String::new(),
+            };
+            config.trim_endpoint();
+            assert_eq!(config.endpoint.as_deref(), Some(want));
+        }
+    }
 
     #[test]
     fn kinds_round_trip_through_the_column_value() {

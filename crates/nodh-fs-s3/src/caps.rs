@@ -1,8 +1,10 @@
 //! Measures what an S3 bucket can actually store.
 
+use crate::credentials::Keys;
 use crate::store::ObjectStore;
 use crate::{client, failure};
 use nodh_core::{LocationCaps, NO_TIMESTAMPS, NodhError, Result, S3Config};
+use s3::bucket::Bucket;
 use s3::error::S3Error;
 use std::path::PathBuf;
 
@@ -30,7 +32,20 @@ const MAX_KEY_LEN: usize = 1024;
 /// name, unreachable endpoint, or credentials rejected.
 pub fn probe(config: &S3Config) -> Result<LocationCaps> {
     let bucket = client::bucket(config)?;
+    measure(config, &bucket)
+}
 
+/// [`probe`] with keys that are not saved yet.
+///
+/// # Errors
+///
+/// As [`probe`].
+pub fn probe_with(config: &S3Config, keys: &Keys) -> Result<LocationCaps> {
+    let bucket = client::bucket_with(config, keys)?;
+    measure(config, &bucket)
+}
+
+fn measure(config: &S3Config, bucket: &Bucket) -> Result<LocationCaps> {
     // A single one-key page is enough to prove the endpoint, bucket, and credentials
     // are all valid — `list()` would instead page through the entire bucket.
     bucket
@@ -64,6 +79,16 @@ pub fn probe(config: &S3Config) -> Result<LocationCaps> {
 /// As [`probe`], with [`NodhError::Destination`] naming the refused operation.
 pub fn check_writable(config: &S3Config) -> Result<()> {
     let bucket = client::bucket(config)?;
+    write_and_delete(bucket.as_ref(), &bucket_path(config))
+}
+
+/// [`check_writable`] with keys that are not saved yet.
+///
+/// # Errors
+///
+/// As [`check_writable`].
+pub fn check_writable_with(config: &S3Config, keys: &Keys) -> Result<()> {
+    let bucket = client::bucket_with(config, keys)?;
     write_and_delete(bucket.as_ref(), &bucket_path(config))
 }
 
