@@ -535,7 +535,8 @@ the items below. Expect issues here first, and please
   again, continue, verify and restore.
 - **One exFAT drive on three systems.** Back up on one system and open the drive on
   the other two.
-- **S3.** We did not test nodh with a real S3 provider yet.
+- **S3.** The tests run against a small S3 server in this repository. We did not test nodh
+  with a real S3 provider yet. See [S3 buckets](docs/cli.md#s3-buckets) for the setup.
 - **AI tools.** We did not do a full test of `nodh mcp` with Claude Code, Claude
   Desktop and Cursor yet.
 
