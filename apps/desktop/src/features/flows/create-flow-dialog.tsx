@@ -267,7 +267,11 @@ function CreateFlowForm({
           value={prefix}
           onChange={(event) => setPrefix(event.target.value)}
           placeholder={effectiveName || "Flow name"}
-          hint="Stored under the Destination's backup data folder."
+          hint={
+            destination?.kind === "s3"
+              ? "Stored directly in the bucket. You cannot change it later."
+              : "Stored under the Destination's backup data folder. You cannot change it later."
+          }
         />
         <div className="flow-advanced">
           <Disclosure title="Advanced options">
