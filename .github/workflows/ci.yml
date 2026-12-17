@@ -75,6 +75,19 @@ jobs:
           cargo build -p nodh
           scripts/ci/exfat-smoke.sh target/debug/nodh
 
+  # Backs up to, verifies, reindexes and restores from a bucket on AWS Emulator.
+  s3:
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p nodh
+      - run: scripts/ci/s3-emulator.sh target/debug/nodh
+
   desktop:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
