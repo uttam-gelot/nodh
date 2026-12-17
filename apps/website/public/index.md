@@ -85,9 +85,13 @@ No. nodh is a mirror: a changed file overwrites its copy. A file deleted at the 
 
 macOS, Windows and Linux, with a desktop app and a command-line tool on each. Destinations can be local folders, external drives or S3-compatible buckets.
 
+### Which S3 providers work with nodh?
+
+Amazon S3 and providers with an S3-compatible API: Backblaze B2, Cloudflare R2, DigitalOcean Spaces, Google Cloud Storage, Hetzner, OVHcloud, Scaleway, Storj and Wasabi, plus self-hosted servers such as Garage, SeaweedFS, MinIO and Ceph. nodh has been tested with a real Cloudflare R2 bucket. The documentation of the others lists what nodh needs, but they have not been tested with a real account yet. The README has the endpoint for each provider.
+
 ### Is nodh ready to use?
 
-nodh 0.2.3 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. S3 has not yet been tested with a real provider, so expect issues there first. The README lists what is not tested yet.
+nodh 0.2.3 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. Cloudflare R2 is the only S3 provider tested with a real account so far, so expect issues with the others first. The README lists what is not tested yet.
 
 ### Can AI tools run my backups?
 

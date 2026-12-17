@@ -67,7 +67,7 @@ holds the copy. Because of the catalog:
 Two words have a fixed meaning in this README:
 
 - A **location** is a place that nodh can read or write: a folder, a full drive, or an
-  S3-compatible bucket.
+  bucket at Amazon S3 or [a compatible provider](#s3-compatible-providers).
 - A **Flow** backs up one location to another, for example one folder to one drive.
   Each command names a Flow by its name.
 
@@ -296,7 +296,7 @@ you to the guide.
 | **Flows** | Back up, verify, restore and check changes. Set the backup, retention and verify schedules. |
 | **Locations** | Add, probe and forget locations. When you connect a known drive, back up its Flows with one click. |
 | **Browse** | Search all files that nodh tracks in all Flows, with tags and notes on files and folders. Double-click a file to open it. |
-| **Settings** | Theme, scheduled backups on or off, backup defaults, retention, files to skip in every backup, S3 credential prefixes, the command-line tool and AI tool setup. A location or a Flow can change each default. |
+| **Settings** | Theme, scheduled backups on or off, backup defaults, retention, files to skip in every backup, S3 keys, the command-line tool and AI tool setup. A location or a Flow can change each default. |
 
 The app does not run the scheduled full verify by itself yet.
 
@@ -316,7 +316,7 @@ The app does not run the scheduled full verify by itself yet.
 | Tags and notes on each file | Yes | No | No | No | No |
 | Search files by name, tag or note | Yes | No | No | Partial, by name | No |
 | Offer a backup when you connect a known drive | Yes, one click | No | No | No | No |
-| S3-compatible destination | Yes | No | Yes | Yes | Yes |
+| S3-compatible destination | [Yes](#s3-compatible-providers) | No | Yes | Yes | Yes |
 | Desktop app | Yes | No | Partial, web GUI | No | Yes |
 | MCP server for AI tools | [Yes](#use-with-ai-tools) | No | Partial, third-party | Partial, third-party | No |
 | Platforms | All major | macOS, Linux. Windows through WSL | All major, and BSD | All major, and BSD | All major |
@@ -440,21 +440,66 @@ nightly: 0 files (0 B), 0 directories, 0 links.
 
 ### Back up to an S3 bucket
 
-```bash
-export NODH_S3_BACKUPS_ACCESS_KEY_ID=...
-export NODH_S3_BACKUPS_SECRET_ACCESS_KEY=...
-nodh location add backups --kind s3 --bucket my-bucket --region us-east-1 \
-    --endpoint https://s3.example.com --credential-env NODH_S3_BACKUPS
-nodh flow add --from photos --to backups --prefix laptop/photos
+```
+$ nodh location add backups --kind s3 --bucket my-bucket --region us-east-1
+Access key ID: AKIA...
+Secret access key (hidden):
+Registered backups as "backups".
+Connected. The keys are saved in ~/Library/Application Support/nodh/nodh_credentials.
+
+$ nodh flow add --from photos --to backups --prefix laptop/photos
 ```
 
 This flow writes `s3://my-bucket/laptop/photos/<file>`. `--prefix` sets the folder in the
-bucket. The first argument of `location add` is only a label.
+bucket. The first argument of `location add` is only a label. For a provider other than Amazon,
+add `--endpoint` and `--region` from [the table below](#s3-compatible-providers).
 
-Scheduled backups and the desktop app do not get the variables of your shell. For them,
-write the two `NAME=value` lines in a file named `credentials.env` in the catalog folder
-(`NODH_INDEX_DIR`, see `.env.example`), and run `chmod 600` on it. nodh reads the file only
-when none of the location's variables is set, and never writes keys itself.
+nodh tries the keys before it saves them. Commands, scheduled backups and the desktop app all
+use the saved keys.
+
+| To do this | Run |
+| --- | --- |
+| Replace the keys | `nodh location keys backups` |
+| Use the same keys for another bucket | `nodh location add photos2 --kind s3 --bucket other --keys-from backups` |
+| Give the keys from a script | `... --keys-stdin`, with the ID on line 1 and the secret on line 2 |
+| Delete the keys | `nodh location rm backups`, when no other location uses them |
+
+The keys are plain text in `nodh_credentials`, in the catalog folder (`NODH_INDEX_DIR`, see
+`.env.example`). On macOS and Linux, only your user account can read the file, and nodh
+refuses to use it if other users can.
+
+To manage the keys yourself, pass `--credential-env NODH_S3_BACKUPS` and set
+`NODH_S3_BACKUPS_ACCESS_KEY_ID` and `NODH_S3_BACKUPS_SECRET_ACCESS_KEY`. nodh uses these
+variables in place of saved keys. Scheduled backups and the desktop app do not get the
+variables of your shell.
+
+### S3-compatible providers
+
+We tested nodh with a real Cloudflare R2 bucket. We chose the other providers from their own
+documentation: each one has the S3 operations that nodh needs, but **we did not test them with
+a real account yet.** If you use one, please [tell us how it went](https://github.com/uttam-gelot/nodh/issues).
+
+| Provider | `--endpoint` | `--region` |
+| --- | --- | --- |
+| Amazon S3 | not needed | your region, such as `us-east-1` |
+| Backblaze B2 | `https://s3.<region>.backblazeb2.com` | such as `us-west-004` |
+| Cloudflare R2 | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | `auto` |
+| DigitalOcean Spaces | `https://<region>.digitaloceanspaces.com` | such as `nyc3` |
+| Google Cloud Storage, with an HMAC key | `https://storage.googleapis.com` | `auto` |
+| Hetzner Object Storage | `https://<location>.your-objectstorage.com` | such as `fsn1` |
+| OVHcloud | `https://s3.<region>.io.cloud.ovh.net` | such as `gra`, in lower case |
+| Scaleway | `https://s3.<region>.scw.cloud` | such as `fr-par` |
+| Storj | `https://gateway.storjshare.io` | not needed |
+| Wasabi | `https://s3.<region>.wasabisys.com` | such as `eu-central-1` |
+
+Self-hosted servers such as Garage, SeaweedFS, MinIO and Ceph should also work. Most of them
+need `--path-style`.
+
+nodh puts a lock in the bucket so that two computers cannot run one flow at the same time.
+The lock needs conditional writes (`If-None-Match`). Amazon S3, Cloudflare R2 and OVHcloud
+document them. When a provider refuses them, as Backblaze B2 is reported to do, nodh shows a
+warning and continues without the lock. A provider that ignores them without an error gives no
+warning. On those, run a flow from one computer at a time.
 
 ## Use with AI tools
 
@@ -553,8 +598,9 @@ the items below. Expect issues here first, and please
   again, continue, verify and restore.
 - **One exFAT drive on three systems.** Back up on one system and open the drive on
   the other two.
-- **S3.** The tests run against AWS Emulator and a small S3 server in this repository. We
-  did not test nodh with a real S3 provider yet.
+- **S3 providers other than Cloudflare R2.** The tests run against AWS Emulator and a small
+  S3 server in this repository, and we tried nodh with a real R2 bucket. We did not test the
+  other providers with a real account yet.
 - **AI tools.** We did not do a full test of `nodh mcp` with Claude Code, Claude
   Desktop and Cursor yet.
 
