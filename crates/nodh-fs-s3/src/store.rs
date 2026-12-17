@@ -7,7 +7,9 @@ use http::HeaderMap;
 use http::header::{IF_MATCH, IF_NONE_MATCH};
 use s3::bucket::Bucket;
 use s3::error::S3Error;
+use s3::request::ResponseData;
 use s3::serde_types::{ListBucketResult, Part};
+use std::io;
 use std::time::Duration;
 
 /// Content-type sent with every object this crate writes. `nodh` does no MIME detection
@@ -31,6 +33,48 @@ const COMPLETE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// these cover a provider or a network that needs longer. A part is the one request worth
 /// this: losing it throws away everything uploaded before it.
 const PART_RETRY_WAITS: [Duration; 2] = [Duration::from_secs(4), Duration::from_secs(15)];
+
+/// Waits before a download is asked for again. `rust-s3` retries a request that gets no
+/// answer, but not one whose answer breaks off. Short, because a network that is down makes
+/// every file of a run wait this long.
+const READ_RETRY_WAITS: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(4)];
+
+/// Runs `request`, and again after each of `waits` while it fails in a way that may pass.
+fn with_retries<T>(
+    waits: &[Duration],
+    request: impl Fn() -> std::result::Result<T, S3Error>,
+) -> std::result::Result<T, S3Error> {
+    for wait in waits {
+        match request() {
+            Err(e) if failure::is_transient(&e) => std::thread::sleep(*wait),
+            done => return done,
+        }
+    }
+    request()
+}
+
+/// The body of `resp`, if all of it arrived.
+///
+/// The HTTP client reports a connection that closed early as the end of the body. Without
+/// this check a file that was cut off in transit passes for a shorter file.
+fn whole_body(resp: &ResponseData) -> std::result::Result<Vec<u8>, S3Error> {
+    let announced = resp
+        .headers()
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.parse::<usize>().ok());
+    let body = resp.as_slice();
+    match announced {
+        Some(expected) if body.len() != expected => Err(S3Error::Io(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            format!(
+                "the connection closed after {} of {expected} bytes",
+                body.len()
+            ),
+        ))),
+        _ => Ok(body.to_vec()),
+    }
+}
 
 /// How long a request that carries `bytes` may take.
 fn transfer_timeout(bytes: u64) -> Duration {
@@ -150,8 +194,9 @@ impl ObjectStore for Bucket {
     fn get_range(&self, key: &str, start: u64, end: u64) -> std::result::Result<Vec<u8>, S3Error> {
         let length = end.saturating_sub(start).saturating_add(1);
         let bucket = self.with_request_timeout(transfer_timeout(length))?;
-        let resp = bucket.get_object_range(key, start, Some(end))?;
-        Ok(resp.as_slice().to_vec())
+        with_retries(&READ_RETRY_WAITS, || {
+            whole_body(&bucket.get_object_range(key, start, Some(end))?)
+        })
     }
 
     fn put_object(&self, key: &str, bytes: &[u8]) -> std::result::Result<(), S3Error> {
@@ -177,14 +222,9 @@ impl ObjectStore for Bucket {
         bytes: Vec<u8>,
     ) -> std::result::Result<Part, S3Error> {
         let bucket = self.with_request_timeout(transfer_timeout(bytes.len() as u64))?;
-        let send = || bucket.put_multipart_chunk(&bytes, key, part_number, upload_id, CONTENT_TYPE);
-        for wait in PART_RETRY_WAITS {
-            match send() {
-                Err(e) if failure::is_transient(&e) => std::thread::sleep(wait),
-                done => return done,
-            }
-        }
-        send()
+        with_retries(&PART_RETRY_WAITS, || {
+            bucket.put_multipart_chunk(&bytes, key, part_number, upload_id, CONTENT_TYPE)
+        })
     }
 
     fn complete_multipart(
@@ -244,7 +284,7 @@ impl ObjectStore for Bucket {
         let resp = Bucket::get_object(self, key)?;
         let etag = etag_of(&resp);
         Ok((
-            resp.to_vec(),
+            whole_body(&resp)?,
             if etag.is_empty() { None } else { Some(etag) },
         ))
     }
@@ -253,7 +293,7 @@ impl ObjectStore for Bucket {
 /// Reads the `ETag` response header, tolerating whatever casing the provider sent it in
 /// — AWS and most S3-compatible providers use `ETag`, but not every implementation is
 /// consistent, and `HashMap` key lookup is case-sensitive.
-fn etag_of(resp: &s3::request::ResponseData) -> String {
+fn etag_of(resp: &ResponseData) -> String {
     resp.headers()
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("etag"))
@@ -270,5 +310,20 @@ mod tests {
         let part = 8 * 1024 * 1024;
         assert!(transfer_timeout(part) > Duration::from_secs(300));
         assert_eq!(transfer_timeout(0), BASE_TIMEOUT);
+    }
+
+    #[test]
+    fn only_a_failure_that_may_pass_is_tried_again() {
+        let tries_until_settled = |status: u16| {
+            let tries = std::cell::Cell::new(0);
+            let outcome: std::result::Result<(), _> = with_retries(&[Duration::ZERO; 2], || {
+                tries.set(tries.get() + 1);
+                Err(S3Error::HttpFailWithBody(status, String::new()))
+            });
+            assert!(outcome.is_err());
+            tries.get()
+        };
+        assert_eq!(tries_until_settled(503), 3);
+        assert_eq!(tries_until_settled(403), 1);
     }
 }
