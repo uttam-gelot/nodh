@@ -1,6 +1,6 @@
 [package]
 name = "nodh-os"
-version = "0.2.2"
+version = "0.2.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -8,7 +8,7 @@ repository.workspace = true
 description = "Operating-system adapters for the nodh backup tool"
 
 [dependencies]
-nodh-core = { version = "0.2.2", path = "../nodh-core" }
+nodh-core = { version = "0.2.3", path = "../nodh-core" }
 trash = "5.2.6"
 
 [target.'cfg(unix)'.dependencies]

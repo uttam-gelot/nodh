@@ -6,6 +6,37 @@ All notable changes to nodh are in this file. The format follows
 
 ## [Unreleased]
 
+## [0.2.3]
+
+### Added
+
+- nodh reads S3 keys from a file named `credentials.env` in the catalog folder when the
+  environment variables are not set. Scheduled backups and the desktop app do not see the
+  variables of your terminal, so they need this file. nodh refuses to use it when other
+  users of the computer can read it.
+- Temporary S3 keys work. Put the token in `{PREFIX}_SESSION_TOKEN`.
+
+### Changed
+
+- Commands and the desktop app show a bucket destination as `s3://bucket/folder`.
+- `nodh backup --delete-source` refuses a flow whose source is a bucket before the backup
+  starts. nodh cannot delete source files from a bucket.
+
+### Fixed
+
+- Backups to an S3 bucket work. nodh looked for the bucket as a folder on your computer,
+  so every backup to or from a bucket stopped before it copied a file. Verify and reindex
+  now read the bucket too.
+- Large files upload to S3. A file over about 80 GB needed more parts than S3 allows.
+- A slow connection no longer makes an S3 upload fail after a fixed time, and nodh sends
+  a failed part again.
+- A failed S3 upload no longer leaves its parts in the bucket, where the provider charges
+  for them.
+- A backup that crashed no longer blocks the next backup of the same flow to a bucket for
+  6 hours, when both run on the same computer.
+- When a bucket stops answering in the middle of its file list, nodh no longer marks the
+  files that it did not see as deleted.
+
 ## [0.2.2]
 
 ### Fixed
@@ -93,7 +124,8 @@ First public release. This is an early release, so expect some issues.
 - `install.sh` and `install.ps1` install the command-line tool and check each
   download against `SHA256SUMS`.
 
-[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/uttam-gelot/nodh/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/uttam-gelot/nodh/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/uttam-gelot/nodh/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/uttam-gelot/nodh/compare/v0.1.0...v0.2.0
