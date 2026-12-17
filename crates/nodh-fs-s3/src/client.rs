@@ -1,9 +1,10 @@
 //! Builds a ready-to-use S3 `Bucket` handle from a location's [`S3Config`].
 
-use crate::credentials;
+use crate::credentials::{self, Keys};
 use nodh_core::{NodhError, Result, S3Config};
 use s3::Region;
 use s3::bucket::Bucket;
+use s3::creds::Credentials;
 
 /// Builds the `Bucket` handle every S3 operation on this location goes through.
 ///
@@ -15,7 +16,20 @@ use s3::bucket::Bucket;
 pub fn bucket(config: &S3Config) -> Result<Box<Bucket>> {
     let region = resolve_region(config)?;
     let credentials = credentials::resolve_from_env(&config.credential_env)?;
+    open(config, region, credentials)
+}
 
+/// [`bucket`] with `keys` in place of the ones `config` points at, to try keys before they
+/// are saved.
+///
+/// # Errors
+///
+/// As [`bucket`].
+pub fn bucket_with(config: &S3Config, keys: &Keys) -> Result<Box<Bucket>> {
+    open(config, resolve_region(config)?, keys.credentials()?)
+}
+
+fn open(config: &S3Config, region: Region, credentials: Credentials) -> Result<Box<Bucket>> {
     let bucket =
         Bucket::new(&config.bucket, region, credentials).map_err(|e| NodhError::Validation {
             message: format!("could not open S3 bucket {:?}: {e}", config.bucket),

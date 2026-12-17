@@ -1,7 +1,7 @@
 //! Registering, listing and removing locations.
 
 use nodh_core::name::{slug, validate as validate_name};
-use nodh_core::{Location, LocationKind, NodhError, Result, S3Config, time};
+use nodh_core::{Location, LocationCaps, LocationKind, NodhError, Result, S3Config, time};
 use nodh_index::store::{flows, locations};
 use nodh_index::{Connection, LocationRow};
 use nodh_os::{Current, Platform as _};
@@ -34,6 +34,16 @@ pub struct AddRequest {
 /// is malformed, [`NodhError::LocationExists`] if the path is already registered,
 /// [`NodhError::NameTaken`] if the name is, or [`NodhError::Catalog`] if the write fails.
 pub fn add(conn: &Connection, req: &AddRequest) -> Result<LocationRow> {
+    add_probed(conn, req, crate::backend::probe)
+}
+
+/// [`add`] with the caller's own way to measure the place. `probe` is the last step before
+/// the insert, so it can also do what must only happen for a place that answers.
+pub(crate) fn add_probed(
+    conn: &Connection,
+    req: &AddRequest,
+    probe: impl FnOnce(&Location) -> Result<LocationCaps>,
+) -> Result<LocationRow> {
     validate_kind_config(req.kind, req.s3.as_ref())?;
     let (path, volume_id) = resolve_path(req)?;
 
@@ -61,12 +71,12 @@ pub fn add(conn: &Connection, req: &AddRequest) -> Result<LocationRow> {
         kind: req.kind,
         path,
         volume_id,
-        caps: nodh_core::LocationCaps::default(),
+        caps: LocationCaps::default(),
         s3: req.s3.clone(),
         probed_at: None,
         created_at: now.clone(),
     };
-    location.caps = crate::backend::probe(&location)?;
+    location.caps = probe(&location)?;
     location.probed_at = Some(now);
 
     let id = locations::insert(conn, &location)?;
@@ -89,6 +99,14 @@ pub fn add(conn: &Connection, req: &AddRequest) -> Result<LocationRow> {
 ///
 /// As [`add`], minus the catalog failures.
 pub fn preview(req: &AddRequest) -> Result<LocationRow> {
+    preview_probed(req, crate::backend::probe)
+}
+
+/// [`preview`] with the caller's own way to measure the place.
+pub(crate) fn preview_probed(
+    req: &AddRequest,
+    probe: impl FnOnce(&Location) -> Result<LocationCaps>,
+) -> Result<LocationRow> {
     validate_kind_config(req.kind, req.s3.as_ref())?;
     let (path, volume_id) = resolve_path(req)?;
 
@@ -107,12 +125,12 @@ pub fn preview(req: &AddRequest) -> Result<LocationRow> {
         kind: req.kind,
         path,
         volume_id,
-        caps: nodh_core::LocationCaps::default(),
+        caps: LocationCaps::default(),
         s3: req.s3.clone(),
         probed_at: None,
         created_at: now.clone(),
     };
-    location.caps = crate::backend::probe(&location)?;
+    location.caps = probe(&location)?;
     location.probed_at = Some(now);
 
     Ok(LocationRow {
@@ -219,10 +237,13 @@ pub fn reprobe(conn: &Connection, name: &str) -> Result<LocationRow> {
 /// the flow that is in the way, because "FOREIGN KEY constraint failed" tells the user
 /// nothing they can act on.
 ///
+/// The S3 keys `nodh` saved for the location are deleted too, unless another one uses them.
+///
 /// # Errors
 ///
 /// Returns [`NodhError::NotFound`] if the name is unknown, [`NodhError::LocationInUse`] if
-/// a flow references it, or [`NodhError::Catalog`] if the delete fails.
+/// a flow references it, [`NodhError::Catalog`] if the delete fails, or
+/// [`NodhError::Validation`] if only the keys could not be deleted.
 pub fn remove(conn: &Connection, name: &str) -> Result<Location> {
     let row = locations::require_by_name(conn, name)?;
 
@@ -234,6 +255,7 @@ pub fn remove(conn: &Connection, name: &str) -> Result<Location> {
     }
 
     locations::remove(conn, row.id)?;
+    crate::s3_keys::forget_unused(conn, &row.location)?;
     Ok(row.location)
 }
 

@@ -147,6 +147,16 @@ pub trait Platform {
         Ok(false)
     }
 
+    /// Creates a file for secrets, which only this user can read from the moment it exists.
+    /// Setting the mode afterwards would leave a gap in which another user can open it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the OS error, `AlreadyExists` included.
+    fn create_private(path: &Path) -> std::io::Result<File> {
+        File::options().write(true).create_new(true).open(path)
+    }
+
     /// How the desktop app puts its command-line tool on `PATH` on this OS.
     const CLI_INSTALL: CliInstall = CliInstall::Symlink;
 
