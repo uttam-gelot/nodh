@@ -3,14 +3,14 @@ name: Bench
 # Copy benchmark of nodh against rsync and rclone, run by hand.
 # One run uses one OS, and every tool runs in that same VM one after the other, so the
 # numbers in one run compare fairly. Numbers from different runs or OSes do not: hosted
-# runners share hardware. macOS numbers come from a local run of scripts/bench/run.sh.
+# runners share hardware. See docs/benchmarks.md for local M4 Pro APFS numbers.
 on:
   workflow_dispatch:
     inputs:
       os:
         description: OS to run on
         type: choice
-        options: [linux, windows]
+        options: [linux, windows, macos]
         default: linux
       mode:
         description: smoke (500 files, checks the setup) or full (50,000 small files + 4 x 1 GiB, 2 reps)
@@ -27,7 +27,7 @@ env:
 jobs:
   bench:
     name: bench (${{ inputs.os }}, ${{ inputs.mode }})
-    runs-on: ${{ inputs.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.os == 'windows' && 'windows-latest' || inputs.os == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 180
     defaults:
       run:
@@ -48,6 +48,19 @@ jobs:
       # than that, and these preinstalled SDKs are not used here.
       - if: runner.os == 'Linux' && inputs.mode == 'full'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      # On macOS, full mode needs about 12 GB free. Standard images normally have
+      # enough, so only prune user and Homebrew caches if free space is tight.
+      - if: runner.os == 'macOS' && inputs.mode == 'full'
+        run: |
+          df -h "$RUNNER_TEMP"
+          avail_kb=$(df -k "$RUNNER_TEMP" | awk 'NR==2 {print $4}')
+          if [ "$avail_kb" -lt 15728640 ]; then
+            rm -rf ~/Library/Caches/* ~/Library/Developer/Xcode/DerivedData/*
+            brew cleanup --prune=all || true
+            rm -rf "$(brew --cache)"
+            df -h "$RUNNER_TEMP"
+          fi
 
       # Bash on Windows needs /d/a/... paths, so convert RUNNER_TEMP once here.
       - name: Set paths
@@ -72,7 +85,12 @@ jobs:
           # sed reads the whole output. head would close the pipe early, and the tool's
           # SIGPIPE fails the step under pipefail.
           {
-            echo "runner: $ImageOS $ImageVersion, $(uname -sm)"
+            if [ "$RUNNER_OS" = macOS ]; then
+              echo "runner: ${ImageOS:-macOS} ${ImageVersion:-$(sw_vers -productVersion)}, $(uname -sm)"
+              df -h "$RUNNER_TEMP"
+            else
+              echo "runner: $ImageOS $ImageVersion, $(uname -sm)"
+            fi
             # The disk type sets how many files nodh copies at once.
             if [ "$RUNNER_OS" = Linux ]; then lsblk -d -o NAME,ROTA,VENDOR,MODEL; fi
             "$NODH" --version
