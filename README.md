@@ -475,8 +475,8 @@ variables of your shell.
 
 ### S3-compatible providers
 
-We tested nodh with a real Cloudflare R2 bucket. We chose the other providers from their own
-documentation: each one has the S3 operations that nodh needs, but **we did not test them with
+We tested nodh with a real Amazon S3 bucket and a real Cloudflare R2 bucket. We chose the other
+providers from their own documentation: each one has the S3 operations that nodh needs, but **we did not test them with
 a real account yet.** If you use one, please [tell us how it went](https://github.com/uttam-gelot/nodh/issues).
 
 | Provider | `--endpoint` | `--region` |
@@ -598,9 +598,9 @@ the items below. Expect issues here first, and please
   again, continue, verify and restore.
 - **One exFAT drive on three systems.** Back up on one system and open the drive on
   the other two.
-- **S3 providers other than Cloudflare R2.** The tests run against AWS Emulator and a small
-  S3 server in this repository, and we tried nodh with a real R2 bucket. We did not test the
-  other providers with a real account yet.
+- **S3 providers other than Amazon S3 and Cloudflare R2.** The tests run against AWS Emulator
+  and a small S3 server in this repository, and we tried nodh with a real Amazon S3 bucket and a
+  real R2 bucket. We did not test the other providers with a real account yet.
 - **AI tools.** We did not do a full test of `nodh mcp` with Claude Code, Claude
   Desktop and Cursor yet.
 

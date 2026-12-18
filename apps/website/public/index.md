@@ -87,11 +87,11 @@ macOS, Windows and Linux, with a desktop app and a command-line tool on each. De
 
 ### Which S3 providers work with nodh?
 
-Amazon S3 and providers with an S3-compatible API: Backblaze B2, Cloudflare R2, DigitalOcean Spaces, Google Cloud Storage, Hetzner, OVHcloud, Scaleway, Storj and Wasabi, plus self-hosted servers such as Garage, SeaweedFS, MinIO and Ceph. nodh has been tested with a real Cloudflare R2 bucket. The documentation of the others lists what nodh needs, but they have not been tested with a real account yet. The README has the endpoint for each provider.
+Amazon S3 and providers with an S3-compatible API: Backblaze B2, Cloudflare R2, DigitalOcean Spaces, Google Cloud Storage, Hetzner, OVHcloud, Scaleway, Storj and Wasabi, plus self-hosted servers such as Garage, SeaweedFS, MinIO and Ceph. nodh has been tested with a real Amazon S3 bucket and a real Cloudflare R2 bucket. The documentation of the others lists what nodh needs, but they have not been tested with a real account yet. The README has the endpoint for each provider.
 
 ### Is nodh ready to use?
 
-nodh 0.3.0 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. Cloudflare R2 is the only S3 provider tested with a real account so far, so expect issues with the others first. The README lists what is not tested yet.
+nodh 0.3.0 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. Amazon S3 and Cloudflare R2 are the only S3 providers tested with a real account so far, so expect issues with the others first. The README lists what is not tested yet.
 
 ### Can AI tools run my backups?
 
