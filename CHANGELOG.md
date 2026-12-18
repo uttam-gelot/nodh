@@ -6,6 +6,8 @@ All notable changes to nodh are in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.0]
+
 ### Added
 
 - `nodh location add --kind s3` asks for the S3 keys, tries them, and saves them in a file
@@ -156,7 +158,8 @@ First public release. This is an early release, so expect some issues.
 - `install.sh` and `install.ps1` install the command-line tool and check each
   download against `SHA256SUMS`.
 
-[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/uttam-gelot/nodh/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/uttam-gelot/nodh/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/uttam-gelot/nodh/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/uttam-gelot/nodh/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/uttam-gelot/nodh/compare/v0.2.0...v0.2.1

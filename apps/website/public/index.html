@@ -58,7 +58,7 @@
    "applicationCategory": "UtilitiesApplication",
    "applicationSubCategory": "Backup software",
    "operatingSystem": "macOS, Windows, Linux",
-   "softwareVersion": "0.2.3",
+   "softwareVersion": "0.3.0",
    "license": "https://opensource.org/licenses/MIT",
    "isAccessibleForFree": true,
    "offers": {
@@ -177,7 +177,7 @@
      "name": "Is nodh ready to use?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "nodh 0.2.3 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. Cloudflare R2 is the only S3 provider tested with a real account so far, so expect issues with the others first. The README lists what is not tested yet."
+      "text": "nodh 0.3.0 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. Cloudflare R2 is the only S3 provider tested with a real account so far, so expect issues with the others first. The README lists what is not tested yet."
      }
     },
     {
@@ -507,7 +507,7 @@
     <div class="sec__head sec__head--center">
       <p class="label"><svg aria-hidden="true"><use href="#i-download"/></svg>Download</p>
       <h2 data-split>Get nodh.</h2>
-      <p>Free and open source under the MIT license. Version 0.2.3.</p>
+      <p>Free and open source under the MIT license. Version 0.3.0.</p>
     </div>
     <div class="get reveal" data-glow>
       <div class="get__app">
@@ -568,7 +568,7 @@
 <details><summary><h3>Does nodh keep old versions of a file?</h3></summary><p>No. nodh is a mirror: a changed file overwrites its copy. A file deleted at the source stays at the destination until you run nodh prune --confirm.</p></details>
 <details><summary><h3>Which systems does nodh support?</h3></summary><p>macOS, Windows and Linux, with a desktop app and a command-line tool on each. Destinations can be local folders, external drives or S3-compatible buckets.</p></details>
 <details><summary><h3>Which S3 providers work with nodh?</h3></summary><p>Amazon S3 and providers with an S3-compatible API: Backblaze B2, Cloudflare R2, DigitalOcean Spaces, Google Cloud Storage, Hetzner, OVHcloud, Scaleway, Storj and Wasabi, plus self-hosted servers such as Garage, SeaweedFS, MinIO and Ceph. nodh has been tested with a real Cloudflare R2 bucket. The documentation of the others lists what nodh needs, but they have not been tested with a real account yet. The README has the endpoint for each provider.</p></details>
-<details><summary><h3>Is nodh ready to use?</h3></summary><p>nodh 0.2.3 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. Cloudflare R2 is the only S3 provider tested with a real account so far, so expect issues with the others first. The README lists what is not tested yet.</p></details>
+<details><summary><h3>Is nodh ready to use?</h3></summary><p>nodh 0.3.0 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. Cloudflare R2 is the only S3 provider tested with a real account so far, so expect issues with the others first. The README lists what is not tested yet.</p></details>
 <details><summary><h3>Can AI tools run my backups?</h3></summary><p>Yes. nodh mcp is a Model Context Protocol server. Claude Code, Claude Desktop or Cursor can read backup status, search files and start a backup. Commands that remove files stay off unless you pass --allow-destructive.</p></details>
 </div>
     </div>
@@ -591,7 +591,7 @@
 
 <footer>
   <div class="wrap">
-    <span>nodh 0.2.3 · MIT license · Maintained by <a href="https://uttamgelot.com">Uttam Gelot</a></span>
+    <span>nodh 0.3.0 · MIT license · Maintained by <a href="https://uttamgelot.com">Uttam Gelot</a></span>
     <nav aria-label="Footer">
       <a href="https://github.com/uttam-gelot/nodh">GitHub</a>
       <a href="https://github.com/uttam-gelot/nodh/releases">Releases</a>

@@ -30,7 +30,7 @@ claude mcp add nodh -- nodh mcp
 
 ## Download
 
-Version 0.2.3, MIT license. The desktop app is not signed yet, so your system asks for permission the first time.
+Version 0.3.0, MIT license. The desktop app is not signed yet, so your system asks for permission the first time.
 
 - macOS (Apple silicon and Intel): [Nodh-universal.dmg](https://github.com/uttam-gelot/nodh/releases/latest/download/Nodh-universal.dmg)
 - Windows (64-bit): [Nodh-windows-x86_64-setup.exe](https://github.com/uttam-gelot/nodh/releases/latest/download/Nodh-windows-x86_64-setup.exe)
@@ -91,7 +91,7 @@ Amazon S3 and providers with an S3-compatible API: Backblaze B2, Cloudflare R2, 
 
 ### Is nodh ready to use?
 
-nodh 0.2.3 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. Cloudflare R2 is the only S3 provider tested with a real account so far, so expect issues with the others first. The README lists what is not tested yet.
+nodh 0.3.0 is an early release. The automated tests run on macOS, Linux and Windows before every change, and the app and the command-line tool have been tried on real computers on all three. Cloudflare R2 is the only S3 provider tested with a real account so far, so expect issues with the others first. The README lists what is not tested yet.
 
 ### Can AI tools run my backups?
 
