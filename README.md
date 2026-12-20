@@ -9,8 +9,8 @@
 
 **Know what's backed up, and where.**
 
-Every copy is checked. Tag files, add notes, and search them with the drive unplugged,
-from the app, the terminal or your AI.
+nodh hashes every file as it copies, so you can check the backup later. Tag files, add
+notes, and search them with the drive unplugged, from the app, the terminal or your AI.
 
 Free and open source. If nodh disappears, your backup is still a folder.
 
@@ -50,8 +50,8 @@ https://github.com/user-attachments/assets/c3519556-bf5f-4efc-ac0e-786f57fed828
 ## What is nodh?
 
 nodh is a free, open-source backup tool for Mac, Windows and Linux. It copies your
-folders to a drive or an S3 bucket as plain files, reads every copy back to check it,
-and lets your AI assistant check and run your backups.
+folders to a drive or an S3 bucket as plain files. It hashes every file as it copies, and
+can read the backup again to check it. Your AI assistant can check and run your backups.
 
 The copies keep their permissions, timestamps, extended attributes and ACLs. nodh
 records each file that it copies in a **catalog**. The catalog is a small database on
