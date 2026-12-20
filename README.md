@@ -20,6 +20,8 @@ Free and open source. If nodh disappears, your backup is still a folder.
 [![Platform: macOS | Linux | Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#requirements)
 [![Rust 1.88+](https://img.shields.io/badge/Rust-1.88%2B-orange?logo=rust)](https://www.rust-lang.org/)
 [![Desktop: Tauri v2](https://img.shields.io/badge/desktop-Tauri%20v2-24c8db?logo=tauri)](apps/desktop)
+[![nodh MCP on mcprush](https://mcprush.com/badge/nodh-mcp/score.svg)](https://mcprush.com/to/nodh-mcp?ref=badge)
+[![nodh — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-uttam-gelot-nodh?utm_source=badge)
 
 https://github.com/user-attachments/assets/c3519556-bf5f-4efc-ac0e-786f57fed828
 
