@@ -328,14 +328,17 @@ open an issue.
 
 ### Speed
 
-**nodh is 1.6× faster than rsync for the first copy, and 1.8× faster when nothing
-changed.** It also hashes each file and records it in the catalog, which rsync does
-not do.
+**On an Apple M4 Pro Mac, nodh in fast mode is 1.6× faster than rsync for the first copy
+of many small files, and 1.8× faster when nothing changed.** It also hashes each file and
+records it in the catalog, which rsync does not do. The result is different on
+[other systems](#linux-macos-and-windows-in-ci), and nodh is not always the fastest.
 
-The test copied 50,000 small files (1 to 16 KiB, about 435 MB of random data) on the
-internal SSD of an Apple M4 Pro with macOS 27.2.1. The tables show wall-clock seconds,
-so lower is better. Each value is the median of 3 runs, except "1% changed", which ran
-one time.
+#### On an M4 Pro Mac
+
+We ran this test on 3 December 2026. It copied 50,000 small files (1 to 16 KiB, about
+435 MB of random data) on the internal SSD of an Apple M4 Pro with macOS 27.2.1. The
+tables show wall-clock seconds, so lower is better. Each value is the median of 3 runs,
+except "1% changed", which ran one time.
 
 nodh has two durability modes (see [Durability](#durability) below). In fast mode,
 nodh does not wait for the drive after each file. rsync and rclone also do not wait,
@@ -366,6 +369,43 @@ The tables compare sync tools only. `cp` is not in them: it copies once and keep
 state, so it does less work than any of them. restic and kopia are not in them either:
 they write a packed repository, not a copy of the files.
 
+#### Linux, macOS and Windows in CI
+
+We ran nodh 0.3.0 on GitHub Actions on 18 December 2026. "Small files" is the same set of
+50,000 files. "Large files" is four files of 1 GiB, and the last column is a run after
+1 MiB changed in one of them. The values are seconds, so lower is better.
+
+| System | Tool | Small files: first copy | No change | 1% changed | Large files: first copy | One file changed |
+|---|---|---:|---:|---:|---:|---:|
+| Linux | `nodh --durability fast` | 5.12 | 0.65 | 0.96 | 10.36 | 2.58 |
+| Linux | `nodh` (safe, the default) | 4.92 | 0.66 | 0.97 | 10.25 | 2.56 |
+| Linux | `rsync -aX` | 4.16 | 0.59 | 0.44 | 6.12 | 5.41 |
+| Linux | `rsync -aX --fsync` | 20.08 | 0.59 | not run | 12.74 | not run |
+| Linux | `rclone sync` | 4.56 | 0.61 | 0.66 | 4.75 | 4.11 |
+| macOS | `nodh --durability fast` | 14.02 | 1.03 | 1.52 | 6.03 | 2.13 |
+| macOS | `nodh` (safe, the default) | 43.93 | 1.14 | 1.28 | 5.68 | 2.54 |
+| macOS | `rsync -aX` | 22.70 | 4.15 | 2.60 | 17.52 | 4.20 |
+| macOS | `rsync -aX --fsync` | 22.39 | 2.18 | not run | 17.26 | not run |
+| macOS | `rclone sync` | 15.22 | 0.66 | 0.73 | 11.93 | 6.01 |
+| Windows | `nodh` (safe, the default) | 33.31 | 0.91 | 1.60 | 15.51 | 4.47 |
+| Windows | `rclone sync` | 10.66 | 0.42 | 0.43 | 3.57 | 14.87 |
+
+- **One large file changed.** nodh was the fastest on all three systems. This is one run
+  on each system.
+- **Linux.** rsync and rclone were faster than nodh for the first copy, most of all with
+  large files. nodh in safe mode was 4× faster than `rsync --fsync` with small files.
+- **macOS.** nodh in fast mode was the fastest for the first copy of small files, but
+  rclone was faster in one of the two runs. nodh was also the fastest for the first copy
+  of large files, in both modes. Safe mode took about twice as long as
+  `rsync --fsync` with small files.
+- **Windows.** rclone was 3× faster with small files and 4× faster with large files for
+  the first copy. nodh has no fast mode on Windows. We did not test rsync there.
+
+The first copy and "No change" values are the median of 2 runs, or 4 runs for nodh on
+Windows. The "changed" values are one run, or 2 for nodh on Windows. These machines share
+hardware with other jobs, and some times were very different between runs. For example, rsync
+with no change on macOS took 7.19 s and then 1.10 s. Compare tools on one system only.
+
 #### Durability
 
 The `durability` setting is `safe` or `fast`. Set it for all Flows, for one drive, or
@@ -390,8 +430,8 @@ for one run.
 - nodh runs with `--no-clone`. Without this flag, nodh makes APFS clones on one volume
   and copies no bytes. `run.sh` names the two nodh modes `nodh` (fast) and `nodhs`
   (safe), and `rsync --fsync` `rsyncf`.
-- The results come from one machine, with source and destination on one SSD. A USB
-  drive gives different numbers.
+- In each test, the source and the destination are on one disk. A USB drive gives
+  different numbers.
 - For macOS, Linux and Windows, the manual **Bench** workflow in GitHub Actions runs the same
   script. It runs every tool in one VM, so compare tools within one run only.
 
