@@ -22,6 +22,8 @@ Free and open source. If nodh disappears, your backup is still a folder.
 [![Desktop: Tauri v2](https://img.shields.io/badge/desktop-Tauri%20v2-24c8db?logo=tauri)](apps/desktop)
 [![nodh MCP on mcprush](https://mcprush.com/badge/nodh-mcp/score.svg)](https://mcprush.com/to/nodh-mcp?ref=badge)
 [![nodh — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-uttam-gelot-nodh?utm_source=badge)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-uttam-gelot-nodh-06e86f0d/badge.svg)](https://www.tensorblock.co/mcp/servers/github-uttam-gelot-nodh-06e86f0d)
+
 
 https://github.com/user-attachments/assets/c3519556-bf5f-4efc-ac0e-786f57fed828
 
